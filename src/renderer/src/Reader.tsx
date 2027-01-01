@@ -45,6 +45,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/prices'
+import { mcpNowText } from '../../shared/mcpNow'
 import { jumpStep, keepsEnd, lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, READ_MAX, readerShown, type ReaderTools, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions, withPaths } from './text'
 import { sendIs } from '../../shared/keys'
 import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
@@ -834,11 +835,11 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => (sendsToEnd(look) && pin(true), void api.send(tab.id, r.text).catch(() => setText(v => unsentInto(r.text, v))))}>{r.label}</button>)}
           </div>
         ))(quickReplies(tab))}
-        {silent > 0 && !retrying(tab) && !tab.compacting && (
+        {(silent > 0 || (active && tab.mcpNow)) && !retrying(tab) && !tab.compacting && (
           <div className="rd-silent small" role="status">
             <span className="rd-silent-dot" aria-hidden="true" />
             <span className="grow">
-              {tab.phase === 'thinking' ? 'Thinking' : (l => (l ? `Running ${l}` : 'Working'))(lastStep(said))} · {silent}s
+              {tab.mcpNow ? mcpNowText(tab.mcpNow) : tab.phase === 'thinking' ? 'Thinking' : (l => (l ? `Running ${l}` : 'Working'))(lastStep(said))}{silent > 0 && ` · ${silent}s`}
             </span>
             {api.keys && (
               <button type="button" className="link" onClick={stopTurn} data-tip="Stops the turn, as Esc in its terminal">

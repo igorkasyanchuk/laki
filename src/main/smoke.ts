@@ -6,11 +6,11 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
+import { frameNew, SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
 import { daemonInfo, dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
-import { addCard, cards, cardWin, dropCards } from './cards.ts'
+import { addCard, cards, cardWin, dropCards, inboxOpen, inboxWin } from './cards.ts'
 import { botWins } from './botWindow.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
 import { PREVIEW } from './guards.ts'
@@ -165,6 +165,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const setUp = (id: string) => waitFor(async () => !(await named(id)).setup, 'its setup done', 15000)
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
+  let artNew = false // art-page: Reload showed the new version
   let quizTab = ''
   let setupWas: string | undefined // setup-failed's: the demo project's own
   let botAi: Server | undefined // Bots' flow: a fake OpenAI-compatible server on this Mac (Your endpoint), its one answer
@@ -702,11 +703,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => hasText('.settings-main .pr-badge[data-tone=def]', 'default')],
     // U26: the Artifacts strip with files of three kinds: a chip each with its count; Screenshots: only those cards
     ['art-chips', async () => {
+      const part = (n: string) => `## ${n}\n\n${'Totals round to cents, each line on its own.\n\n'.repeat(14)}`
+      const REVIEW = `# Review\n\n| a | b |\n|---|---|\n| ${'wide '.repeat(8)} | 2 |\n\n${part('Why')}### A smaller one\n\n${part('How')}${part('When')}` // art-sheet's headings
       await key('Escape')()
       const w = await named('fix-cart-total')
       if (!w.storage) throw new Error('fix-cart-total has no storage folder')
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
-      for (const [f, body] of [['screenshots/home.png', png], ['screenshots/cart.png', png], ['reports/review.md', '# Review\n'], ['reports/charts.md', CHARTS], ['data/sales.csv', 'day,total\nmon,3\ntue,5\n']] as const) {
+      for (const [f, body] of [['screenshots/home.png', png], ['screenshots/cart.png', png], ['reports/review.md', REVIEW], ['reports/charts.md', CHARTS], ['data/sales.csv', 'day,total\nmon,3\ntue,5\n']] as const) {
         mkdirSync(join(w.storage, f, '..'), { recursive: true })
         writeFileSync(join(w.storage, f), body)
       }
@@ -778,7 +781,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.pdf-bar', 'page 2 / 2'), 'the second page')
       await click('.pdf .art-note .pdf-goto')()
     }, () => js<boolean>("(() => { const m = document.querySelector('.pdf-mark.lit')?.getBoundingClientRect(), s = document.querySelector('.pdf-scroll').getBoundingClientRect(); return !!m && m.top >= s.top && m.bottom <= s.bottom })()")],
-    ['pdf-off', async () => (await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
+    // U151: the view fills its window, its pages beside it; 9: a whole page in view; G, a page typed past the end: the last
+    ['pdf-pages', async () => {
+      await pdfKey('9')
+      await waitFor(() => js<boolean>("(() => { const s = document.querySelector('.pdf-scroll').getBoundingClientRect(), p = document.querySelector('.pdf-page').getBoundingClientRect(), m = document.querySelector('.art-big').getBoundingClientRect(); return p.height <= s.height && p.height > s.height * 0.85 && (d => Math.abs(d.bottom - m.bottom) < 4 && Math.abs(d.top - m.top) < 4)(document.querySelector('.pdf').getBoundingClientRect()) && (b => b.scrollHeight <= b.clientHeight + 1)(document.querySelector('.art-big')) })()"), 'a whole page, the view as tall as its window')
+      if (!(await js<boolean>("document.querySelectorAll('.pdf-thumbs button').length === 2 && document.querySelector('.pdf-thumbs [data-page=\"1\"] .art-n')?.textContent === '1'"))) throw new Error('no two pages beside it, the first with its note')
+      await pdfKey('g')
+      await waitFor(() => has('.pdf-page-no'), 'the field')
+      await typeIn('.pdf-page-no', '40')
+      await pdfKey('Enter', '.pdf-page-no')
+    }, async () => (await hasText('.pdf-bar', 'page 2 / 2')) && (await has('.pdf-thumbs [data-page="2"][aria-current="page"]')) && !(await has('.pdf-page-no'))],
+    ['pdf-off', async () => (await pdfKey('0'), await js("document.querySelector('.pdf-scroll').scrollTo(0, 0)"), await nap(100), await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
     // C24, E29: a Word document's text: its heading, its items, its table
     ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table th').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 2"))],
     // U134: words of it selected, Comment, a note: its words lit with a number, Send ready, not sent; Esc keeps what's typed
@@ -792,24 +805,44 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.modal .art-draft input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
     }, async () => (await hasText('.modal .art-draft button', 'Say by when')) && (await has('.modal .text-notes-over .art-n')) && (await js<boolean>("CSS.highlights.get('laki-notes')?.size === 1 && [...document.querySelectorAll('.modal .buttons button.primary')].some(b => !b.disabled && b.textContent.trim() === 'Send to the agent (1)')"))],
     ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
+    // V95: a Markdown report as a centered page, its headings beside it, the one clicked marked; no Outline button then
+    ['art-sheet', async () => {
+      await report('review.md') // art-chips' own
+      await waitFor(() => js<boolean>("document.querySelectorAll('.doc-toc button').length === 5 && document.querySelector('.doc-toc [aria-current]')?.textContent === 'Review'"), 'its headings beside it')
+      const b = await js<{ w: number; left: number; right: number; toc: number; out: boolean }>("(r => { const m = document.querySelector('.art-big').getBoundingClientRect(), t = document.querySelector('.doc-toc').getBoundingClientRect(); return { w: r.width, left: r.left - m.left, right: m.right - r.right, toc: r.left - t.right, out: [...document.querySelectorAll('.modal .doc-outline')].some(x => x.offsetParent) } })(document.querySelector('.doc-sheet').getBoundingClientRect())")
+      if (b.w > 761 || b.toc < 0 || b.toc > 40 || b.out) throw new Error(JSON.stringify(b))
+      await clickText('.doc-toc button', 'When')
+    }, () => js<boolean>("document.querySelector('.doc-toc [aria-current]')?.textContent === 'When' && document.querySelector('.art-big').scrollWidth <= document.querySelector('.art-big').clientWidth + 1")],
+    ['art-sheet-off', key('Escape'), async () => !(await has('.modal'))],
     // U152: a page from the strip has the viewer's tools: 3 is a phone's width; written again, Reload says so and it stays
     ['art-page', async () => {
       const c = await named('fix-cart-total')
       const f = join(c.storage!, 'reports/tools.html')
-      writeFileSync(f, '<h1>One</h1>')
-      await report('tools.html')
-      await waitFor(() => has('.modal .art-foot .seg'), 'its sizes')
-      await key('3')()
-      await waitFor(() => js<boolean>("document.querySelector('.modal .art-frame').getBoundingClientRect().width <= 390"), 'a phone wide')
-      await js("window.lakiArt = document.querySelector('.modal .art-frame'); 0")
-      await nap(1100) // another second: its time differs
-      writeFileSync(f, '<h1>Two, longer</h1>')
-      await waitFor(() => has('.modal .art-newer'), 'a newer version, said', 15000)
-      if (!(await js<boolean>("window.lakiArt === document.querySelector('.modal .art-frame')"))) throw new Error('it loaded again by itself')
-      await click('.modal .art-newer')()
-      await waitFor(async () => !(await has('.modal .art-newer')), 'reloaded')
-      rmSync(f, { force: true })
-    }, () => js<boolean>("window.lakiArt !== document.querySelector('.modal .art-frame') && delete window.lakiArt")],
+      writeFileSync(f, '<h1>One</h1>'), utimesSync(f, Date.now() / 1000 - 10, Date.now() / 1000 - 10) // the next one is newer, whatever second it lands in
+      artNew = false
+      try {
+        await report('tools.html')
+        await waitFor(() => has('.modal .art-foot .seg'), 'its sizes')
+        await key('3')()
+        await waitFor(() => js<boolean>("document.querySelector('.modal .art-frame').getBoundingClientRect().width <= 390"), 'a phone wide')
+        // E144: what the modal's own frame shows (not its card's still one), and whether it's the element kept before
+        const shown = async () => {
+          const text = await w.webContents.mainFrame.framesInSubtree.find(x => x.url.includes('/tools.html') && !x.url.includes('still=1'))?.executeJavaScript('document.body.innerText').catch(() => undefined) as string | undefined
+          return js<boolean | undefined>("(e => e ? e === window.lakiArt : undefined)(document.querySelector('.modal .art-frame'))").then(same => (same === undefined || text === undefined ? undefined : { same, text }))
+        }
+        await waitFor(async () => (await shown())?.text.includes('One') ?? false, 'the first version')
+        await js("window.lakiArt = document.querySelector('.modal .art-frame'); 0")
+        writeFileSync(f, '<h1>Two, longer</h1>')
+        await waitFor(() => has('.modal .art-newer'), 'a newer version, said', 15000)
+        if (!(await js<boolean>("window.lakiArt === document.querySelector('.modal .art-frame')"))) throw new Error('it loaded again by itself')
+        await click('.modal .art-newer')()
+        await waitFor(async () => frameNew(await shown(), 'Two'), 'another frame, with the new version')
+        artNew = !(await has('.modal .art-newer'))
+      } finally {
+        rmSync(f, { force: true })
+        await js('delete window.lakiArt')
+      }
+    }, async () => artNew],
     // R158: its card's own live page is a picture 3 s after it loaded (no animation, frame or timer goes on)
     ['art-still', async () => {
       await key('Escape')()
@@ -876,8 +909,48 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.out-json .jv'), 'the tree')
       await js("document.querySelector('.plan-out').scrollIntoView()")
     }, () => hasText('.out-csv td', 'team')],
+    // U308: a video put in a spec is a row with its name and size; a click opens it over the page
+    ['spec-attach', async () => {
+      const at = { project: mention.project, kind: 'spec' as const, slug: (await rpc<{ slug: string }>('planNew', { project: mention.project, kind: 'spec', title: 'With a clip', text: 'See it.' })).slug }
+      const { path } = await rpc<{ path: string }>('planUpload', { ...at, name: 'clip.mp4', data: Buffer.from('not really one').toString('base64') })
+      await rpc('planSave', { ...at, blocks: [{ type: 'paragraph', content: 'See it.' }, { type: 'video', props: { url: path, name: 'clip.mp4' } }], markdown: `See it.\n\n[clip.mp4](${path})\n` })
+      await link(`laki://specs/${at.project}/spec/${at.slug}`)()
+      const row = ".bn-block-content[data-content-type='video'][data-url^='files/']"
+      await waitFor(() => has(row), 'its row')
+      const said = await js<string>(`(e => getComputedStyle(e, '::before').content + getComputedStyle(e, '::after').content)(document.querySelector("${row}"))`)
+      if (!/clip\.mp4.*14 B · Open/.test(said)) throw new Error(`its row says ${said}`)
+      if (await js<boolean>(`parseFloat(getComputedStyle(document.querySelector("${row}"), '::before').height) < 8`)) throw new Error('its name has no height')
+      await click(row)()
+      await waitFor(() => has('.modal .plan-shown video'), 'its viewer')
+      await key('Escape')()
+    }, async () => !(await has('.modal .plan-shown')) && (await has('.editor-wrap .bn-editor'))],
     ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
+    // U159: the Board's words are there as you come back, its place too by Back; Bird view has the same filter, its counts with it
+    ['board-kept', async () => {
+      await typeIn('.board-q', 'cart')
+      await waitFor(() => js<boolean>("(l => l.length > 0 && l.every(c => /cart/i.test(c.textContent)))([...document.querySelectorAll('.board .board-card:not(.board-todo)')])"), 'the Board filtered')
+      await link('laki://usage')()
+      await waitFor(async () => !(await has('.board')), 'another page')
+      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '[', metaKey: true, bubbles: true, cancelable: true }))")
+      await waitFor(() => has('.board'), 'back')
+      if (!(await js<boolean>("document.querySelector('.board-q').value === 'cart'"))) throw new Error('its words went')
+      await typeIn('.board-q', '')
+    }, '.board'],
+    ['bird', async () => {
+      if (!(await has('[aria-label^="Bird view"]'))) await click('[data-rail="projects"]')() // the sidebar's head has its eye
+      await waitFor(() => has('[aria-label^="Bird view"]'), 'its eye')
+      await click('[aria-label^="Bird view"]')()
+      await waitFor(() => has('.bird-ws'), 'its sessions')
+      const n = await js<number>("document.querySelectorAll('.bird-card').length")
+      await typeIn('.board-q', 'cart')
+      await waitFor(() => js<boolean>(`(c => c > 0 && c < ${n} && document.querySelector('.bird-show button').textContent.trim() === 'All ' + c)(document.querySelectorAll('.bird-card').length)`), 'fewer, its count with them')
+      await pic('bird-filter')
+      await typeIn('.board-q', 'no such words')
+      await waitFor(() => hasText('.board-none', 'No matches for “no such words”'), 'none')
+      await clickText('.board-none button', 'Clear filter')
+    }, () => js<boolean>("document.querySelector('.board-q').value === '' && !!document.querySelector('.bird-ws')")],
+    ['bird-off', link('laki://board'), '.board'],
     // U181: ⌘F puts the caret in the page's filter; Esc in it, empty, gives the keys back to the page
     ['board-find', key('f', true), () => js<boolean>("document.activeElement?.className === 'board-q'")],
     ['board-find-esc', () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))"), async () => (await has('.board-q')) && !(await js<boolean>("document.activeElement?.className === 'board-q'"))],
@@ -1880,6 +1953,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await typeIn('.side-panel .sp-tools input', 'crtjs')
     }, () => js<boolean>("(r => !!r && /cart\\.js/.test(r.textContent) && r.querySelectorAll('b').length === 5)(document.querySelector('.side-panel .sp-tree .sp-row .sp-name'))")],
     ['files-back', async () => (await typeIn('.side-panel .sp-tools input', ''), await click('.side-panel [role=tab][aria-label="Changes"]')()), '.side-panel :is(.sp-row, .sp-change)'],
+    // V109: a failing check's log opens at its first error, F8 to the next; the file it names opens at its line
+    ['ci-log', async () => {
+      const ws = (await named('fix-cart-total')).id
+      await link(`laki://ws/${ws}`)()
+      if (!(await has('.side-panel'))) await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, altKey: true, bubbles: true, cancelable: true }))")
+      await waitFor(() => has('.side-panel [role=tab][aria-label="Info"]'), 'the panel')
+      await click('.side-panel [role=tab][aria-label="Info"]')()
+      await waitFor(() => hasText('.side-panel button.pr-send', 'Log'), "the failing check's Log")
+      await clickText('.side-panel button.pr-send', 'Log')
+      await waitFor(() => hasText('.ci-log .ci-err.on', 'total rounds to cents'), 'the first error')
+      await js("document.querySelector('.ci-log').dispatchEvent(new KeyboardEvent('keydown', { key: 'F8', bubbles: true, cancelable: true }))")
+      await waitFor(() => hasText('.ci-log-at ~ .row [role=status]', 'error 2 of'), 'the next one')
+      await waitFor(() => has('.ci-log .ci-ref'), 'the file it names')
+    }, () => js<boolean>("!!document.querySelector('.ci-log .sg-green') && document.querySelector('.ci-log').scrollWidth <= document.querySelector('.ci-log').clientWidth + 1")],
+    ['ci-log-file', click('.ci-log .ci-ref'), async () => !(await has('.ci-log')) && (await has('.side-panel .preview, .preview'))],
+    ['ci-log-off', async () => (await key('Escape')(), await click('.side-panel [role=tab][aria-label="Changes"]')()), '.side-panel :is(.sp-row, .sp-change)'],
     ['preview-shut', () => js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, altKey: true, bubbles: true, cancelable: true }))"), async () => !(await has('.web-tools'))],
     // V9: behind another app the accent's fills and the picked row go neutral (the status colors don't); then back
     ['inactive', async () => (await key('Escape')(), w.webContents.send('front', false)), () => js<boolean>("document.documentElement.classList.contains('away') && getComputedStyle(document.querySelector('.app')).getPropertyValue('--accent').trim() !== getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")],
@@ -3329,6 +3418,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("[...document.querySelectorAll('.need-bot .need-acts button')].map(b => b.textContent.trim()).join() === 'Redis,Postgres,Open chat'"), 'its options in Needs you')
       await clickText('.need-bot .need-acts button', 'Postgres')
     }, async () => !(await has('.need-bot')) && (await has('.bots-page')) && (await rpc<{ chat: { ask?: { picked?: string } }[] }>('aiState', { chat: `bot:${(await rpc<View>('state')).bots![0].id}` })).chat.some(m => m.ask?.picked === 'Postgres')],
+    // B38: the same from the menu bar's Inbox: one card for the bot, its option answers it
+    ['bot-inbox', async () => {
+      await rpc('settingsSet', { menuBarClick: 'inbox' })
+      await rpc('botAsk', { id: (await rpc<View>('state')).bots![0].id, text: 'Which database do we take?' })
+      inboxOpen()
+      const k = <T>(code: string) => (inboxWin && !inboxWin.isDestroyed() ? (inboxWin.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
+      await waitFor(async () => (await k<number>("[...document.querySelectorAll('.card')].filter(c => /asks you/.test(c.textContent) && /Redis/.test(c.textContent)).length")) === 1, 'its card in the Inbox, once')
+      writeFileSync(join(dir, 'inbox-window.png'), (await inboxWin!.webContents.capturePage()).toPNG())
+      await k("[...document.querySelectorAll('.card button')].find(b => /Redis/.test(b.textContent)).click()")
+      await waitFor(async () => !(await has('.need-bot')), 'answered')
+      await rpc('settingsSet', { menuBarClick: 'menu' })
+    }, async () => (await rpc<{ chat: { ask?: { picked?: string } }[] }>('aiState', { chat: `bot:${(await rpc<View>('state')).bots![0].id}` })).chat.some(m => m.ask?.picked === 'Redis')],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     // A187, A186: its Tasks: the queue's switch and its line, a task moved up by its grip's arrow
     ['bot-tasks', async () => {
@@ -3400,6 +3501,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         if (await js<boolean>("(e => e.scrollWidth > e.clientWidth + 1)(document.querySelector('.bot-set').parentElement)")) throw new Error(`${part} scrolls sideways`)
       }
     }, () => hasText('.bot-set .set-head h3', 'Asking and alerts')],
+    // A194: what its 7 days went on, by why each turn ran; wake-ups for nothing: Pick one opens the Wake-up model's part
+    ['bot-spend-by', async () => {
+      const turns = join(dataDir(), 'bots', (await rpc<View>('state')).bots![0].id, 'turns')
+      mkdirSync(turns, { recursive: true })
+      const rows = [['you', 0.42], ['routine', 0.2], ['wake', 0.05, true], ['wake', 0.05, true], ['checkin', 0.02], ['event', 0.08]] as const
+      rows.forEach(([why, cost, quiet], i) => (at => writeFileSync(join(turns, `${at}.jsonl`), `${JSON.stringify({ kind: 'trigger', at, why, text: 'x' })}\n${JSON.stringify({ kind: 'end', at, ms: 5, cost, ...(quiet && { quiet }) })}\n`))(Date.now() - 60_000 * (i + 1)))
+      await clickText('.bot-parts [role=tab]', 'Limits')
+      await waitFor(() => hasText('.bot-by li', 'Routines 1, $0.20'), 'the split')
+      await waitFor(() => hasText('.bot-costs', '2 of its 3 wake-ups found nothing new'), 'the empty ones')
+      await js("document.querySelector('.bot-by-bar').scrollIntoView({ block: 'center' })")
+      await pic('bot-spend-by')
+      await clickText('.bot-costs button', 'Pick one')
+    }, () => hasText('.bot-parts [aria-selected=true]', 'Runs with')],
     ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
     // A191: back from Deleted (n), the same bot, off; then gone again
     ['bot-back', async () => {
@@ -3634,6 +3748,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // E15: an agent's windows (laki_show: Shown.tsx, ShownBody.tsx): a picture, two compared, the UI kit's table, a form
     // whose answer the daemon gets as it's typed
     ['show-image', () => agentShows({ title: 'The cart, fixed', files: ['cart-after.png'] }), () => js<boolean>("!!document.querySelector('.shown-modal .art-big img') && !!document.querySelector('.shown-modal button[aria-label^=\"Draw and reply\"]') && (r => Math.abs(r.top - (innerHeight - r.bottom)) < 3)(document.querySelector('.shown-modal').getBoundingClientRect())")], // F38: the app's own button; in the window's middle
+    // V110: a race's page: the files only one of them changed first, a file's diff under it, the facts' names at the left
+    ['race', async () => {
+      const project = (await named('fix-cart-total')).project
+      const race = `walk${Date.now().toString(36)}`
+      const made: { id: string; path: string }[] = []
+      for (const name of ['race-a', 'race-b', 'race-c']) made.push(await rpc<{ id: string; path: string }>('wsNew', { project, preset: 'none', name, race }))
+      made.forEach((m, i) => (writeFileSync(join(m.path, 'README.md'), `# Shop\n\nRacer ${i}.\n`), writeFileSync(join(m.path, `only-${i}.js`), 'export const n = 1\n'.repeat(i + 1))))
+      await waitFor(() => has(row(made[0].id)), 'its row', 20_000)
+      await js(`document.querySelector(${q(row(made[0].id))}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 300 }))`)
+      await waitFor(() => hasText('.menu button', 'Compare the race'), 'its menu')
+      await clickText('.menu button', 'Compare the race')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.compare-col').length === 3 && [...document.querySelectorAll('.compare-col')].every(c => /^only-/.test(c.querySelector('.compare-file .mono')?.textContent ?? ''))"), 'each one, its own file first', 20_000)
+      await click('.compare-file')()
+      await waitFor(() => has('.compare-files .sp-diff .dl-add'), "the file's diff")
+    }, () => js<boolean>("(c => { c.scrollLeft = 200; const l = document.querySelector('.compare-labels').getBoundingClientRect(), y = s => [...document.querySelectorAll(s)].map(e => Math.round(e.getBoundingClientRect().top)); return l.left >= c.getBoundingClientRect().left - 1 && new Set(y('.at-size')).size === 1 })(document.querySelector('.compare'))")],
+    ['race-off', async () => {
+      for (const w of (await rpc<View>('state')).workspaces.filter(w => w.race && !w.archived)) await rpc('wsArchive', { id: w.id, force: true })
+      await key('Escape')()
+    }, async () => !(await has('.compare-col'))],
     ['show-compare', () => agentShows({ title: 'Before and after', files: ['cart-before.png', 'cart-after.png'], compare: true }), () => js<boolean>("document.querySelectorAll('.shown-modal .img-cmp-stack img').length === 2")],
     ['show-files', () => agentShows({ title: 'Two of them', files: ['cart-before.png', 'cart-after.png'] }), () => js<boolean>("document.querySelectorAll('.shown-modal .shown-thumbs > button img').length === 2")],
     // F67: a PDF as its pages, its notes going to that agent's tab

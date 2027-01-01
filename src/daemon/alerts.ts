@@ -488,7 +488,7 @@ const lockedSaid = new Set<string>()
 export function lockedNotice(what: string, names: string[]) {
   if (!names.length || lockedSaid.has(what)) return
   lockedSaid.add(what)
-  const list = names.map(n => secretLabel(n, id => state.projects.find(p => p.id === id)?.name ?? id)).join(', ')
+  const list = names.map(n => secretLabel(n, id => state.projects.find(p => p.id === id)?.name ?? id, state.bots)).join(', ')
   const text = `${what}: ${list} ${names.length > 1 ? 'were' : 'was'} locked in the Keychain (Laki's window was closed, so nothing could unlock ${names.length > 1 ? 'them' : 'it'}). Open Laki, or let ${names.length > 1 ? 'them' : 'it'} be read with Laki closed: Settings › Security`
   log(`keychain: ${text}`)
   try {

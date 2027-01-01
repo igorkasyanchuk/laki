@@ -36,6 +36,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   - Waits: `until(f, what, ms)` polls (a pass returns at once), `seen(app, e => …)` waits for a daemon event on a
     connected window; both limits are multiplied by `SLOW`: `LAKI_TEST_SLOW=2`, else from the load as the file
     starts (1 to 3); `sleep` is as written. A timeout says what it waited for and the multiplier.
+    The PR timer's scans: wait for `prScans`' count (`scans(rig, n)` in pr-background.test.ts), never seconds; its `ahead` moves their clock.
   - A file's tests run one after another, the files 4 at a time, the longest first (scripts/test-order.ts): keep a
     file under a minute of a full run (test:report's medians; `ai`, `pr`, `restart` and `worktrees` about one), else
     split it by topic as `daemon` was (`agents`, `presets`, `restart`, `worktrees`), `api` (`api-remote`,

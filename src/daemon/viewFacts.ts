@@ -17,6 +17,7 @@ export function fresh<T>(key: string, ms: number, read: () => T, now = Date.now(
   kept.set(key, { at: now, v })
   return v
 }
+export const keptOf = (key: string) => kept.get(key)?.v
 // a project's by its folder (`<path>|…`), a workspace's setup by `setup|<id>`
 export const freshDrop = (prefix: string) => {
   for (const k of kept.keys()) if (k.startsWith(prefix)) kept.delete(k)

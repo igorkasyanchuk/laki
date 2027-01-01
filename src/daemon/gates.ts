@@ -2,7 +2,7 @@
 // GATES, a row per method of api, and the sets each gate reads made from it; the settings an agent or a phone may change.
 
 // what moves Laki's clock (tests do): a far-off now would run every tidy and timer at once
-const TICKS = 'testReset gitTidyTick hookTick memoryTick reminderTick storageTidy secretsTidy stateCopyTick phoneTick aiTick sleepTick spareTick archiveIdleTick longTurnTick watchLimits scheduleTick eventTick pendingTick remoteTick archivedTidy shareTick tunnelTick widgetTick factsTick widgetTrashTidy flowTrashTidy wsTrashTidy saveBurst flowTick'.split(' ')
+const TICKS = 'testReset prScans gitTidyTick hookTick memoryTick reminderTick storageTidy secretsTidy stateCopyTick phoneTick aiTick sleepTick spareTick archiveIdleTick longTurnTick watchLimits scheduleTick eventTick pendingTick remoteTick archivedTidy shareTick tunnelTick widgetTick factsTick widgetTrashTidy flowTrashTidy wsTrashTidy saveBurst flowTick'.split(' ')
 const TICK = "move Laki's clock (its timers and tidies run on their own)"
 
 // GATES: every method of api, one row each, and who may call it. main.ts throws as it loads on a method with no row, a
@@ -138,6 +138,7 @@ export const GATES: Record<string, Gate> = {
   botTurns: { who: 'from', agent: { no: "a bot's turns" }, remote: 'answer', read: true }, // F45
   botTurn: { who: 'from', agent: { no: "a bot's turn" }, remote: 'answer', read: true },
   botCost: { who: 'from', agent: { no: "a bot's costs" }, remote: 'answer', read: true },
+  botSpendBy: { who: 'from', agent: { no: "a bot's costs" }, remote: 'answer', read: true }, // A194
   botOwner: { who: 'from', agent: { no: 'what every bot knows of the user (Bots › About you)' }, remote: 'answer', read: true }, // A11: a bot has it in its prompt already
   botOwnerSet: { who: 'from', agent: { no: "write what every bot knows of the user (they do: Bots › About you; a bot asks them)" }, remote: 'full' },
   botOwnerKeep: { who: 'from', agent: { no: "move a bot's memory line to what every bot knows of the user (they do: its Memory's Keep it for every bot)" }, remote: 'full' },
@@ -164,6 +165,7 @@ export const GATES: Record<string, Gate> = {
   botToolTest: { who: 'from', agent: { no: "start a bot's tool (the user's Test in its Settings)" }, remote: 'no' },
   botProcOut: { who: 'from', agent: { no: "read a bot's command's output (the user's Log in its Activity)" }, remote: 'no' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
+  botVaultLog: { who: 'from', agent: { no: "read what a bot's secrets were sent to (Laki's window alone)" }, remote: 'no' }, // S112
   botVaultSet: { who: 'from', agent: { no: "write a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
   leftoverRm: { who: 'from', agent: { no: 'remove a leftover row: the user does' }, remote: 'no' }, // U168
   leftoverBack: { who: 'from', agent: { no: 'bring a leftover row back: the user does' }, remote: 'no' },
@@ -420,6 +422,7 @@ export const GATES: Record<string, Gate> = {
   ping: { who: 'open', agent: 'ok', remote: 'answer', read: true, client: { scope: 'read', ws: null } },
   planEdit: { who: 'from', agent: 'own', remote: 'full' },
   planFile: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  planFilePath: { who: 'from', agent: 'own', remote: 'answer', read: true }, // U308
   planFileRm: { who: 'from', agent: 'own', remote: 'full' },
   planGet: { who: 'from', agent: 'own', remote: 'answer', read: true },
   planList: { who: 'from', agent: 'own', remote: 'answer', read: true },
@@ -549,6 +552,7 @@ export const GATES: Record<string, Gate> = {
   safeOff: { who: 'from', agent: { no: 'leave safe mode (the user does, from its banner)' }, remote: 'no' },
   scheduleCopy: { who: 'from', agent: { no: 'duplicate a scheduled task (the user does, in Scheduled tasks)' }, remote: 'no' },
   scheduleFail: { who: 'from', agent: 'ok', remote: 'no' }, // W123: its own run only, by from
+  replyOwed: { who: 'from', agent: { no: "post a task's answer that waits (the user does: Post it)" }, remote: 'full' }, // R361
   scheduleRelease: { who: 'from', agent: { no: "start a fork's held run (the user does: Run it)" }, remote: 'full' },
   scheduleRm: { who: 'from', agent: 'own', remote: 'full' },
   scheduleHooks: { who: 'from', agent: { no: "read a project's hook commands (the Schedules form shows them to the user)" }, remote: 'no' }, // X50: reads its workspace's own settings files, runs nothing (as scheduleTestCheck)
@@ -574,7 +578,7 @@ export const GATES: Record<string, Gate> = {
   ship: { who: 'from', agent: 'ok', remote: 'full', client: { scope: 'ship', ws: 'ws' } },
   shipBody: { who: 'from', agent: 'own', remote: 'full', client: { scope: 'ship', ws: 'ws' } }, // Update description; an edited one replaced only by the user (replace)
   shipDraftAi: { who: 'from', agent: { no: "draft the Ship sheet's words with Laki AI" }, remote: 'full' }, // the sheet's ✨ Draft from diff: Laki AI's spend
-  shipDraft: { who: 'from', agent: { no: "read the Ship sheet's draft (it quotes the tab's chat)" }, remote: 'full' }, // no client's (an agent's no): it quotes the tab's chat
+  shipDraft: { who: 'from', agent: { no: "read the Ship sheet's draft" }, remote: 'full' }, // no client's (an agent's no)
   show: { who: 'from', agent: 'ok', remote: 'full' },
   showDone: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   shutdown: { who: 'from', agent: { no: "stop Laki's daemon (every agent's session with it)" }, remote: 'no' },
@@ -583,6 +587,7 @@ export const GATES: Record<string, Gate> = {
   sideState: { who: 'from', agent: { no: "read the user's side chat" }, remote: 'answer', read: true },
   signIn: { who: 'from', agent: { no: 'signing an agent in is yours' }, remote: 'full' },
   sim: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: simulators and emulators only, never a phone on USB (main.ts agentNo)
+  makingDo: { who: 'from', agent: { no: "the user's: a workspace cut off as it was made" }, remote: 'full' }, // R191
   cutOffGo: { who: 'from', agent: { no: "the user's offer to continue a turn a restart cut off" }, remote: 'answer' }, // R303
   wakeDismiss: { who: 'from', agent: { no: "the user's offer to continue a turn after sleep" }, remote: 'answer' }, // its Continue or Dismiss
   contextParts: { who: 'from', agent: { no: "read a tab's chat (the context meter's breakdown is the user's)" }, remote: 'answer', read: true }, // what fills a claude tab's context
@@ -790,7 +795,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state wsOverview historyFind aiMedia botVault botCost limits screen diff prList prRead planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
+export const READ_METHODS = new Set('state wsOverview historyFind aiMedia botVault botCost botSpendBy limits screen diff prList prRead planList planGet planFile planFilePath flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method

@@ -2,6 +2,7 @@
 // its case as written): where it's declared, by how the line reads, then its uses by file, the ones this branch didn't
 // change marked: a change here may not have reached them. Text alone, no parser and no language server, and the card says
 // so. Pure: test/symbols.test.ts
+import { reEsc } from './small.ts'
 export type SymbolHit = { path: string; line: number; text: string }
 export type SymbolUses = { path: string; untouched?: true; hits: { line: number; text: string }[]; more?: number }
 export type SymbolRank = { decls: (SymbolHit & { untouched?: true })[]; uses: SymbolUses[]; more: number /* files past the cap */; total: number; untouched: number /* files with a use the branch didn't change */ }
@@ -32,13 +33,12 @@ export function shortPaths(paths: string[]): Map<string, string> {
   }))
 }
 
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WORDS = 'function\\*?|const|let|var|val|class|interface|type|def|fn|fun|func|struct|enum|trait|protocol|module|namespace|record|object'
 // a line that declares name: one of WORDS before it (Go's receiver, Ruby's self. and Rust's mut between), never in a comment
 export function declares(name: string, text: string): boolean {
   const t = text.trim()
   if (/^(\/\/|\/?\*|#(?!\[)|--|<!--)/.test(t)) return false
-  return new RegExp(`(?:^|[^\\p{L}\\p{N}_$.])(?:${WORDS})\\s+(?:\\([^)]*\\)\\s*|self\\.|mut\\s+)?${esc(name)}(?![\\p{L}\\p{N}_$])`, 'u').test(t)
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}_$.])(?:${WORDS})\\s+(?:\\([^)]*\\)\\s*|self\\.|mut\\s+)?${reEsc(name)}(?![\\p{L}\\p{N}_$])`, 'u').test(t)
 }
 
 export function rankSymbolMatches(name: string, matches: { path: string; hits: { line: number; text: string }[] }[], changedFiles: Iterable<string>): SymbolRank {

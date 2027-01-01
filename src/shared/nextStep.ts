@@ -2,9 +2,10 @@
 // the single thing a workspace needs from you now, from its tabs, its Done check and its PR:
 // the toolbar's button (⌘G) and a chip on its sidebar row. busy: nothing for you yet (an agent works, CI runs), the
 // button says so and the row shows no chip. The palette's *For <workspace>* lists every one that applies; this picks one.
-import { FLOW_ASKS } from './island.ts'
+import { askPress, botRows } from './botRows.ts'
+import { BOT_TO, FLOW_ASKS } from './island.ts'
 import { planNow } from './todos.ts'
-import { type GitOp, type PopupView, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
+import { type GitOp, type PopupView, RERUN_STALE, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 import type { FlowView } from './workflow.ts'
 
 export type StepId = 'continue' | 'signin' | 'setup' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'again' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
@@ -63,6 +64,9 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (pr && pr.state !== 'OPEN') return { id: 'archive', label: 'Archive', tip: `#${pr.number} is ${pr.state.toLowerCase()}: its worktree can go`, tone: 'go' }
   if (pr && w.reviewOf && (pr.approvedByMe || pr.commentedByMe) && !left) return { id: 'archive', label: 'Archive', tip: `Your review of #${pr.number} is sent: its worktree can go`, tone: 'go' } // F103
   if (pr?.conflict) return { id: 'conflict', label: 'Resolve conflicts', tip: `#${pr.number} conflicts with ${pr.base ?? 'its base'}${(c => (c?.length ? ` in ${c.length + (w.stat?.conflictsMore ?? 0)} file${c.length + (w.stat?.conflictsMore ?? 0) === 1 ? '' : 's'} (${c.slice(0, 3).map(x => x.path.split('/').pop()).join(', ')}${c.length > 3 ? '…' : ''})` : ''))(w.stat?.conflicts)}: the agent merges it in`, tone: 'bad' } // #C1: which files, as merging it in here finds them
+  const rerun = pr && w.autoFix && w.fix?.pr === pr.number && w.fix.rerun?.head === pr.head ? w.fix.rerun : undefined // F173
+  const old = rerun && Date.now() - rerun.at < RERUN_STALE && (pr?.list ?? []).every(c => c.state !== 'fail' || rerun.jobs.some(j => c.url?.split(/[/?#]/).includes(j))) // the jobs it re-ran, their new result not there yet; else they failed again
+  if (rerun && (pr?.checks === 'pending' || (pr?.checks === 'fail' && w.fix?.ci !== pr.head && old))) return { id: 'wait', label: 'CI re-run', tip: `CI re-run: ${rerun.why}. Nothing is sent to the agent unless it fails again`, busy: true }
   if (pr?.checks === 'fail' && pr.baseRed && w.autoFix) return { id: 'wait', label: `Red on ${pr.base ?? 'its base'} too`, tip: `#${pr.number}: ${pr.baseRed.names.join(', ')} fail${pr.baseRed.names.length === 1 ? 's' : ''} there as well: Fix failing CI waits until that passes`, busy: true }
   if (pr?.checks === 'fail' && pr.baseRed) return { id: 'ci', label: 'Fix CI', tip: `Fails on ${pr.base ?? 'its base'} too: ${pr.baseRed.names.join(', ')}. Not this branch's, it seems: a click still sends #${pr.number}'s to the agent`, tone: 'ask' } // F98
   if (pr?.checks === 'fail') return { id: 'ci', label: 'Fix CI', tip: `#${pr.number}'s failing checks, sent to the agent`, tone: 'bad' }
@@ -127,9 +131,25 @@ export function waitsElsewhere(v: Pick<View, 'workspaces' | 'tabs' | 'projects' 
 export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows' | 'popups' | 'bots'>) {
   const w = veiled(v as View)
   const live = new Set(w.workspaces.filter(heard).map(x => x.id))
-  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length + botCards(w).length
+  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length + botWaits(w).length
 }
-// A130: a bot's cards that wait for your Yes (daemon/ownerAsk.ts), the oldest first: counted, in the Inbox; Needs you has its bot's row
+// B38: the bots that ask you, one each (its kept card, A130, or its question; n: how many more), the longest waiting first:
+// every count, the menu bar's list and Inbox, the Dock's menu, a bubble. One off or with Notifications: Off: none. Recording
+// mode: its name alone (a question may be about a private project). opts: what's pressed there (botRows.ts askPress)
+export type BotWait = { id: string; tab: string /* BOT_TO and its id: a click opens its chat */; name: string; icon?: string; at: number; text: string; thread?: string; ask: string; opts: { n: number; label: string }[] }
+export const botWaits = (v: Pick<View, 'bots'> & { settings?: View['settings'] }): BotWait[] =>
+  (v.bots ?? [])
+    .filter(b => !b.off && b.notify !== 'off')
+    .flatMap(b => {
+      const [r, ...more] = botRows(b)
+      if (!r) return []
+      const bare = !!v.settings?.recording
+      const q = (b.asks ?? (b.ask ? [b.ask] : [])).find(x => x.id === r.id)
+      const opts = bare || b.cards?.some(c => c.id === r.id) ? [] : askPress(q, true, false).options // a kept card: in its chat
+      return [{ id: b.id, tab: BOT_TO + b.id, name: b.name, ...(b.icon && { icon: b.icon }), at: b.cards?.[0]?.at ?? b.at ?? 0, text: bare ? '' : `${r.text ?? ''}${more.length ? ` And ${more.length} more.` : ''}`.trim(), ...(r.thread && { thread: r.thread }), ask: r.id, opts }]
+    })
+    .sort((a, b) => a.at - b.at)
+// A130: a bot's cards that wait for your Yes (daemon/ownerAsk.ts), the oldest first; counted and listed by its bot (botWaits)
 export const botCards = (v: Pick<View, 'bots'>) => (v.bots ?? []).flatMap(b => (b.cards ?? []).map(c => ({ ...c, bot: b.id, name: b.name }))).sort((a, b) => a.at - b.at)
 // M9: the workflow runs that ask you something themselves (an agent's ask in one is its tab's card), the oldest first:
 // Needs you's rows over the rest, and in every count; a muted, archived or Waiting on… workspace's aside. v: veiled

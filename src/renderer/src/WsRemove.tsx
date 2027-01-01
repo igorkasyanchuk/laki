@@ -32,14 +32,14 @@ export function wsRemoveOf(r: WsRemoveIn) {
     if (r) toast(`Stopped ${r.stopped.length} of ${at.length}`)
   }
   // F89: its lock file came with it: what's installed is older than the branch; its setup script, on a click
-  const updated = (w: WorkspaceView, did: string, lock?: string[]) => {
-    if (!lock) return toast(did)
+  const updated = (w: WorkspaceView, did: string, lock?: string[], undo?: () => void /* F176 */) => {
+    if (!lock) return toast(did, undo)
     const text = `${did}. ${lock.slice(0, 3).join(', ')} changed: the installed packages are older than the branch`
-    if (w.kind !== 'worktree' || w.host || !viewNow()?.projects.find(p => p.id === w.project)?.hasSetup) return toast(text)
-    toast(text, () => void call('run', { ws: w.id, script: 'setup' }).then(() => toast('Its setup script runs'), () => {}), 'Run setup', undefined, undefined, 30_000, [{ label: 'Not now', run: () => {} }])
+    if (w.kind !== 'worktree' || w.host || !viewNow()?.projects.find(p => p.id === w.project)?.hasSetup) return toast(text, undo)
+    toast(text, () => void call('run', { ws: w.id, script: 'setup' }).then(() => toast('Its setup script runs'), () => {}), 'Run setup', undefined, undefined, 30_000, [undo ? { label: 'Undo', run: undo } : { label: 'Not now', run: () => {} }])
   }
   // F8: the base merged in (clean), or its agent asked to (conflicts): the status bar's ↓n and the Ship sheet's Update
-  const updateWs = (w: WorkspaceView) => call<{ merged?: boolean; told?: boolean; lock?: string[] }>('wsUpdate', { ws: w.id }).then(r => (r.merged ? updated(w, `Merged ${w.base} in`, r.lock) : toast('Its agent merges it in and resolves the conflicts'), r))
+  const updateWs = (w: WorkspaceView) => call<{ merged?: boolean; told?: boolean; lock?: string[]; rebuilt?: string[] }>('wsUpdate', { ws: w.id }).then(r => (r.merged ? updated(w, `Merged ${w.base} in${r.rebuilt ? `, ${r.rebuilt.slice(0, 3).join(', ')} made again` : ''}`, r.lock, r.rebuilt && (() => void call('wsUpdate', { ws: w.id, how: 'undo' }).then(() => toast('Undone: the branch is as it was before the merge'), () => {}))) : toast('Its agent merges it in and resolves the conflicts'), r))
   // the status bar's ↓n: updateWs, or a rebase, which asks first when the branch is pushed (a force push would follow, yours to do)
   const behindMenu = (w: WorkspaceView): MenuItem[] => [
     { head: `${w.stat?.behind} behind ${w.base}` },

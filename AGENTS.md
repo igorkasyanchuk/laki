@@ -22,7 +22,7 @@ npm run test:sheet                # a contact sheet: test:ui's pages in every lo
 npm run test:report               # .git/laki/test-history.jsonl (npm test and test:one add a line per file: time, pass or fail, its failed tests, SLOW, the load, dirty: on uncommitted changes, out of the flaky list; the newest 5,000): the 10 slowest files by median of the last 20 runs (over 60 s flagged), most in fresh(), the flaky ones (passed and failed on one sha, or failed in under a third of the last 20); --json (scripts/test-report.ts; npm test ends with its slowest file and any likely flaky one)
 npm run test:cov                  # the tests with node's coverage of src/daemon and src/shared (daemons too), the 10 least covered, and test:changed's map of which tests run which file (scripts/cov.ts; not a gate)
 npm run size                      # the first load (index.html's files and static imports), then the App chunk past it, against package.json's lakiSize, 3% allowed (scripts/size.ts; after a build; dmg runs it); -- --write sets them
-npm run mem                       # memory against package.json's lakiMem (daemon, renderer, pty host in MB), 10% allowed: the demo world on the packaged app (npm run pack first; APP=…), the median of 5 samples once its agents are idle (scripts/mem.ts; release.sh runs it, LAKI_SKIP_MEM=1 skips loudly; not in check); -- --write sets it on purpose
+npm run mem                       # memory against package.json's lakiMem (daemon, renderer, pty host in MB), 10% allowed: the demo world on the packaged app (npm run pack first; APP=…), the median of 5 samples once its agents are idle (scripts/mem.ts; release.sh runs it, LAKI_SKIP_MEM=1 skips loudly; not in check); -- --write sets it on purpose; -- --big: a full day's world (docs/release.md)
 npm run pack                      # electron-vite build + electron-builder --dir → dist/mac-arm64/Laki.app (Intel: dist/mac)
 npm run pack:x64                  # the Intel app from an Apple silicon Mac → dist/mac/Laki.app
 npm run pack:linux                # in Docker: dist/linux/Laki-<version>-<arch>.AppImage, then the tests and pack-smoke.sh under Xvfb (ARCH=x64)
@@ -94,7 +94,7 @@ for the part you change, and keep it up to date with the change.
 
 - [docs/dev/api.md](docs/dev/api.md): the daemon's API (`src/daemon/main.ts` `api`): each method over `/rpc` and the
   WebSocket, its events and the view; `laki mcp`, the MCP server.
-- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 539. Bump `API` (`src/shared/types.ts`)
+- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 547. Bump `API` (`src/shared/types.ts`)
   when the renderer starts relying on a new method or daemon behavior (a setting needs no bump); the next one goes at its end.
 - [docs/dev/agents.md](docs/dev/agents.md): profiles and accounts, layouts, agent variables, turns, asks, sessions, sleep,
   terminal queries, agents and their hooks, projects and their trust, presets, interrupts, resume after a restart.

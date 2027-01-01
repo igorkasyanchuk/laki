@@ -2,6 +2,7 @@
 // one would leave the place or the event out without a word. Only what came after 0.90; test/widget-check.test.ts fails on a
 // new event, place, gate or key that is neither here nor in its list of older ones
 import { older } from './agentTested.ts'
+import { isObj } from './small.ts'
 
 export const SINCE: Record<string, string> = {
   'action:failClosed': '0.91',
@@ -23,8 +24,8 @@ export const SINCE: Record<string, string> = {
   'setting:folder': '0.121',
   'setting:project': '0.121',
   'setting:branch': '0.121',
+  'key:history': '0.122',
 }
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const keys = (v: unknown, kind: string) => (isObj(v) ? Object.keys(v).map(k => `${kind}:${k}`) : [])
 
 // the oldest Laki it works on, and what of it needs that (none: 0.90 or older does)

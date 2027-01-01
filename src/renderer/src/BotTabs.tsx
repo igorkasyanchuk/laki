@@ -5,13 +5,15 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import { BOT_ACTS } from '../../shared/actMay'
 import type { Call } from '../../shared/api'
+import { WHY_WORDS } from '../../shared/botWhy'
+import type { BotSpendBy } from '../../shared/types'
 import { monthLeft } from './botFields'
 import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, byTask, type View } from '../../shared/types'
-import type { AiMsg, BotBatchView, BotShelf as BotShelfItem, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
+import type { AiMsg, BotBatchView, BotShelf as BotShelfItem, BotTurnLine, Plan, Preset, ProjectConfig, VaultUse } from '../../shared/types'
 import { fenced } from '../../shared/fence'
 import { hiddenSays } from '../../shared/mcp'
 import { still } from './motion'
@@ -585,10 +587,12 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
 // Settings › Limits: what it cost today and this month, its own asks and its workspaces' agents apart (botCost)
 type Cost = Awaited<ReturnType<typeof costOf>>
 const costOf = (id: string) => api.call('botCost', { id })
-export function BotCost({ b }: { b: BotView }) {
+export function BotCost({ b, onModel }: { b: BotView; onModel?: () => void /* its settings on screen: to the Wake-up model */ }) {
   const [c, setC] = useState<Cost | null>(null)
+  const [by, setBy] = useState<BotSpendBy>()
   const [err, setErr] = useState('')
   useEffect(() => void costOf(b.id).then(setC, fail(setErr)), [b.id, b.spent?.usd, b.over])
+  useEffect(() => void api.call('botSpendBy', { id: b.id }).then(setBy, (e: Error) => console.debug(`${b.id}'s spend by why: ${e.message}`)), [b.id, b.spent?.usd])
   const usd = (s: { usd: number; tokens: number }, own?: boolean) => (own && c?.plan && !s.usd ? (s.tokens ? 'on your plan' : '—') : `$${s.usd.toFixed(2)}`)
   if (err) return <div className="ai-err">{err}</div>
   if (!c) return null
@@ -601,7 +605,31 @@ export function BotCost({ b }: { b: BotView }) {
           {k}: its asks {usd(s.own, true)} · its workspaces {usd(s.ws)}
         </span>
       ))}
+      {!!by?.by.length && <SpendBy by={by} tip={!b.wakeModel} onModel={onModel} />}
     </div>
+  )
+}
+// A194: its own turns of 7 days by why each ran, as a bar and in words; many wake-ups for nothing: a cheaper model for them
+function SpendBy({ by, tip, onModel }: { by: BotSpendBy; tip: boolean; onModel?: () => void }) {
+  const usd = by.by.some(r => r.usd > 0)
+  const says = (r: BotSpendBy['by'][number]) => `${WHY_WORDS[r.why]} ${r.turns}${r.usd ? `, $${r.usd.toFixed(2)}` : ''}`
+  return (
+    <>
+      <span className="small">Its own turns, the last {by.days} days</span>
+      <div className="bot-by-bar" aria-hidden="true">
+        {by.by.map(r => <i key={r.why} data-why={r.why} style={{ flexGrow: usd ? r.usd : r.turns }} />)}
+      </div>
+      <ul className="bot-by small muted">
+        {by.by.map(r => <li key={r.why}><i data-why={r.why} aria-hidden="true" />{says(r)}</li>)}
+      </ul>
+      {by.quiet > 0 && <span className="muted small">{by.quiet} of its {by.wakes} wake-ups found nothing new</span>}
+      {tip && by.quiet * 3 > by.wakes && (
+        <span className="small">
+          A cheaper Wake-up model would save on those.{' '}
+          {onModel && <button type="button" className="link small" onClick={onModel}>Pick one</button>}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -616,14 +644,47 @@ export const VaultEnds = ({ value, set }: { value: string; set: (v: string) => v
     Ends <input type="date" value={value} onChange={e => set(e.target.value)} />
   </label>
 )
+// S112: what one secret was sent to, newest first, a page at a time
+function VaultLog({ bot, name }: { bot: string; name: string }) {
+  const [page, setPage] = useState<{ rows: VaultUse[]; more: boolean }>()
+  const [err, setErr] = useState('')
+  const load = (before?: number) => void api.call('botVaultLog', { id: bot, name, before }).then(r => setPage(p => ({ rows: before ? [...(p?.rows ?? []), ...r.rows] : r.rows, more: r.more })), fail(setErr))
+  useEffect(() => load(), [bot, name])
+  if (err) return <div className="ai-err">{err}</div>
+  if (!page) return <span className="muted small">Reading…</span>
+  if (!page.rows.length) return <span className="muted small">Nothing in its log yet: it starts with the next request.</span>
+  return (
+    <div className="vault-log">
+      <table>
+        <thead>
+          <tr><th>When</th><th>Request</th><th>Answer</th><th>For</th></tr>
+        </thead>
+        <tbody>
+          {page.rows.map((r, n) => (
+            <tr key={`${r.at}:${n}`}>
+              <td className="muted">{dayClock(r.at)}</td>
+              <td className="mono">{r.http.method} {r.http.host}{r.http.path}</td>
+              <td className={r.http.status === 'refused' ? 'warn' : ''} data-tip={r.http.why}>{r.http.status === 'refused' ? 'not sent' : r.http.status}</td>
+              <td className="muted">{r.origin}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {page.more && <button type="button" className="link small" onClick={() => load(page.rows.at(-1)!.at)}>Older</button>}
+    </div>
+  )
+}
+const NO_VALUE: Record<string, string> = { missing: 'No value on this Mac: add it', locked: "Locked: Laki's window unlocks it", unknown: "The Keychain didn't answer: looked at again in a minute" }
 export function BotVault({ b, dated }: { b: BotView; dated: boolean /* A341: an older daemon has no day */ }) {
   const was = (name: string) => (e => (e ? dayOf(e) : ''))(b.vault?.find(v => v.name === name)?.ends)
   const [err, setErr] = useState('')
   const [where, setWhere] = useState('')
-  const [last, setLast] = useState<Record<string, { at: number; host: string }>>({}) // S14: each secret's last use
+  const [used, setUsed] = useState<Record<string, { last?: { at: number; host: string }; uses?: number }>>({}) // S14: each secret's last use; S112: how many its log has
+  const [log, setLog] = useState('') // the one whose table is open
+  const [no, setNo] = useState<Record<string, string>>({}) // R365: one with no value now, and why
   const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; body?: boolean; old?: true; ends?: string } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
   useEffect(() => void (vaultFill.v = undefined), [])
-  useEffect(() => void api.call('botVault', { id: b.id }).then(r => (setWhere(r.where), setLast(Object.fromEntries(r.secrets.flatMap(s => (s.last ? [[s.name, s.last]] : []))))), fail(setErr)), [b.id, b.vault?.length, b.actsToday])
+  useEffect(() => void api.call('botVault', { id: b.id }).then(r => (setWhere(r.where), setNo(Object.fromEntries(r.secrets.flatMap(s => (s.state ? [[s.name, s.state]] : [])))), setUsed(Object.fromEntries(r.secrets.map(s => [s.name, { last: s.last, uses: s.uses }])))), fail(setErr)), [b.id, b.vault?.length, b.vault?.reduce((n, v) => Math.max(n, v.at), 0), b.actsToday])
   // only its day changed: saved with no value; its sites, note or body with it need one (the daemon keeps the day alone)
   const old = form?.old && b.vault?.find(v => v.name === form.name)
   const dayOnly = !!old && dated && (form!.ends ?? '') !== was(old.name) && form!.note === (old.note ?? '') && form!.sites === old.sites.join(', ') && !!form!.body === !!old.body
@@ -639,11 +700,18 @@ export function BotVault({ b, dated }: { b: BotView; dated: boolean /* A341: an 
         <div key={v.name} className="bot-routine">
           <span className="bot-text">
             <b className="mono">{v.name}</b>
-            <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body', v.ends && `${v.ends < Date.now() ? 'ended' : 'ends'} ${new Date(v.ends).toLocaleDateString()}`, last[v.name] ? `last used ${dayClock(last[v.name].at)} at ${last[v.name].host}` : 'not used yet'].filter(Boolean).join(' · ')}</span>
+            <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body', v.ends && `${v.ends < Date.now() ? 'ended' : 'ends'} ${new Date(v.ends).toLocaleDateString()}`, (l => (l ? `last used ${dayClock(l.at)} at ${l.host}` : 'not used yet'))(used[v.name]?.last)].filter(Boolean).join(' · ')}</span>
+            {bridge && (used[v.name]?.uses !== undefined || !!used[v.name]?.last) && (
+              <button type="button" className="link small" aria-expanded={log === v.name} data-tip="Each request Laki sent with it: when, where and what came back" onClick={() => setLog(log === v.name ? '' : v.name)}>
+                {used[v.name].uses ?? 0} request{used[v.name].uses === 1 ? '' : 's'}
+              </button>
+            )}
+            {log === v.name && <VaultLog bot={b.id} name={v.name} />}
             {v.refused && <span className="warn small">{v.refused.host} refused it ({v.refused.status}): put a new one here</span>}
+            {no[v.name] && <span className="warn small">{NO_VALUE[no[v.name]]}</span>}
           </span>
           {bridge && <button className="link small" onClick={() => setForm({ ends: v.ends && v.ends > Date.now() ? dayOf(v.ends) : '', name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
-            Replace
+            {no[v.name] === 'missing' ? 'Add…' : 'Replace'}
           </button>}
           {bridge && <IconButton icon="trash" title="Delete" onClick={() => rm(v.name)} />}
         </div>

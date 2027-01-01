@@ -151,6 +151,10 @@ export function keyRead(name: string, path: string): string {
 // a read the Keychain didn't answer (keyRead gave the file's, likely ''): a store of several values written now would
 // lose the rest (widgets.ts' secrets)
 export const keyUnread = (name: string) => retry.has(name)
+// R365: why a name has no value now: wrapped with no window to unwrap it, no answer yet, or none on this Mac (a
+// restore on another one); read once if it hasn't been
+export type KeyState = 'ok' | 'locked' | 'missing' | 'unknown'
+export const keyState = (name: string, path: string): KeyState => (keyRead(name, path) ? 'ok' : wrappedRaw.has(name) ? 'locked' : retry.has(name) ? 'unknown' : 'missing')
 // R27: a name whose value in memory (kept) isn't stored yet, keyWriteSafe's wrap under way: the stored one before it
 // (undefined: read again from its place), back in memory if the store then fails
 const unstored = new Map<string, string | undefined>()

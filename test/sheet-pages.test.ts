@@ -2,7 +2,7 @@
 // not, so a page added later without a forbidden selector fails npm run check
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { SHEET_PAGES, SHEET_PHONE, sheetSel } from '../src/shared/sheetPages.ts'
+import { frameNew, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../src/shared/sheetPages.ts'
 
 test('every sheet page has a selector that must show and one that must not', () => {
   for (const [pages, phone] of [[SHEET_PAGES, false], [SHEET_PHONE, true]] as const)
@@ -26,4 +26,8 @@ test('Needs you, the Calendar and Usage on the sheet; Needs you (in the drawer) 
   for (const p of ['needs-you', 'new-workspace']) assert.ok((SHEET_PHONE as readonly string[]).includes(p), p)
   assert.match(sheetSel('needs-you', true)!.want, /\.app\.narrow \.sidebar /) // the phone's sidebar is a drawer it opens
   assert.match(sheetSel('calendar')!.not, /\.palette-input/) // ⌘K opened it
+})
+
+test("E144: a reloaded page is another frame with the new version's text, not the same one, none, or one still showing the old", () => {
+  assert.deepEqual([undefined, { same: true, text: 'Two, longer' }, { same: false, text: 'One' }, { same: false, text: 'Two, longer' }].map(x => frameNew(x, 'Two')), [false, false, false, true])
 })

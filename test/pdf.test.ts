@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { noteKey, notesDrop, notesKeep, notesOf, onPages } from '../src/renderer/src/noteKeep.ts'
 import { pdfOf } from '../src/daemon/pdf.ts'
 import { docNotes, type PdfMark, quoteAt, pdfNotes, pdfQuote, pdfShotPages } from '../src/shared/artPick.ts'
+import { pageTyped, shareOf, zoomStep } from '../src/renderer/src/pdfFit.ts'
 import { shared, until } from './helpers.ts'
 import { pdf } from './onePdf.ts'
 
@@ -125,4 +126,16 @@ test("U134: notes on a Markdown or Word file's words: what you wrote by number; 
   const text = 'IntroMove the table.StepsMove  the\ntable today.'
   assert.deepEqual([quoteAt(text, 'Move the table'), quoteAt(text, 'Move the table', 'Steps'), quoteAt(text, 'Move the table', 'Gone')], [{ from: 5, to: 19 }, { from: 25, to: 40 }, { from: 5, to: 19 }])
   assert.deepEqual([quoteAt('a (b) c*', '(b) c*'), quoteAt(text, 'today…'), quoteAt(text, 'tomorrow'), quoteAt(text, ' ')], [{ from: 2, to: 8 }, { from: 41, to: 46 }, undefined, undefined])
+})
+
+test('U151: a whole page fits the room by its height, never wider than it; + and − go on from a fit; a page typed past the end is the last, not a number none', () => {
+  const a4 = { w: 595, h: 842 }
+  assert.equal(shareOf('width', { w: 1000, h: 700 }, a4), 1)
+  assert.equal(shareOf(1.25, { w: 1000, h: 700 }, a4), 1.25)
+  const fit = shareOf('page', { w: 1000, h: 700 }, a4)
+  assert.equal(Math.round((fit * 1000 * a4.h) / a4.w), 700, 'as tall as the room')
+  assert.equal(shareOf('page', { w: 400, h: 900 }, a4), 1, 'a narrow room: its width')
+  assert.equal(shareOf('page', { w: 0, h: 0 }, a4), 1, 'not measured yet')
+  assert.deepEqual([zoomStep(fit, 1), zoomStep(fit, -1), zoomStep(1, 1), zoomStep(1, -1), zoomStep(2, 1), zoomStep(0.5, -1)], [0.75, undefined, 1.25, 0.75, undefined, undefined])
+  assert.deepEqual(['3', ' 12 ', '99', '0', 'x', '', '-2', '1.5'].map(t => pageTyped(t, 30)), [3, 12, 30, undefined, undefined, undefined, undefined, undefined])
 })

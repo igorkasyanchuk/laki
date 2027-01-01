@@ -3,6 +3,39 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A restore cut off by a power cut ends as Laki starts again: taken back or finished, never half of two days, with a notice. The day's copies of state.json from before it go aside with the rest.
+- Ship's own title and description come from the branch: the workspace's name or the commit's subject, the list of commits and the diff's size. Never from the chat, so a compacted session's recap can't land in a public PR.
+- Work brought back from a backup asks which folder it goes to when two clones of the repository are here, and each entry opens the commit it was made from (`laki restore --work --to 1=web`).
+- An answer Laki owes GitHub (a `/laki` comment's) or your app (a bot's, to its webhook) survives a minute without network and a restart: tried again for a day, never posted twice. One GitHub won't take says so on its run, with *Post it* and *Copy*.
+- A project on a network disk that stopped answering no longer freezes Laki: what was last known of it stays, it says since when, and the rest goes on. A new workspace or a yes to its `.laki.json` waits for the disk.
+- After a restore on another Mac, Laki names the bots' secrets that aren't there, and a bot's Vault says which have no value (*Add…*), which are locked, and which the Keychain didn't answer for.
+- A workspace Laki was making as the Mac died or Laki was killed is no longer lost with its task: Needs you shows it with its prompt, *Finish* makes it again, *Remove* clears what was half made.
+- A file's size reads the same everywhere: bytes under 1 KB, whole KB, then MB with one digit.
+- What a bot's vault secret was sent to has a log of its own, a click on its row: when, where and the answer, for 180 days, no longer pushed out by the bot's other activity.
+- Turning a changed repo extension on again starts with what changed since your last yes: a diff of each file, and the commands, events, actions, gates and sites that are new. The rest is a click away.
+- An extension that only works in the background, or has a notification, says once when it stopped working (after three failures in a row), and its *Runs* are still there after Laki restarts.
+- A PDF, a video or a sound put in a spec is a row with its name and size, and a click opens it in Laki; other files open in Quick Look.
+- In Telegram you can ask several bots at once: a message to one that is busy waits in its line, with *Take back*.
+- A button on a pushed question still works after Laki restarts, as long as the agent still asks the same; one that moved on says so.
+- A bot that asks you counts and shows where an agent does: the Dock, the menu bar and its Inbox (its options answer there), and a bubble.
+- A task on GitHub's events hears every review, PR, issue and failed CI run since its last look, not just the newest ones; past 150 its run log says so.
+- A bot's routine that needs a secret of its vault waits while it's locked (Laki's window closed) and runs once as you open Laki, instead of failing.
+- An opened step in a bot's chat says what it did (*Ran: run the tests*, *Read: notes.md*), never the command, a path or a secret, and never on a phone. Settings › AI turns it off.
+- A PDF in Artifacts takes the whole window, with its pages at the side, *Fit page* (9) and a page by its number (G).
+- Bird view has the Board's filter (a project, words), and both keep your words and, on Back, the place you stood.
+- A Markdown or Word artifact shown big is a centered page with its headings beside it.
+- A failing check's log opens at its first error, whole and in its colors: F8 to the next, ⌘F in it, and a file it names opens at its line.
+- Compare shows each racer's check, time and cost, and the files only it changed, each with its diff.
+- Fix failing CI re-runs a job once by itself when its runner, the network or a known flaky test failed it, and wakes the agent only if it fails again.
+- A branch that conflicts with its base only in a lock file is merged by Laki itself: it makes the lock file again, with an Undo, and asks the agent only when that fails.
+- The Reader shows how far a long MCP call is, when its server says so.
+- Sign out of one MCP server, beside its Sign in and in What it sees: the agent's own logout, after a confirm.
+- An ended workflow run has Follow up: it opens its agent's own chat with a line of how the run ended in the box, and starts no new run.
+- An extension can keep a short history of its numbers (widget.json's `history`) and draw it, with no store of its own; the chart starter does.
+- A bot's Limits (and laki bot cost --by) show what its last 7 days went on: your messages, routines, events, wake-ups, and the wake-ups that found nothing new.
+
 ## 0.121.0 · Jan 1, 2027
 
 - Short `laki` commands (*rename*, *memory*, *send*…), the ones agents run all day, load a third of the code they did: workflows, extensions and the MCP server are read only by the commands that use them.

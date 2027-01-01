@@ -38,7 +38,7 @@ import { AGENT_NAMES, agentBin, FORK_HELD, endpointOk, MASK, type TurnMark, LABS
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
+  type McpNow, type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import { ownPriceOk, priceYours } from '../shared/prices.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
 import { maskPrompt, promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
@@ -150,7 +150,7 @@ export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules 
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { hookSpool, netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
-import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { FRESH, fresh, freshDrop, servedKept, viewCost, viewTook } from './viewFacts.ts'
+import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { makingEnd, makingHas, makingStart, makingView } from './makingWs.ts'; import { folderNow, foldersAsk, folderSlow, mayRead } from './folderFacts.ts'; import { FRESH, fresh, freshDrop, keptOf, servedKept, viewCost, viewTook } from './viewFacts.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
 import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
@@ -272,7 +272,7 @@ export type Runtime = {
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; stopKey?: number /* its last Esc or ⌃C: escAt's, kept past a hook (sweepRunning) */; stopTold?: number /* the one followStopped told of */; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
-  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { restarted?: true /* R193 */; id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
+  mcpNow?: McpNow; published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { restarted?: true /* R193 */; id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
   // changes: what its last turn changed (turns.ts); secret: what it asks you for (secrets.ts, laki secret); asked: its last prompt (claude's UserPromptSubmit,
@@ -822,7 +822,7 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(sleeping && { asleep: true }),
     ...(queued.has(t.id) && !dormant.has(t.id) && { queued: true }),
     ...(r.progress && { progress: r.progress }),
-    ...(r.compacting && status === 'running' && { compacting: true }), ...(r.phase && status === 'running' && { phase: r.phase }), ...(r.team && status === 'running' && { team: r.team }),
+    ...(r.compacting && status === 'running' && { compacting: true }), ...(r.phase && status === 'running' && { phase: r.phase }), ...(r.mcpNow && status === 'running' && { mcpNow: r.mcpNow }), ...(r.team && status === 'running' && { team: r.team }),
     ...(r.suggest && idle && { suggest: r.suggest }),
     // what it left: a secret asked for, its changes, its marks, its plan
     ...(r.secret && { secret: r.secret }),
@@ -890,7 +890,7 @@ const mtimeOf = (f: string) => statSync(f, { throwIfNoEntry: false })?.mtimeMs ?
 export function pictureOf(p: Project) {
   if (p.host || p.kind) return ''
   const had = pictures.get(p.path) // by its folder: an id is given again to the next project of that name
-  if (had && mtimeOf(had.file) === had.mtime) return had.url
+  if (!mayRead(p.path) || (had && mtimeOf(had.file) === had.mtime)) return had?.url ?? ''
   const at: { file?: string } = {}
   const url = pictureIn(p.path, at)
   const file = at.file ?? p.path
@@ -899,7 +899,7 @@ export function pictureOf(p: Project) {
 }
 function projectView(p: Project, cfg?: ProjectConfig) {
   if (p.kind) return p
-  const disk = <T>(what: string, read: () => T) => fresh(`${p.path}|${what}`, FRESH, read) // F273
+  const may = mayRead(p.path), disk = <T>(what: string, read: () => T, none?: T) => (may ? fresh(`${p.path}|${what}`, FRESH, read) : ((keptOf(`${p.path}|${what}`) as T | undefined) ?? none)) // F273; R363
   const c = cfg ?? projectConfig({ project: p.id } as Workspace), h = cfgWait(p), pic = p.picture === false ? '' : pictureOf(p)
   return {
     ...p, root: undefined, // Project.root: folderMove.ts' same-repo check, not the window's
@@ -909,11 +909,14 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(!p.host && p.git !== false && disk('subs', () => existsSync(join(p.path, '.gitmodules'))) && { hasSubmodules: true }),
     ...((b => b && { branchPrefix: b })(ownPrefix(p))),
     ...(c.prompts?.length && { repoTemplates: c.prompts }), ...(b => b?.length && { cfgBad: b })(cfgRead(p).bad),
-    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !disk('there', () => existsSync(p.path)) && { gone: true }), ...(!p.host && !p.kind && disk('bare', () => bareSet(p.path)) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
+    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !disk('there', () => existsSync(p.path), true) && { gone: true }), ...((s => s && { slow: s })(p.host ? undefined : folderSlow(p.path))), ...(!p.host && !p.kind && disk('bare', () => bareSet(p.path)) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
     ...(inRepo(p) && { memory: disk('memory', () => memoryOf(p)), notes: disk('notes', () => notesOf(p)) }),
   }
 }
 
+// R363: a far project's facts read again (folderFacts.ts), true when any is news; each one's that are older than ms
+const factsWas = new Map<string, string>(), factsRead = (path: string) => (p => !!p && (freshDrop(`${path}|`), promptsSeen.delete(path), (now => now !== factsWas.get(path) && !!factsWas.set(path, now))(JSON.stringify({ ...projectView(p), c: cfgRead(p).h }))))(state.projects.find(p => !p.host && !p.kind && p.path === path))
+export const foldersLook = (ms = FRESH) => foldersAsk(state.projects.flatMap(p => (p.host || p.kind || p.archived ? [] : [p.path])), ms, factsRead, changed)
 export function view(): View {
   const status = new Map(state.tabs.map(t => [t.id, statusOf(t)]))
   for (const t of state.tabs) noteStatus(t, status.get(t.id)!)
@@ -926,7 +929,7 @@ export function view(): View {
   const hidden = new Set(state.workspaces.filter(w => shelved.has(w.project)).map(w => w.id))
   return {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
-    popups: popupsView(),
+    popups: popupsView(), unfinished: makingView(),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
     ...(scriptKept() && { scriptRuns: true as const }), ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
     projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), ...(b => b && { bots: b })(botsView()), // Desktops, Bots (Labs)
@@ -1023,7 +1026,7 @@ export function changed() {
     const v = view()
     const built = performance.now() - t0
     if (servedKept()) lookAgain ??= setTimeout(() => ((lookAgain = undefined), changed()), FRESH).unref()
-    for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
+    void foldersLook(); for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now
     const busyWs = new Set(v.tabs.filter(t => t.status === 'running' && tracked(t)).map(t => t.workspace))
     for (const w of state.workspaces) worked(w.id, busyWs.has(w.id)) // an agent's: a shell's command isn't
@@ -1294,7 +1297,7 @@ export const tail = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0')
 export async function uniqueWsId(want: string, proj?: Project, on?: string) {
   const base = want || `ws-${tail()}`
   const taken = async (id: string) =>
-    state.workspaces.some(w => w.id === id) || !!state.wsTrash?.some(r => r.id === id) ||
+    state.workspaces.some(w => w.id === id) || makingHas(id) || !!state.wsTrash?.some(r => r.id === id) ||
     (!!proj &&
       ((await hasDir(proj, id)) ||
         (on !== `${branchPrefix(proj)}${id}` && await git(proj, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchPrefix(proj)}${id}`).then(
@@ -1326,7 +1329,7 @@ export function allocPort() {
 const cfgSeen = new Map<string, { sig: string; c: ProjectConfig; h: string; bad?: string[] }>()
 function cfgRead(p: Project): { c: ProjectConfig; h: string; bad?: string[] /* C66 */ } {
   if (p.host) return (c => ({ c, h: cfgHash(c), bad: hostCfgBad.get(`${p.host}:${p.path}`) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
-  const f = join(p.path, '.laki.json')
+  const f = join(p.path, '.laki.json'); if (!mayRead(p.path)) return cfgSeen.get(f) ?? { c: {}, h: '' } // R363: nothing read yet: nothing of it trusted
   const st = statSync(f, { throwIfNoEntry: false })
   const pr = promptFiles(p)
   const sig = `${st ? `${st.mtimeMs}:${st.size}` : ''}|${pr.map(x => `${x.name}:${x.at}:${x.size}`).join(',')}`
@@ -1857,7 +1860,7 @@ export function projectRm(ref: string) {
   void spareDrop(p), delete state.widgetGrants?.[`project:${p.id}`] // F7: its spare worktree; U242: its tools' Always
   state.projects = state.projects.filter(x => x !== p)
   state.schedules = state.schedules?.filter(s => s.project !== p.id) // its tasks go with it
-  state.todos = state.todos?.filter(t => t.project !== p.id) // and its board's to-dos
+  state.todos = state.todos?.filter(t => t.project !== p.id), state.makingWs = state.makingWs?.filter(m => m.project !== p.id) // and its board's to-dos; R191: its workspaces cut off as they were made: neither Finish nor Remove works without it
   secretsDrop(p.id) // and the secrets kept for it (secrets.ts): a project later named the same gets the same id
   flowTrustDrop(Object.keys(state.flowTrust ?? {}).filter(k => k.startsWith(`project:${p.id}:`)), state.flowTrust) // its workflows' trust and trusted texts (workflow.ts' agentKey)
   if (state.settings?.railPlans) state.settings.railPlans = state.settings.railPlans.filter(x => x.project !== p.id) // and its specs' rail pins
@@ -3006,7 +3009,7 @@ export function tabReopen(p: { ws: string; index?: number; from?: { ws?: unknown
 // hosts.ts' ghRepoOf asks git itself before gh
 const ghOrigin = new Map<string, { at: number; on: string }>()
 export function onGitHub(path: string): string { // its owner/name, '' when not on GitHub
-  const f = join(path, '.git', 'config')
+  const f = join(path, '.git', 'config'); if (!mayRead(path)) return ghOrigin.get(path)?.on ?? ''
   const at = statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0
   const had = ghOrigin.get(path)
   if (had?.at === at) return had.on
@@ -3138,16 +3141,16 @@ export async function wsNew(o: NewWs): Promise<Workspace> {
   step(() => `asked: ${JSON.stringify({ ...o, prompt: o.prompt && (o.prompt.length > 200 ? `${o.prompt.slice(0, 200)}…` : o.prompt) })}`)
   if (o.noProject || o.project === NO_PROJECT) o = { ...o, project: scratchProject().id }
   try {
-    const ws = await makeWs(o, step)
+    const ws = await makeWs(o, step); makingEnd(step) // R191
     for (const l of said) wsLog(ws, l)
     return ws
   } catch (e) {
-    step(`failed: ${firstLine(e)}`)
+    step(`failed: ${firstLine(e)}`); makingEnd(step)
     throw e
   }
 }
 async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace> {
-  const proj = findProject(o.project)
+  const proj = findProject(o.project); if (!proj.host && !proj.kind) await folderNow(proj.path, () => factsRead(proj.path), changed) // R363: as it is now, or why not
   if (proj.kind === 'scratch') o = { ...o, local: true, another: true, pr: undefined, base: undefined, codespace: undefined } // a folder of its own each
   if (proj.archived) throw new Error(`${proj.name} is archived: bring it back first (Settings › Archived projects)`)
   if (typeof o.name !== 'string') o = { ...o, name: undefined } // an RPC's number or object: no name (slug and trim take text)
@@ -3227,7 +3230,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const held = o.forkHeld ?? (pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base)))) // S111
     const has = (ref: string) => hasRef(proj, ref)
 
-    const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
+    if (!proj.host) makingStart(step, { id, project: proj.id, path, branch: local ?? branch, base, ...(!pr && !reuse && { madeBranch: true as const }) }, o); const paths = proj.host ? undefined : proj.paths // R191; F6: only these folders of it (sparse.ts)
     const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? o.tip ?? base] // --no-track: a push never goes to origin's base
     if (!pr && !reuse && !o.snap && !held && (await spareTake(proj, path, branch, o.tip ?? base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
@@ -3337,7 +3340,7 @@ export function runSetup(ws: Workspace, setup: string, agent?: string, cause: Ca
 // trusted, and the workspaces made meanwhile get their copy and setup (setupWait)
 export async function projectTrust(o: { id: string; hash?: string }) {
   const p = findProject(o.id)
-  if (p.host) await readHostCfg(p)
+  await (p.host ? readHostCfg(p) : folderNow(p.path, () => factsRead(p.path), changed))
   const c = fileCfg(p)
   const hash = cfgHash(c)
   if (o.hash === undefined) return { hash, text: JSON.stringify(c, null, 2), trusted: !cfgWait(p), refused: Object.keys(c.env && typeof c.env === 'object' ? c.env : {}).filter(repoEnvNo) } // nothing to trust: as good as trusted

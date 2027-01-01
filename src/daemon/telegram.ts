@@ -31,6 +31,7 @@ import { heardWords } from './voiceNote.ts'
 import { botLine, botsAsking } from './botLines.ts'
 import { albumAdd } from './tgAlbum.ts'
 import { lateAdd, lateDrop, lateSay, lateTake } from './tgLate.ts'
+import { reEsc } from '../shared/small.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.LAKI_TELEGRAM_API ?? '') ? process.env.LAKI_TELEGRAM_API! : 'https://api.telegram.org')
@@ -119,7 +120,9 @@ const plainOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, 
 type AiRpc = (method: string, params?: Record<string, unknown>) => Promise<any>
 type TgAsk = { chat?: string; auto?: AskAuto /* M55 */; id: string; text: string; options: string[]; questions?: AskQs /* U11: sent one after another (askNext) */ }
 // ai: main.ts' aiAsk; aiPick: its aiAnswer (a laki_ask button's tap); aiAsked: Laki AI's open plain question, if any
-export const tgHooks: { askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => BotView[] } = {}
+type TgSaid = { text?: string; queued?: number }
+const toldIn = new WeakMap<object, Set<number | undefined>>()
+export const tgHooks: { unqueue?: (bot: string, done: (r?: TgSaid, e?: Error) => void) => void /* M46 */; askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string; done?: (r?: TgSaid, e?: Error) => void /* M46: a queued one's end */ }, rpc: AiRpc) => Promise<TgSaid>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => BotView[] } = {}
 // P3: trusted clients' limits (clients.ts LIMITS): messages and answers a sliding minute, workspaces a sliding hour
 const used: Record<'send' | 'ws', number[]> = { send: [], ws: [] }
 function spend(kind: 'send' | 'ws') {
@@ -781,7 +784,7 @@ async function nav(q: Tap, gap: boolean) {
     await edit(kind === 'ls' ? `Sending the ${n} from while Laki was off…` : `Dropped the ${n} from while Laki was off.`)
     if (kind === 'ls')
       for (const m of l) {
-        while (aiAt) await sleep(250) // Laki AI or a bot answers one at a time: the next waits, never refused
+        while (aiAt) await sleep(250) // Laki AI answers one at a time: the next waits, never refused (a bot's queue themselves)
         if (!tgOn() || m.from?.id !== state.telegram?.user?.id) return // off, or unpaired meanwhile
         await taken(m, true).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
       }
@@ -806,9 +809,10 @@ async function nav(q: Tap, gap: boolean) {
       return tgAsksLook()
     }
     // a laki_ask button: its option goes back to Laki AI (aiAnswer), its next answer comes here; the question says what was picked
-    const q = tgHooks.aiAsked?.(lastBot)
-    const bot = lastBot ? state.bots?.find(b => b.id === lastBot) : undefined
-    const why = aiNo(lastBot) || (aiAt ? `${aiAtWho} is still answering` : '')
+    const whose = askWhose.get(a) // M46: several bots may be asking: each question's own
+    const q = tgHooks.aiAsked?.(whose)
+    const bot = whose ? state.bots?.find(b => b.id === whose) : undefined
+    const why = aiNo(whose) || (!whose && aiAt ? 'Laki AI is still answering' : '')
     if (why) return ans(why)
     // U11: one of several: each tap carries the ones before it (a digit, s: skipped), the last sends them all as one answer
     const part = q?.id === a && /^[0-3s]{1,4}$/.test(c) ? q.questions?.[c.length - 1] : undefined
@@ -824,6 +828,22 @@ async function nav(q: Tap, gap: boolean) {
     asksUp.delete(a)
     await edit(`🤖 ${mdToTg(redact(cut(q.text, 1500)))}\n<i>Picked: ${esc(cut(q.options[Number(c)], 80))}</i>`)
     return aiGo(q.options[Number(c)], [], undefined, { id: q.id, n: Number(c) }, bot && { id: bot.id, name: bot.name })
+  }
+  if (kind === 'u') {
+    // M46: Take back: a message that waits for its bot, out of its line as it showed there
+    const x = waits.get(a)
+    waits.delete(a)
+    try {
+      if (!x || !tgHooks.unqueue) throw new Error('gone')
+      x.back = true
+      tgHooks.unqueue(x.bot, x.done)
+    } catch {
+      if (x) x.back = false
+      return ans('It went already')
+    }
+    said(`took back a message to ${x.name}`)
+    ans()
+    return void (await edit(`<i>Taken back: not sent to ${esc(x.name)}.</i>`))
   }
   if (kind === 'P') return show(projectsView(Number(a) || 0))
   if (kind === 'p') return p ? show(projectView(p, Number(c) || 0)) : old()
@@ -913,8 +933,9 @@ const AI = '@ai' // focus: Laki AI, not a workspace
 const AI_HELLO = '🤖 <b>Laki AI</b>: ask it anything: type, or send a voice note or a photo. It can look at your workspaces, message their agents and, at Control, start new ones. /talk off stops.'
 const AI_WHERE = "Telegram, on their phone: answer short, in plain Markdown; laki:// links and Laki's pages don't open there. From there your tools do only what the chat may: read the workspaces, screens and diffs, message an agent, and at the Control level start a workspace; anything else is for the Mac"
 const AI_MAX = 3500
-let aiAt = 0 // our ask at work since
-let aiAtWho = 'Laki AI' // whose (a bot's name)
+let aiAt = 0 // our ask of Laki AI at work since: one at a time. A bot's wait in its own line (M46), so one never holds another
+const waits = new Map<string, { bot: string; name: string; done: (r?: TgSaid, e?: Error) => void /* its line knows it by this: another's words may be the same */; back?: boolean /* taken back here: nothing more said of it */ }>() // its Take back, by its button's code; this run's, as the lines
+const askWhose = new Map<string, string | undefined>() // an open question's bot (none: Laki AI's), by its id; this run's, as its buttons
 function aiNo(bot?: string) {
   const b = state.settings?.ai?.backend
   if (!levelAtLeast('answer')) return 'This chat gets pushes only now (Settings › Telegram)'
@@ -949,13 +970,11 @@ async function askAi(m: TgMessage, heardText?: string, bot?: { id: string; name:
   if (text || images.length) return aiGo(text, images, m.message_thread_id, undefined, bot)
 }
 // 3.7: a bot by name ("Maintainer: check my PRs", "@Maintainer check my PRs"): the task to it, its answer and its
-// question's buttons back here (lastBot: whose question a tap answers). ponytail: its later Done lines and its routines'
+// question's buttons back here (askWhose: whose question a tap answers). ponytail: its later Done lines and its routines'
 // results stay in the app
-let lastBot: string | undefined
 function botNamed(text: string): { id: string; name: string; text: string } | undefined {
-  const rx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   for (const b of [...(state.bots ?? [])].sort((x, y) => y.name.length - x.name.length)) {
-    const m = new RegExp(`^(?:@?${rx(b.name)}\\s*:|@${rx(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, 'i').exec(text)
+    const m = new RegExp(`^(?:@?${reEsc(b.name)}\\s*:|@${reEsc(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, 'i').exec(text)
     if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
   }
 }
@@ -989,16 +1008,14 @@ export function tgAsksLook() {
 }
 function aiGo(text: string, images: string[], thread?: number, pick?: { id: string; n?: number; picks?: AskPicks }, bot?: { id: string; name: string }) {
   const who0 = bot ? bot.name : 'Laki AI'
-  const why = aiNo(bot?.id) || (aiAt ? `${aiAtWho} is still answering: send it once it has` : !tgHooks.ai ? 'not ready' : '')
+  const why = aiNo(bot?.id) || (!bot && aiAt ? 'Laki AI is still answering: send it once it has' : !tgHooks.ai ? 'not ready' : '')
   if (why) return void say(esc(why), thread)
   try {
     spend('send')
   } catch (e) {
     return void say(esc((e as Error).message), thread)
   }
-  aiAt = Date.now()
-  aiAtWho = who0
-  lastBot = bot?.id
+  if (!bot) aiAt = Date.now()
   if (bot) tgHooks.via?.(bot.id, thread) // M28: its later lines come here too
   said(pick ? `picked for ${who0}: "${clip80(text)}"` : `asked ${who0}: "${clip80(text || '(a picture)')}"`)
   // its answer to the person who asked: nothing once unpaired or another paired meanwhile (chat() is whoever is now)
@@ -1007,18 +1024,36 @@ function aiGo(text: string, images: string[], thread?: number, pick?: { id: stri
   const typing = () => void (still() && out('sendChatAction', { chat_id: who, action: 'typing', ...(thread && { message_thread_id: thread }) }).catch(() => {}))
   typing()
   const tick = setInterval(typing, 4500)
-  ;(pick && tgHooks.aiPick ? tgHooks.aiPick({ ...pick, context: AI_WHERE, bot: bot?.id }, aiCall) : tgHooks.ai!({ text, images, context: AI_WHERE, bot: bot?.id }, aiCall))
+  // its turn's end: the answer, or its question, or why none came; once for messages that waited together (one turn took them)
+  let wait: (typeof waits extends Map<string, infer W> ? W : never) | undefined
+  const over = (r?: TgSaid, e?: Error) => {
+    if (!still() || wait?.back) return
+    const key = e ?? r ?? {}
+    const had = toldIn.get(key) ?? new Set()
+    if (had.has(thread)) return
+    toldIn.set(key, had.add(thread))
+    if (e || !r) return void say(`${esc(who0)}: ${esc(scrub(e?.message ?? '(no answer)'))}`, thread)
+    const q = tgHooks.aiAsked?.(bot?.id) // its laki_ask: the question, a button per option
+    const t = (r.text ?? '').trim()
+    if (t || !q) void say(`${bot ? `🤖 <b>${esc(bot.name)}</b>: ` : ''}${mdToTg(redact(cut(t || '(no answer)', AI_MAX)))}${t.length > AI_MAX ? `\n<i>The rest: ${bot ? `${esc(bot.name)}'s chat` : "Laki AI's page"} on your Mac.</i>` : ''}`, thread)
+    if (q) askWhose.set(q.id, bot?.id), askOut(q, '', thread)
+  }
+  const asked: Promise<TgSaid> = pick && tgHooks.aiPick ? tgHooks.aiPick({ ...pick, context: AI_WHERE, bot: bot?.id }, aiCall) : tgHooks.ai!({ text, images, context: AI_WHERE, bot: bot?.id, ...(bot && { done: over }) }, aiCall)
+  asked
     .then(
       r => {
-        if (!still()) return
-        const q = tgHooks.aiAsked?.(bot?.id) // its laki_ask: the question, a button per option
-        const t = (r.text ?? '').trim()
-        if (t || !q) void say(`${bot ? `🤖 <b>${esc(bot.name)}</b>: ` : ''}${mdToTg(redact(cut(t || '(no answer)', AI_MAX)))}${t.length > AI_MAX ? `\n<i>The rest: ${bot ? `${esc(bot.name)}'s chat` : "Laki AI's page"} on your Mac.</i>` : ''}`, thread)
-        if (q) askOut(q, '', thread)
+        if (!bot || !r.queued) return over(r)
+        // M46: its bot at work: in its line, its answer here once its turn is over. ponytail: a restart drops it, as Slack's
+        const code = randomBytes(4).toString('hex')
+        const x = { bot: bot.id, name: bot.name, done: over }
+        wait = x
+        waits.set(code, x)
+        if (waits.size > 200) waits.delete(waits.keys().next().value!)
+        if (still()) void out('sendMessage', { chat_id: chat(), text: `Queued for <b>${esc(bot.name)}</b> (${r.queued} before it). Its answer comes here.`, parse_mode: 'HTML', ...(thread && { message_thread_id: thread }), reply_markup: { inline_keyboard: [[btn('Take back', `nav:u:${code}`)]] } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
       },
-      e => still() && say(`${esc(who0)}: ${esc(scrub((e as Error).message))}`, thread),
+      e => over(undefined, e as Error),
     )
-    .finally(() => (clearInterval(tick), (aiAt = 0)))
+    .finally(() => (clearInterval(tick), !bot && (aiAt = 0)))
 }
 // a voice note's words (voiceNote.ts), as it came where this Mac has no ffmpeg
 async function heard(f: TgFile, ws?: string /* B33: the tab or workspace it's said to */) {

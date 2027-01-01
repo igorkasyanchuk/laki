@@ -16,6 +16,7 @@ import type { WidgetsApi } from './Settings'
 import { Icon } from './ui'
 import { clean } from './Widgets'
 import { diagramsIn } from './MarkdownView'
+import { reEsc } from '../../shared/small'
 
 // the field a click in the tree types into: the one focused last (bindable's onFocus) while it still has the focus
 let target: HTMLInputElement | HTMLTextAreaElement | null = null
@@ -23,8 +24,7 @@ export const bindable = { onFocus: (e: { currentTarget: HTMLInputElement | HTMLT
 const put = (text: string, copy: (t: string) => void) => (target?.isConnected && document.activeElement === target ? void document.execCommand('insertText', false, text) : copy(text))
 
 // a data path (items.0.title) against what an element reads (items.*.title)
-const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const matches = (path: string, reads: string[]) => reads.some(r => r === path || (r.includes('*') && new RegExp(`^${r.split('.').map(x => (x === '*' ? '\\d+' : esc(x))).join('\\.')}$`).test(path)))
+const matches = (path: string, reads: string[]) => reads.some(r => r === path || (r.includes('*') && new RegExp(`^${r.split('.').map(x => (x === '*' ? '\\d+' : reEsc(x))).join('\\.')}$`).test(path)))
 const KEY = /^[\w@-]+$/ // a key a path can name
 const MAX_KIDS = 200
 

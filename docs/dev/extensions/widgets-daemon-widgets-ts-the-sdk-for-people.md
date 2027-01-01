@@ -226,3 +226,9 @@ action has 2 minutes), its last line pushed back as `last` (`laki widget push --
 `test/widget-check.test.ts` with the fake claude's plain `-p`.
 
 C13: the `composer` place (per workspace, as `row` and `turn`: widgetSet and manifestCheck refuse it otherwise): Widgets.tsx `ComposerMarks` (`composerOn`: on, scope workspace, not hidden, with a click action, a badge or a label), the Reader's `ReaderApi.composer` above its box (App's), its badge or label (else its own label or name) and one button for its `click` (`runClick`), never a page; none: no strip. It fetches as any per-workspace one on screen (`shownIn`'s `onScreen`).
+
+F131, its history: widget.json's `history` (`shared/widgetHistory.ts`: `historySpec` reads it, `historyBad` says what's wrong, `pointAdd`,
+`samplePoints`), kept by `keep()` after data with a new `at`, no error and no mock, in `<data>/widget-data/<id>.points` (`daemon/widgetPoints.ts`; a
+workspace's `<id>/ws/<ws>.points`, gone in `widgetsGone`; no `.json`, as the runs file's; `keptOf` takes it to the trash). In the render and face
+contexts (`histIn`), `$LAKI_WIDGET_HISTORY` (a script's `history`, RUN_JS), `laki.history`. `lookup`'s `columnOf`: `history.open` is a column. The Data
+tab's `HistoryCard`: `widgetStore` ops `history` and `historyClear` (an agent's: refused).

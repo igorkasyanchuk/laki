@@ -334,20 +334,26 @@ test('F86: with Archive when idle off, a week-old commit on no remote is still l
   assert.equal((await it()).left?.why, 'unpushed commits')
 })
 
+// E146: n more of the timer's scans done, however long they take on this Mac; none at all: said
+const scans = async (rig: { rpc: (m: string, p?: object) => Promise<any> }, n: number, ms = 20000) => {
+  const from = (await rig.rpc('prScans')).timer
+  await until(async () => (await rig.rpc('prScans')).timer >= from + n, `${n} more PR scans of the timer (none ran?)`, ms)
+}
+const startUp = (rig: { rpc: (m: string, p?: object) => Promise<any> }) => until(async () => (await rig.rpc('prScans')).other > 0, 'the start-up PR scan')
+
 // P1: a branch on no remote has no PR to find: the timer's (bg) scans ask gh nothing for it till it's pushed, or once
 // every UNPUSHED_EVERY (30 minutes); a scan of yours (Refresh) asks at once. NONE_EVERY at 0.3 s here: before P1 the
 // timer asked again each 0.3 s
 test("P1: a worktree whose branch was never pushed: no 'pr view' from the timer's scans; pushed, the next one asks; Refresh at once", async t => {
-  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_GH_HOUR_MS: '2000' } })
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300' } })
   mkdirSync(rig.env.FAKE_GH)
   writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   const views = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith(`gh pr view ${ws.branch} `)).length
-  await sleep(2500) // the daemon's start-up scan (2 s in) and wsNew's: yours, not the timer's
+  await startUp(rig) // yours, not the timer's
   const n = views()
-  await sleep(3000) // ~15 timer scans
-  t.diagnostic(`pr view from the timer in 3 s: ${views() - n}; ${rig.out.split('\n').filter(l => l.includes("gh: Laki's own calls")).join(' | ')}`)
+  await scans(rig, 5)
   assert.equal(views(), n, 'none while it is on no remote')
   await rig.rpc('prRefresh')
   assert.equal(views(), n + 1, 'Refresh: at once')
@@ -355,20 +361,33 @@ test("P1: a worktree whose branch was never pushed: no 'pr view' from the timer'
   execFileSync('git', ['init', '-q', '--bare', remote])
   execFileSync('git', ['-C', ws.path, 'push', '-q', remote, `${ws.branch}:${ws.branch}`])
   execFileSync('git', ['-C', ws.path, 'fetch', '-q', remote, `+refs/heads/${ws.branch}:refs/remotes/origin/${ws.branch}`]) // as a push to origin leaves it
-  await until(() => views() > n + 1, 'asked once pushed', 5000)
+  await until(() => views() > n + 1, 'asked once pushed', 20000)
 })
 
 test('P1: a branch on no remote is still asked once every UNPUSHED_EVERY (a PR opened from another machine)', async t => {
-  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_PR_UNPUSHED_MS: '1500' } })
+  const EVERY = 600_000
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_PR_UNPUSHED_MS: String(EVERY) } })
   mkdirSync(rig.env.FAKE_GH)
   writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   const views = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith(`gh pr view ${ws.branch} `)).length
-  await sleep(2500)
+  await startUp(rig)
+  await scans(rig, 1) // seen first: its time starts
   const n = views()
-  await sleep(3200)
-  assert.ok(views() - n >= 1 && views() - n <= 3, `asked every 1.5 s: ${views() - n}`)
+  await rig.rpc('prScans', { ahead: EVERY - 120_000 }) // less than this test can take
+  await scans(rig, 3)
+  assert.equal(views(), n, 'not yet')
+  await rig.rpc('prScans', { ahead: EVERY + 1000 })
+  await scans(rig, 3)
+  assert.equal(views(), n + 1, 'once')
+})
+
+test('E146: with the timer off, waiting for its scans fails and says so', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '3600000' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await assert.rejects(scans(rig, 1, 1000), /waiting for 1 more PR scans of the timer \(none ran\?\)/)
 })
 
 // P3: a branch on a remote with no PR: the timer asks gh again only once its remote head moves, or UNPUSHED_EVERY on;

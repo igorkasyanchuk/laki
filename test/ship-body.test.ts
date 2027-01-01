@@ -97,7 +97,7 @@ test('Closes #n: a workspace from an issue of its repo ships a body ending in it
     assert.equal(x.code, 0, await rig.screen(s.id))
     return log().split('gh pr create').at(-1)!
   }
-  assert.match(await ship({}, 'a.txt'), /^ --title Add a\.txt --body Closes #42 --head /)
+  assert.match(await ship({}, 'a.txt'), /^ --title Add a\.txt --body ## Changes\n\n- Add a\.txt\n\n1 file, \+1, -0\n\nCloses #42 --head /)
   assert.match(await ship({ close: false }, 'b.txt'), /^ --fill/, '--no-close: gh fills it as before')
   assert.match(await ship({ title: 'Fix', body: 'This fixes #42 for good' }, 'c.txt'), /^ --title Fix --body This fixes #42 for good --head /)
   assert.deepEqual([(await rig.cli('ship', ws.id, '-m', 'x', '--no-close', '--json')).code], [0])
@@ -119,12 +119,12 @@ test("the ticket's key in Ship's PR title: drafted, not when the branch has it, 
   await rig.rpc('wsSet', { id: b.id, name: 'Fix it' }) // its branch keeps the key
   for (const w of [a, b, c]) await until(async () => (await rig.rpc('state')).workspaces.find((x: { id: string; ticket?: unknown }) => x.id === w.id && x.ticket), 'its ticket', 8000)
   for (const w of [a, b, c]) writeFileSync(join(w.path, 'x.txt'), 'x\n')
-  assert.equal((await rig.rpc('shipDraft', { ws: c.id })).title, 'ENG-412: eng-4120-x', 'ENG-412 whole, not in eng-4120')
+  assert.equal((await rig.rpc('shipDraft', { ws: c.id })).title, 'ENG-412: Changes on laki/eng-4120-x', 'ENG-412 whole, not in eng-4120')
   const da = await rig.rpc('shipDraft', { ws: a.id })
-  assert.deepEqual([da.title, da.message], ['ENG-412: fix-the-login', 'fix-the-login'])
+  assert.deepEqual([da.title, da.message], ['ENG-412: Changes on laki/fix-the-login', 'Changes on laki/fix-the-login'])
   assert.equal((await rig.rpc('shipDraft', { ws: b.id })).title, 'Fix it')
   await rig.rpc('projectSet', { id: p.id, config: { ticket, ticketTitle: false } })
-  assert.equal((await rig.rpc('shipDraft', { ws: a.id })).title, 'fix-the-login')
+  assert.equal((await rig.rpc('shipDraft', { ws: a.id })).title, 'Changes on laki/fix-the-login')
 })
 
 test("commit trailers: a project's lines end Ship's commit once, {{agent}} filled; one the message has isn't doubled; a malformed one is refused", async t => {

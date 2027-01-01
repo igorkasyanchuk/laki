@@ -155,15 +155,16 @@ a day) with its body (`HOOK_BODY` 8,000 characters) as `TaskEventIn.body`, fence
 rule) reads each GitHub project once per kind a tick (an SSH host's too: `inbound.ts` `repoOf`, its origin read there and
 kept an hour, then gh from this Mac by that repo, `onRepo`: `-R o/r` or the API path's `{owner}/{repo}` filled, `cwd` the
 home folder; `git ls-remote` and the run's workspace there; `replyOn` the same way), its tasks sharing the answer (`ask`'s memo): `gh run
-list --branch` (completed failures by run id; a `pull_request` run on the branch is a fork's), `gh pr list` (opened: a
-number past `marks.pr`; reviewed: a PR's newest `latestReviews` past `marks.reviews`; `branch`: the PR's base), `gh
+list --branch` (completed failures past `marks.run`, the newest id with none older still going, 50 runs back at most, and the newest 20 by `seen` alone: an old one run again; a `pull_request` run on the branch is a fork's), `gh pr list` (opened: a
+number past `marks.pr`; reviewed: each PR's `reviews` past `marks.reviews`, as one event, the PRs by `updatedAt` back to `marks.reviewAt`; `branch`: the PR's base), `gh
 issue list` (past `marks.issue`, `--label`), `git ls-remote origin` (`push`: the head past `marks.head`); `by` asks `gh
 api user` once; `comment` (`logins`, `word`, `reply`): `gh api repos/{owner}/{repo}/issues/comments` (issue and PR
 comments alike; past `marks.comment`, a created_at) and `…/pulls/comments` (review comments on a diff's lines, past
 `marks.reviewComment`), each `?since=<mark>&sort=created&direction=asc&per_page=100&page=n`, `COMMENT_PAGES` (5) at most a
 tick (more: the mark is the last read, the next tick goes on); no mark: the newest 100, only for the mark ('': none
 yet, all are new next time); review comments gh can't read (a token without pull requests) are logged, the issue
-comments read as before; each whose first line is `/laki` (and `word`:
+comments read as before. W118 (`eventLists.ts` `backTo`): the three lists ask for 30, then 60 and 150 only while the
+oldest row is past the mark; more: a skipped row says so; events go to `onEvent` the oldest first; each whose first line is `/laki` (and `word`:
 `commentSays`) by `gh api user`'s login or one of `logins`, then `gh pr view` (its title, branch and
 `isCrossRepository`: unread, held as a fork's) or `gh issue view` (its title) for it; `TaskEventIn.body` is the rest of
 the comment, `pr` set on a PR; a review comment's id is `review:<id>`, with `path` and `hunk` (its `diff_hunk`'s last

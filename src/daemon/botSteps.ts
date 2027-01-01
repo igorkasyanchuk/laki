@@ -13,12 +13,14 @@ import { followHooks } from './botFollow.ts'
 import { botChat, botIdOf, botThreadOf } from './bots.ts'
 import { checkEnds, presets, prOf, state, turnEnds } from './core.ts'
 import { scanStats, stats } from './files.ts'
+import { redact } from './share.ts'
 
 type Going = { step?: BotStep /* till its line is said */; args: unknown; had: Set<string> /* the workspaces and tabs there were */ }
 const going = new Map<string, Map<string, Going>>() // chat → call → it
 const next = new Map<string, BotStep>() // chat → the step of the tool line about to be said (ai.ts say)
 const hash = (id: string) => createHash('sha1').update(id).digest('hex').slice(0, 8)
 const stateOf = (bot: string): StepState => ({
+  ...(state.settings?.ai?.stepSay !== false && { clean: redact }), // F284
   ws: args => wsOf(bot, args),
   project: ref => (p => { const its = state.bots?.find(b => b.id === bot)?.projects; return p && (!its?.length || its.includes(p.id)) ? p.id : undefined })(typeof ref === 'string' && ref ? state.projects.find(x => x.id === ref || x.name === ref) : undefined),
   preset: name => (typeof name === 'string' ? presets().find(p => p.name === name)?.name : undefined),

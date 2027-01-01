@@ -13,6 +13,13 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/flowSubject.ts` | W120: the PR or issue a workflow run is about, from its address; the runs' search by it |
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
 | `src/shared/ciLog.ts` | R305: `ciExcerpt`, `ciTexts`: what an agent reads of failed CI jobs' logs: the failed tests, the first error, the end; alike ones as one |
+| `src/shared/botWhy.ts` | A194: why a bot's turns ran, in words |
+| `src/shared/widgetHistory.ts` | F131: an extension's history: widget.json's `history` read and checked, a point added, made-up ones for a preview |
+| `src/shared/flowFollow.ts` | C39: Follow up on an ended workflow run: which of its tabs, the line it puts in that box |
+| `src/shared/mcpNow.ts` | C36: an MCP call's progress as its server says it, in words, for the Reader's quiet line |
+| `src/shared/ciWhy.ts` | F173: why a CI job failed: its runner, the network while installing, known flaky tests, or the code |
+| `src/shared/race.ts` | V110: `raceFacts`: what Compare says of each racer, the better one per row where it's fair, the files only it changed |
+| `src/shared/sgr.ts` | V109: a log line's own colors: `keepSgr` (every other escape out), `noEsc`, `sgrParts` (pieces with a class) |
 | `src/shared/cursorHook.ts` | cursor-agent as an agent: `cursorHook` (its hooks' JSON as Laki's states: its chat's id, a turn's start, its end and last answer from its transcript, Esc's two stops as one interrupted), `cursorAnswer`, `cursorModels` (`cursor-agent models`) (`test/cursor.test.ts`) |
 | `src/shared/canvasEdge.ts` | F53: where an arrow between two canvas frames starts and ends (`edgeLine`): the Canvas tab's and the exported page's |
 | `src/shared/hookMap.ts` | X50: `hookMap`, a workspace's hook settings file into rows (event, command, can hold Stop, installs or fetches), never run; `hookFiles`, the files hookWhy and scheduleHooks read (`test/schedule.test.ts`) |
@@ -71,6 +78,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/widgetPage.ts` | `pageOf`: a JS extension's whole page (`window.laki`), the daemon's to serve |
 | `src/shared/widgetState.ts` | U346: what you did in an extension's view (`viewState`: filters, ticks, tabs, folds, forms, scroll, caret), put back once it's drawn again (`viewRestore`) |
 | `src/shared/widgetWords.ts` | F268: a key press, a glob and `when`, asked at each render: out of widgetSchema.ts |
+| `src/shared/widgetChanges.ts` | S113: what changed in a repo's extension since your last yes, in words (`factsOf` two widget.json, `sinceSays`) |
 | `src/shared/uiSpec.ts` | F268: `specOf`: a laki-ui block's JSON checked against the kit |
 | `src/shared/widgetSchema.ts` | widget.json's keys: the JSON Schema (`docs/widget.schema.json`, by `scripts/widget-schema.ts`), `laki.d.ts`, `manifestCheck`, an action's tool (`toolOf`, `toolSchema`, `toolArgs`) |
 | `src/shared/widgetStarters.ts` | `laki widget new`'s starters: each kind's files |
@@ -133,6 +141,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/help.ts` | Laki AI's `laki_help`: the guide (docs/guide.md, features.md) cut into parts under its headings (`helpParts`), the ones a question is about (`helpFind`), pure |
 | `src/shared/speak.ts` | spoken answers (Settings › Voice › Speak Laki AI's answers): `speakable`, what the talk pill reads out of Laki AI's answer (its first two sentences of plain prose: no code, paths, URLs or secrets, 240 characters at most); `langOf`, the answer's language for a voice |
 | `src/shared/sheetPages.ts` | npm run test:sheet's pages (`SHEET_PAGES`, `SHEET_PHONE`) and each one's `sheetSel`: what must show and what must not before its picture |
+| `src/shared/small.ts` | E150: `sizeText` (a file's size as text, the same everywhere), `reEsc` (a RegExp's escape), `isObj` (a plain object, no array): use these, no copy of your own |
 | `src/shared/aiPartial.ts` | A7: a streaming Laki AI answer rebuilt from the daemon's `ai` events, pure: `partNext` (`{ seq, partial }` whole, `{ seq, add }` a delta, a gap: ask aiState once, hold what comes meanwhile; an older daemon's no-seq whole), `partClear` (the chat changed), `PART0`; R154: a chat's messages: `chatOut` (what changed since the last event, or the whole), `chatNext` (a window's side; undefined: ask aiState) (`test/ai.test.ts`) |
 | `src/shared/api.ts` | T14: the daemon's methods as types only (main.ts' api table, its namespaced names: caps.ts RPC_NAMES). rpc (conn.ts) and the window's call (api.ts) take a Method, so a misspelled name fails the typecheck |
 | `src/shared/artHosts.ts` | S18: the artifacts viewer's network (the daemon's GET /artifact and /worktree, main.ts artCsp): scripts, styles and fonts from these CDNs, pictures and media only from the page's own folder, any other host once the user allows it (for one report |

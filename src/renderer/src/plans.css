@@ -665,3 +665,16 @@ html:not(.opaque, .glass-full) .plan-chat-thread > .edge-glass { margin-bottom: 
 [data-look='frosted'] .plan-chat-head { border-bottom-color: var(--f-edge); }
 @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted']:not(.glass-full, .opaque) .plan-chat { backdrop-filter: var(--surface-blur); } }
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] :is(.plan-chat, .plans-rows) { background: var(--panel); } }
+/* U308: an attachment that isn't a picture is a row: its kind, name and size (Specs.tsx fileCss), a click opens it */
+.bn-block-content:is([data-content-type='file'], [data-content-type='video'], [data-content-type='audio'])[data-url^='files/'] { display: flex; align-items: center; gap: var(--sp-2); width: fit-content; max-width: 100%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); font-size: var(--fs-2); cursor: pointer; }
+.bn-block-content:is([data-content-type='file'], [data-content-type='video'], [data-content-type='audio'])[data-url^='files/']:hover { border-color: var(--accent); }
+.bn-block-content:is([data-content-type='file'], [data-content-type='video'], [data-content-type='audio'])[data-url^='files/'] > * { display: none; }
+.bn-block-content[data-content-type='file'][data-url^='files/']::before { content: '▤  ' attr(data-name); }
+.bn-block-content[data-content-type='video'][data-url^='files/']::before { content: '▶  ' attr(data-name); }
+.bn-block-content[data-content-type='audio'][data-url^='files/']::before { content: '♪  ' attr(data-name); }
+/* BlockNote's ::before is its placeholder: no height, faint */
+.bn-block-content[data-url^='files/']:is([data-content-type='file'], [data-content-type='video'], [data-content-type='audio'])::before { height: auto; position: static; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-style: normal; opacity: 1; }
+.bn-block-content[data-url^='files/']:is([data-content-type='file'], [data-content-type='video'], [data-content-type='audio'])::after { color: var(--muted); white-space: nowrap; }
+.plan-shown { display: grid; place-items: center; max-height: 80vh; overflow: auto; }
+.plan-shown.pdf { display: block; }
+.plan-shown :is(video, img) { max-width: 100%; max-height: 76vh; }

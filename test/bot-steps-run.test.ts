@@ -1,12 +1,12 @@
 // U169: a bot's steps as the daemon keeps them (daemon/botSteps.ts): each backend's, the work they gave and how it ended,
 // a Stop, a restart, two chats at once. What may be in one: bot-steps.test.ts
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { BotStep } from '../src/shared/botSteps.ts'
 import type { AiMsg } from '../src/shared/types.ts'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { farFetch, fresh, openrouter, reply, tokenOf, until } from './helpers.ts'
 
 const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0 }
 const tool = (...calls: [string, object][]) => reply({ content: '', tool_calls: calls.map(([name, args], i) => ({ id: `c${i}${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) }, usage)
@@ -140,4 +140,27 @@ test('U169: two messages to one bot: each step has its own message\'s end, over 
   await rig.rpc('botSet', { id: other.id, cap: null })
   await until(async () => (await outs())[0], 'the first\'s end')
   assert.deepEqual(await outs(), ['done', 'failed'])
+})
+
+test('F284: a step says what it did to your window; a phone gets neither that nor any argument; the setting off: nobody', async t => {
+  const { rig, b, next, lines } = await world(t)
+  next.push(tool(['Bash', { command: 'rm -rf old-words', description: 'Tidy the build' }]))
+  await rig.rpc('botAsk', { id: b.id, text: 'go' })
+  const [mine] = await lines()
+  assert.deepEqual([mine.step!.say, mine.text], ['Tidy the build', 'Bash {"command":"rm -rf old-words","description":"Tidy the build"}'])
+  symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
+  await rig.rpc('settingsSet', { remoteMail: 'me@x.dev' })
+  const on = await rig.rpc('remoteStart', { hours: 1 })
+  const at = `http://127.0.0.1:${rig.info().port}`
+  const origin = `https://fake-${rig.info().port}.trycloudflare.com`
+  const { token } = await fetch(`${at}/pin`, { method: 'POST', headers: { origin }, body: JSON.stringify({ token: tokenOf(on.link) }) }).then(r => r.json())
+  const far = await farFetch(`${at}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}`, origin }, body: JSON.stringify({ method: 'aiState', params: { chat: `bot:${b.id}` } }) }).then(r => r.text())
+  const line = JSON.parse(far).result.chat.find((m: AiMsg) => m.role === 'tool')
+  assert.deepEqual([line.text, line.step.key, line.step.say], ['Bash', 'run', undefined])
+  assert.doesNotMatch(far, /Tidy the build|old-words/)
+  const ai = (await rig.rpc('state')).settings.ai
+  await rig.rpc('settingsSet', { ai: { ...ai, stepSay: false } })
+  next.push(tool(['Bash', { command: 'ls', description: 'Look again' }]))
+  await rig.rpc('botAsk', { id: b.id, text: 'again' })
+  assert.equal((await lines()).at(-1)!.step!.say, undefined)
 })

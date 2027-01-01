@@ -14,7 +14,7 @@ import { botIn, followOf } from '../shared/botLive.ts'
 import { ALERT_WAIT, answerOk, type Bot, botsOn, type PopupView, type PushFail, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
-import { answer, changed, checks, clients, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
+import { adopted, answer, changed, checks, clients, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
 import { dir } from './dir.ts'
 import { stats } from './files.ts'
 import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webPush } from './push.ts'
@@ -27,6 +27,7 @@ import { risky } from '../shared/ask.ts'
 import { register } from './ticks.ts'
 import { unansweredHeard } from './unanswered.ts'
 import { guardFor, guardLine } from './tempGuards.ts'
+import { asksLater, asksSettled, type KeptAsk, keyHash, late } from './phoneAsks.ts'
 import { POPUP_TAPS } from '../shared/popupTaps.ts'
 
 // a push to your phone (push.ts, telegram.ts) for a turn that waits or is done: once per state change of a tab (pushed: what went
@@ -100,19 +101,19 @@ export function send(t: To, p: Push, ask?: Pick<Awaits, 'bot' | 'tab' | 'flow' |
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
   const sl = !!t.sl && !!(ask?.tab || ask?.flow || ask?.popup || ask?.tool || ask?.batch || ask?.bot) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
   const nonce = ask && p.options?.length && (hook || tg || sl) ? randomBytes(8).toString('hex') : undefined
-  if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
+  if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), asksKeep(), hook && listen(t.hook!)
   const what = o.what ?? p.tab
   if (t.hook) pushTo(t.hook, { ...p, ...(nonce && hook ? { nonce, key: tapKey() } : ask?.held !== undefined && { options: undefined, note: undefined }) }) // M12: no tap comes back: no Keep to read as one
      .then(() => pushWent('webhook', hookKey(t.hook)), e => (pushWent('webhook', hookKey(t.hook), e), log(`push ${what}: ${e.message}`)))
   const [tgKey, slKey] = [wentKey('telegram'), wentKey('slack')]
   if (t.tg)
     tgPush({ ...p, ...o.tg, ...(nonce && tg && { nonce }) }).then(
-      msg => (pushWent('telegram', tgKey), void (nonce && msg && (a => a && (a.msg = msg))(awaiting.get(nonce)))),
+      msg => (pushWent('telegram', tgKey), void (nonce && msg && (a => a && ((a.msg = msg), asksKeep()))(awaiting.get(nonce)))),
       e => (pushWent('telegram', tgKey, e), log(`telegram ${what}: ${e.message}`)),
     )
   if (t.sl)
     slackPush({ ...p, ...o.sl, ...(nonce && sl && { nonce }), taps: o.slTaps !== false }).then(
-      refs => (pushWent('slack', slKey), void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce)))), // answered before its cards were up: their buttons gone at once
+      refs => (pushWent('slack', slKey), void (nonce && sl && refs.length && (a => (a ? ((a.slMsg = refs), asksKeep()) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce)))), // answered before its cards were up: their buttons gone at once
       e => (pushWent('slack', slKey, e), log(`slack ${what}: ${e.message}`)),
     )
 }
@@ -345,6 +346,7 @@ export const botAskHooks: { auto?: (chat: string, id: string) => { by: string; t
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
   const a = awaiting.get(k)
   awaiting.delete(k)
+  asksKeep()
   if (a?.msg && a.push) tgDone(a.msg, a.push, said)
   if (a?.slMsg && a.push) slackDone(a.slMsg, a.push, said)
 }
@@ -373,7 +375,10 @@ export function noOf(a: { tab?: string; key: string; held?: number } | undefined
 export const askOfMsg = (msg: number) => [...awaiting].flatMap(([nonce, a]) => (a.msg === msg && a.tab && a.tg ? [{ nonce, ...a }] : []))[0]
 // unpaired, another person paired, another bot: Telegram's message ids mean nothing now (another chat's could match);
 // the webhook's asks stay
-export const tgDrop = () => awaiting.forEach((a, k) => (a.hook ? Object.assign(a, { msg: undefined, tg: false }) : awaiting.delete(k)))
+export const tgDrop = () => {
+  for (const m of [awaiting, late]) m.forEach((a, k) => (a.hook ? Object.assign(a, { msg: undefined, tg: false }) : m.delete(k)))
+  asksKeep()
+}
 // a tab's pushed ask answered some other way (a Telegram reply's number): its message says what was picked
 export const pickedFor = (tab: string, said: string) => awaiting.forEach((a, k) => a.tab === tab && gone(k, said))
 // the webhook's taps come back: Answer from the phone where they can (answerOk), never with titles only
@@ -382,6 +387,58 @@ const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && !w.detail && (w
 // its until (15 minutes)
 const stillAsks = (a: { bot?: Awaits['bot']; batch?: string; tool?: string; goOn?: boolean; group?: string[]; popup?: string; held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
   !!a.keep || (a.bot ? !!botAskHooks.open?.(a.bot.chat, a.bot.id) : a.batch ? batchHooks.held?.(a.batch) === a.key : a.tool ? toolAsks.has(a.tool) : a.goOn ? !!a.tab && !!rtOf(a.tab).limit && state.tabs.some(t => t.id === a.tab) : a.group ? a.group.some(id => state.tabs.some(t => t.id === id) && rtOf(id).status === 'waiting') : a.popup ? !!popupUp(a.popup) : a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
+// M47: the asks over a restart (phoneAsks.ts): a tab's and a run's with their choices as a hash; a grouped one's, an
+// extension's, a held turn's, a popup's and remote access's Keep only as a card to end. A bot's question, its batch and a
+// plan limit's Continue aren't kept: each still stands in Laki, its card as it was
+const asksKeep = () =>
+  asksLater(() =>
+    [...awaiting].flatMap(([k, a]): KeptAsk[] => {
+      if (a.bot || a.batch || a.goOn || !a.push) return []
+      const at = { k, ws: a.push.workspace, agent: a.push.agent, until: a.until, msg: a.msg, slMsg: a.slMsg }
+      if (a.group || a.tool || a.popup || a.keep || a.held !== undefined) return a.msg || a.slMsg ? [{ ...at, tab: a.tab, over: true }] : []
+      return [{ ...at, tab: a.tab, flow: a.flow, brk: a.brk, h: keyHash(a.key), deny: a.push.deny, guard: a.push.guard, hook: a.hook, tg: a.tg, sl: a.sl }]
+    }),
+  )
+const MOVED = 'It moved on while Laki restarted'
+const DRAWN_MS = 60_000 // a kept terminal that hasn't drawn its menu by then has none
+// what a kept one asks now, as its key: undefined, nothing any more; null, its terminal not drawn yet
+async function keptKey(a: KeptAsk): Promise<string | null | undefined> {
+  if (a.over || a.until < Date.now()) return
+  if (a.flow) return (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow)
+  const s = a.tab !== undefined && adopted.has(a.tab) && state.tabs.some(t => t.id === a.tab) ? sessions.get(a.tab) : undefined
+  if (!s || s.exited) return
+  await s.flushed()
+  if (rtOf(a.tab!).status !== 'waiting') return
+  const ask = s.ask()
+  return ask ? JSON.stringify(ask.options) : null
+}
+// as the daemon starts, its terminals taken back: one that asks the same answers a tap as before; another's card says it
+// moved on, and a tab that waits on something else now is pushed anew, once
+export async function asksBack(end = Date.now() + DRAWN_MS) {
+  for (const [nonce, a] of [...late]) {
+    const key = await keptKey(a)
+    if (!late.has(nonce) || (key === null && Date.now() < end)) continue
+    late.delete(nonce)
+    const ask = a.tab !== undefined ? sessions.get(a.tab)?.ask() : undefined
+    const run = a.flow && !a.brk && key ? (JSON.parse(key) as { q?: string; options: string[] }) : undefined
+    const same = !!key && keyHash(key) === a.h
+    const nay = ask && (ask.options.find(o => o.n === a.deny) ?? ask.options.at(-1)!)
+    const options = !same ? undefined : run ? run.options.map((label, i) => ({ n: i + 1, label })) : a.guard && ask && nay ? [{ n: ask.options[0].n, label: 'Allow anyway' }, ...(nay.n === ask.options[0].n ? [] : [nay])] : ask?.options
+    const push: Push = { event: 'waiting', workspace: a.ws, tab: a.tab ?? '', agent: a.agent, ...(same && { question: redact(run?.q ?? ask?.question ?? '').slice(0, 500) || undefined, options, deny: a.deny, guard: a.guard }) }
+    awaiting.set(nonce, { tab: a.tab, flow: a.flow, brk: a.brk, key: key ?? '', until: a.until, hook: a.hook ?? false, tg: a.tg ?? false, sl: a.sl ?? false, msg: a.msg, slMsg: a.slMsg, push })
+    if (!same) {
+      gone(nonce, MOVED)
+      const tab = key && a.tab && state.tabs.find(t => t.id === a.tab)
+      if (tab) phone(tab, 'waiting', ask?.question ?? '')
+      continue
+    }
+    if (a.tab) pushed.set(a.tab, 'waiting')
+    const w = state.settings?.webhook
+    if (a.hook && w && hookAnswers(w)) listen(w)
+  }
+  asksKeep()
+  if (late.size) setTimeout(() => void asksBack(end).catch(e => log(`asks from before the restart: ${(e as Error).message}`)), 500).unref()
+}
 let tapCursor = '' // replies()'s: ntfy's last message (a unix time at first)
 let tapStop: (() => void) | undefined // ticks.ts' phoneTick, while any ask waits for a tap
 let tapping = false
@@ -425,6 +482,7 @@ export async function phoneTick() {
 // or a run's question its push had buttons for (M6: workflow.ts quickWait, never a confirm: it may merge), Slack's (sl) the same (M11), never remote
 // access's Keep (gates.ts TELEGRAM_OK has neither: send says which, tg)
 export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string | undefined> {
+  if (late.has(tap.nonce) && !(await asksSettled(tap.nonce))) return 'Laki is still starting: tap it again in a moment' // M47
   const a = awaiting.get(tap.nonce)
   const ours = !!(a?.tab || a?.flow || a?.popup || a?.tool || a?.batch || a?.bot)
   if (!a || (tg && (!ours || !a.tg)) || (sl && (!ours || !a.sl))) return // X9, M11: Slack's, an ask it had buttons for

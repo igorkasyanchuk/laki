@@ -21,6 +21,7 @@ import type { FileContent } from './SidePanel'
 import { said } from './text'
 import { BigPic, Icon } from './ui'
 import { UiBlock } from './UiBlock'
+import { sizeText } from '../../shared/small'
 import './shown.css'
 // F67: a document's viewers, as Artifacts' own
 const PdfView = lazy(() => import('./PdfView'))
@@ -60,7 +61,6 @@ function SecretAsk<T>({ v, s, onKept, children }: { v: T; s: ShownWin; onKept: (
   )
 }
 
-const sizeOf = (n: number) => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 // read once while its window is up (a thumbnail and the picture itself are one read); off: not yet
 const read = new Map<string, Promise<FileContent>>()
 const forget = (id: string) => [...read.keys()].forEach(k => k.startsWith(`${id}\0`) && read.delete(k))
@@ -247,7 +247,7 @@ function Plain({ s, f, n, abs, say }: { s: ShownWin; f: ShowRef; n: number; abs?
     <div className="shown-file">
       <Icon name={shownIcon(f.kind, f.name)} size={34} />
       <b>{f.name}</b>
-      <span className="muted small">{sizeOf(f.size)}</span>
+      <span className="muted small">{sizeText(f.size)}</span>
       {got.why && <span className="small">{got.why}</span>}
       {open || got.why || <span className="muted small">{f.kind === 'page' ? (f.ws ? 'A page of the worktree opens on the Mac itself' : 'Laki shows the pages of a workspace: open this one in your browser') : 'Laki has no view of its own for it'}</span>}
     </div>

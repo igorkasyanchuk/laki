@@ -1,4 +1,5 @@
 // the CLI's help; the agent skill (daemon/skill.ts) quotes it too
+import { reEsc } from './small.ts'
 export const USAGE = `laki: coding agents in parallel git worktrees
 
   laki help [command]                         this, or one command's details and examples (laki <command> --help too)
@@ -281,7 +282,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot memory <name> [add <line>]         its memory (yours: -, learned: ·), or a line added as yours
   laki bot chat <name> [--last n] [--thread <title|id>]   its chat's last messages (20)
   laki bot search <name> <words>              its chat, threads and previous chats, for those words
-  laki bot cost <name>                        today and this month: its asks and its workspaces', its spend a day
+  laki bot cost <name> [--by]                 today and this month: its asks and its workspaces', its spend a day; --by: 7 days of its own turns by why each ran
   laki bot owner                              About you's file: what every bot knows of you (Bots › ⋯ › About you)
   laki bot pause|resume                       pause every bot (what it would do on its own waits; your messages still
                                               go) | resume them: each hears where its workspaces stand
@@ -296,7 +297,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               prompts, review comments, shared facts, No project files (no keys, tokens, sign-ins or logs; kept turns, Undo
                                               and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
                                               too; --dry-run: only how much they'd add
-  laki restore --work [<n>]                   after a backup made with --work: its work into each repository, listed; with a number, a workspace of one
+  laki restore --work [<n>] [--to <set>=<project>]   after a backup made with --work: its work into each repository, listed; with a number, a workspace of one; --to: which clone, when several fit
   laki restore <file.tgz> [--dry-run] [--force]
                                               put a backup back: what's here goes aside first, then Laki restarts;
                                               --dry-run: what would change; --force: while agents work (their turns end)
@@ -739,7 +740,8 @@ there. The user's only: refused in an agent's tab.
   laki backup ~/laki-backup.tgz --work --dry-run`,
   restore: `laki restore <ws> brings back an archived workspace. laki restore before-0.112.0 brings back the data as it was
 before an update (the last two are kept). laki restore --work, after a backup made with --work was restored: its work is
-fetched into each project's repository (refs/laki/restored; no branch moves) and listed; with a number, a workspace of one. laki restore <file.tgz> puts a backup back: only
+fetched into each project's repository (refs/laki/restored; no branch moves) and listed; with a number, a workspace of one. Two clones of one
+repository here: it asks which each set goes to (--to 1=web,2=~/code/web-2: a project's name, id or folder). laki restore <file.tgz> puts a backup back: only
 what laki backup writes is taken (a link or any other file in it is refused or dropped), one from a newer Laki is
 refused. What's here now goes to <data>/backup-before-restore-<time> first, then the daemon restarts (open terminals
 close; the app reconnects). It refuses while agents work unless --force. --dry-run prints what would change, a line
@@ -966,9 +968,8 @@ Prompts: your prompt templates, each {{variable}} an argument, filled as the new
 
 // laki help <command> [sub]: that command's lines of USAGE (with the lines under each) and its HELP; null: no such
 // command. A sub narrows them to its own lines (laki help widget new), else all of the command's
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export function helpFor(cmd: string, sub?: string, more = true): string | null {
-  const w = esc(cmd)
+  const w = reEsc(cmd)
   const re = (at: string) => new RegExp(`${at}${w}([ |]|$)`)
   const blocks: string[][] = []
   for (const l of USAGE.split('\n').slice(2)) {
@@ -982,6 +983,6 @@ export function helpFor(cmd: string, sub?: string, more = true): string | null {
   const mine = own.length ? own : blocks.filter(b => re('\\| ').test(head(b)))
   const tail = more && Object.hasOwn(HELP, cmd) ? HELP[cmd] : '' // not an inherited key (constructor); more false: its lines of USAGE only (A6)
   if (!mine.length && !tail) return null
-  const narrow = sub && mine.filter(b => new RegExp(`^  laki ${w} (\\S*\\|)?${esc(sub)}([ |]|$)`).test(head(b)))
+  const narrow = sub && mine.filter(b => new RegExp(`^  laki ${w} (\\S*\\|)?${reEsc(sub)}([ |]|$)`).test(head(b)))
   return [...(narrow && narrow.length ? narrow : mine).flat(), ...(tail ? ['', tail] : [])].join('\n')
 }

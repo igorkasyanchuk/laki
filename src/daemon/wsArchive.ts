@@ -322,16 +322,17 @@ export async function wsFilesBack(o: { ws: string; dismiss?: boolean }) {
 
 // R116: at its path already: its own worktree, sound and on its branch, is what a Restore cut short (the daemon stopped)
 // left, gone on with; anything else is refused in words, never written over. An empty folder is git's to fill
-export async function leftThere(proj: Project, ws: Workspace) {
+export async function leftThere(proj: Project, ws: Workspace, why: 'restore' | 'remove' = 'restore' /* R191: makingWs.ts, to take it away */) {
   if (proj.host || !existsSync(ws.path) || (statSync(ws.path).isDirectory() && !readdirSync(ws.path).length)) return false
-  const no = (what: string) => new Error(`${ws.path} is there already, ${what}: Laki won't write over it. Move it away, then restore again`)
+  const no = (what: string) => new Error(`${ws.path} is there already, ${what}: ${why === 'remove' ? 'so Laki leaves it. Move it away, then again' : "Laki won't write over it. Move it away, then restore again"}`)
   const its = state.workspaces.find(w => w.id !== ws.id && !w.archived && w.path === ws.path)
   if (its) throw no(`the workspace ${its.name ?? its.id}'s`)
   const real = realpathSync(ws.path)
   const listed = (await git(proj, 'worktree', 'list', '--porcelain')).split('\n').some(l => l.startsWith('worktree ') && (p => p === real || (existsSync(p) && realpathSync(p) === real))(l.slice(9)))
   if (!listed || brokenOf({ ...ws, archived: false })) throw no("and it isn't this workspace's worktree")
   const on = headOf(ws.path)
-  if (on !== ws.branch) throw no(`a worktree on ${on ?? 'no branch'}, not ${ws.branch}`)
+  if (on !== ws.branch && !(why === 'remove' && !on)) throw no(`a worktree on ${on ?? 'no branch'}, not ${ws.branch}`) // no branch yet: a PR's before gh pr checkout, the spare one before its switch
+  if (why === 'remove') return true
   // cut before its files were all checked out: git writes its index last
   if (!(await git(ws, 'ls-files', '-z'))) await sparseAs(proj, ws.path, ws.paths), await git(ws, ...SAFE_GIT, 'reset', '-q', '--hard')
   wsLog(ws, 'restore: its worktree was there already (a restore cut short): gone on with')

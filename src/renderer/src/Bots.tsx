@@ -1941,7 +1941,7 @@ function BotSettings({ vault, b, view, groups, undo }: { vault?: boolean /* A341
     ),
     cost: name => (
       <BotField name={name}>
-        <BotCost b={b} />
+        <BotCost b={b} onModel={() => setPart('runs')} />
       </BotField>
     ),
     idleMax: name => (

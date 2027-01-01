@@ -5,12 +5,14 @@
 // workspaces back. Once every tab is back and no agent runs (90 s at most), 15 s more, then five RSS samples 3 s apart, the median of each: the daemon
 // (daemon.json's pid), the window's renderer (the app's largest), the pty host (ptyhost.log's pid since). Held to
 // package.json's lakiMem { daemon, renderer, ptyhost } in MB, 10% allowed; -- --write sets it to what it is now. Never
-// the real ~/.laki: the temp folder only, removed after. scripts/mem.sh: the same by hand, with idle CPU
+// the real ~/.laki: the temp folder only, removed after. -- --big (E45, memBig.ts): the same in a world as full as a working
+// day, against lakiMem.big (set only by -- --big --write; release.sh runs it once that's there). scripts/mem.sh: the same by hand, with idle CPU
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { BIG_WORKSPACES, bigBefore, bigGrow, type MemRun, memChange, memRuns } from './memBig.ts'
 
 export const MEM_KEYS = ['daemon', 'renderer', 'ptyhost'] as const
 export type Mem = Record<(typeof MEM_KEYS)[number], number>
@@ -52,6 +54,7 @@ async function main() {
   const app = process.env.APP ?? join(root, 'dist', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Laki.app')
   const bin = join(app, 'Contents/MacOS/Laki')
   if (!existsSync(bin)) throw new Error(`no ${bin}: npm run pack first (or APP=…/Laki.app)`)
+  const big = process.argv.includes('--big')
   const home = mkdtempSync(join(tmpdir(), 'laki-mem-'))
   const data = join(home, 'data')
   let appPid: number | undefined
@@ -59,7 +62,7 @@ async function main() {
   let daemonPid: number | undefined
   try {
     // the demo world, made by its own daemon (from source), which then stops
-    const demo = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', join(root, 'scripts/demo.ts'), home], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const demo = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', join(root, 'scripts/demo.ts'), home], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...(big && { LAKI_DEMO_MANY: String(BIG_WORKSPACES) }) } })
     let said = ''
     demo.stdout.on('data', d => (said += d))
     await new Promise(ok => demo.on('exit', ok))
@@ -79,6 +82,8 @@ async function main() {
       body: JSON.stringify({ method: 'shutdown', params: {} }),
     }).catch(() => {})
     await until(() => !existsSync(join(data, 'daemon.json')), "the demo's daemon to stop", 15_000)
+    const first = (JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')) as { workspaces: { id: string; path: string }[] }).workspaces[0]
+    if (big) bigBefore(data, first)
     // the packaged app on that world: the env the demo's agents need (test/fakes first on PATH), nothing of this shell's
     const ptyLog = join(data, 'ptyhost.log')
     const ptyFrom = existsSync(ptyLog) ? statSync(ptyLog).size : 0
@@ -163,7 +168,11 @@ async function main() {
       90_000,
     )
     const host = await until(ptyPid, 'the pty host', 15_000)
-    await sleep(SETTLE_MS)
+    if (big) {
+      const g = await bigGrow(rpc, home, first.id, sleep)
+      console.log(`the big world: ${g.tabs} terminals, ${g.shells} shells with 5,000 lines each`)
+    }
+    await sleep(big ? 2 * SETTLE_MS : SETTLE_MS)
     const rows: Mem[] = []
     for (let i = 0; i < 5; i++) {
       const all = ps()
@@ -180,19 +189,26 @@ async function main() {
     const pkgPath = join(root, 'package.json')
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
     if (process.argv.includes('--write')) {
-      pkg.lakiMem = Object.fromEntries(MEM_KEYS.map(k => [k, Math.ceil(now[k])]))
+      const set = Object.fromEntries(MEM_KEYS.map(k => [k, Math.ceil(now[k])]))
+      pkg.lakiMem = big ? { ...pkg.lakiMem, big: set } : { ...set, ...(pkg.lakiMem?.big && { big: pkg.lakiMem.big }) }
       writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`)
       failed = false
-      return console.log(`memory budget written: ${MEM_KEYS.map(k => `${k} ${pkg.lakiMem[k]} MB`).join(', ')}`)
+      return console.log(`memory budget written: ${MEM_KEYS.map(k => `${k} ${set[k]} MB`).join(', ')}${big ? ' (big)' : ''}`)
     }
-    const budget = pkg.lakiMem as Partial<Mem> | undefined
+    const runs = join(process.env.LAKI_RELEASE_RUN ? dirname(dirname(process.env.LAKI_RELEASE_RUN)) /* release-run.ts': kept from release to release */ : join(root, 'dist'), 'mem-runs.jsonl')
+    const run: MemRun = { version: pkg.version, sha: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), at: Date.now(), world: big ? 'big' : 'small', mb: now }
+    const change = memChange(run, existsSync(runs) ? memRuns(readFileSync(runs, 'utf8')) : [])
+    if (change) console.log(change)
+    mkdirSync(dirname(runs), { recursive: true })
+    appendFileSync(runs, `${JSON.stringify(run)}\n`)
+    const budget = (big ? pkg.lakiMem?.big : pkg.lakiMem) as Partial<Mem> | undefined
     const r = memCheck(now, budget)
     console.log(`${'RSS, median of 5'.padEnd(18)}${'now'.padStart(9)}${'budget'.padStart(9)}`)
     for (const k of MEM_KEYS)
       console.log(
         `${k.padEnd(18)}${`${now[k]} MB`.padStart(9)}${(budget?.[k] ? `${budget[k]} MB` : '-').padStart(9)}${r.over.includes(k) ? `  over by ${Math.round((now[k] / budget![k]! - 1) * 100)}%` : ''}`,
       )
-    if (r.missing.length) throw new Error(`package.json's lakiMem has no ${r.missing.join(', ')}: npm run mem -- --write sets it`)
+    if (r.missing.length) throw new Error(`package.json's lakiMem has no ${r.missing.join(', ')}: npm run mem -- ${big ? '--big ' : ''}--write sets it`)
     if (r.over.length) {
       console.log(`over the budget (${MEM_ALLOWED * 100}% allowed): ${r.over.join(', ')}. Make it smaller, or raise the budget on purpose: npm run mem -- --write`)
       process.exitCode = 1

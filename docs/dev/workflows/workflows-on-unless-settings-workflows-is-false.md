@@ -266,3 +266,7 @@ median (`budgetFix`: twice it, rounded up to 5 minutes, 10 cents or a dollar pas
 the editor's draft, or from Run that run's field and the file (`flowSave` with `toFile`, a settings-only change: it
 keeps running; one an agent wrote, not allowed or with lines Laki can't read: that run only); the index row's
 *budget low* tag. `test/flow-past.test.ts`, `test/workflow.test.ts`' stats.
+
+C39: an ended run's *Follow up* (RunView, not a simulated one's) is the renderer's alone, `shared/flowFollow.ts`: the last block's tab still open
+(`followTab`), `followText` (the status and the last decision, one fenced line) added to that tab's draft (`draftAppend`, `tabDraft`), the tab opened.
+No flow method is called; no tab: `FOLLOW_GONE` as a toast.

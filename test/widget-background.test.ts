@@ -1,7 +1,7 @@
 // An extension that shows nowhere ("place": "none"): it runs in the background, and an action's JSON says what it has
 // as a notification (notify) or the card on screen (alert), from any run: an event, a click, a schedule
 import { strict as assert } from 'node:assert'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -113,4 +113,43 @@ test("F130: always on: with every window hidden it fetches, every 5 minutes at m
   await until(async () => (await of('awake')).at !== was[0], 'fetched with no window shown')
   await until(() => said('awake') === a0 + 1, 'and said')
   assert.deepEqual([(await of('plain')).at, said('plain')], [was[1], p0], 'a plain one waits')
+})
+
+test('U243: one that shows nowhere says once that it stopped working, at its third failure; a good fetch and three more: again; offline, one in the sidebar and a muted one: never', async t => {
+  const rig = await fresh(t)
+  const make = (id: string, m: object) => (mkdirSync(join(rig.data, 'widgets', id), { recursive: true }), writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify({ fetch: 'sh ./run.sh', ...m })))
+  const does = (id: string, sh: string) => writeFileSync(join(rig.data, 'widgets', id, 'run.sh'), sh)
+  make('bg', { name: 'Back', place: 'none' }), make('side', { name: 'Side', sample: { n: 1 }, ui: { type: 'stat', value: '{{n}}' } }), make('mute', { name: 'Mute', place: 'none' })
+  const BAD = `echo "no token ${'x'.repeat(200)}" >&2; exit 1`
+  for (const id of ['bg', 'side', 'mute']) does(id, BAD)
+  await rig.rpc('widgetReload')
+  const app = await rig.connect()
+  t.after(() => app.ws.close())
+  const said = () => app.events.filter((e: any) => e.ev === 'widget-say' && e.notify).map((e: any) => [e.widget, e.notify])
+  for (const id of ['bg', 'side', 'mute']) await rig.rpc('widgetSet', { id, on: true })
+  await rig.rpc('widgetSet', { id: 'mute', hide: { say: 'off' } })
+  const store = (id: string) => (f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}))(join(rig.data, 'widget-data', `${id}.json`))
+  const at = (id: string) => store(id).at ?? 0
+  const run = async (id: string, n = 1) => {
+    for (let i = 0; i < n; i++) {
+      await until(async () => !(await rig.rpc('state')).widgets.find((w: any) => w.id === id).running, 'no fetch running')
+      const was = at(id)
+      await rig.rpc('widgetRun', { id })
+      await until(() => at(id) > was, 'ran')
+    }
+  }
+  const fails = (id: string) => store(id).fails ?? 0
+  while (fails('bg') < 2) await run('bg')
+  assert.deepEqual(said(), [], 'two in a row: nothing yet')
+  await run('bg')
+  await until(() => said().length === 1, 'said')
+  assert.match(said()[0][1], /^stopped working: no token x{1,112}$/)
+  await run('bg', 2), await run('side', 4), await run('mute', 4)
+  assert.equal(said().length, 1, 'once')
+  does('bg', `echo '{"n": 1}'`), await run('bg')
+  does('bg', BAD), await run('bg', 3)
+  await until(() => said().length === 2, 'said again')
+  does('bg', `echo '{"n": 1}'`), await run('bg')
+  does('bg', "echo 'curl: (6) Could not resolve host: api.github.com' >&2; exit 6"), await run('bg', 4)
+  assert.equal(said().length, 2, 'offline: never')
 })

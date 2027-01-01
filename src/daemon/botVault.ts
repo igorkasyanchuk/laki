@@ -11,10 +11,11 @@ import { join } from 'node:path'
 import { now } from '../shared/clock.ts'
 import type { Bot, HealthRow } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
-import { botAct, vaultLast } from './botActs.ts'
-import { botDir, findBot, turnChat } from './bots.ts'
+import { botAct } from './botActs.ts'
+import { botDir, botMemo, findBot, turnChat } from './bots.ts'
 import { changed, log, save, state } from './core.ts'
-import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
+import { botVaultLog, vaultUsed, vaultUses } from './vaultLog.ts'
+import { keyFiles, keyRead, keysLocked, keyState, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
 import { fetchPublic, loopHost, ownPorts } from './netAddr.ts'
 
@@ -31,6 +32,15 @@ const item = (b: Bot, name: string) => `bot:${b.id}:${name}`
 export const vaultNames = (st?: { bots?: Bot[] }) => (Array.isArray(st?.bots) ? st.bots : []).flatMap(b => (Array.isArray(b?.vault) ? b.vault : []).map(v => item(b, String(v?.name)))) // R2: main.ts' kcWarm (state.json as read: never a throw at start)
 const fileOf = (b: Bot, name: string) => join(botDir(b.id), '.vault', name)
 export const valueOf = (b: Bot, name: string) => keyRead(item(b, name), fileOf(b, name))
+// R365: why one has no value now, as its bot is told
+const stateOf = (b: Bot, name: string) => keyState(item(b, name), fileOf(b, name))
+const NO_VALUE = {
+  missing: 'has no value on this Mac (its secrets never go in a backup): ask the user for it (laki_bot_vault_ask)',
+  locked: "can't be read now: Laki's window isn't open to unlock it. Try again once it is",
+  unknown: "can't be read now: the Keychain didn't answer. Try again in a minute",
+} as const
+// its vault's names with no value here, each bot's (dataBackup.ts restoreSaid's, after a restore)
+export const vaultMissing = () => (state.bots ?? []).flatMap(b => (l => (l.length ? [{ bot: b, names: l }] : []))((b.vault ?? []).filter(v => stateOf(b, v.name) === 'missing').map(v => v.name)))
 // an address of this Mac's, one of Laki's own servers', and whether a secret may go to one (its sites; this Mac's by port)
 export const isLocal = (u: URL) => loopHost(u.hostname)
 export const isLakis = (u: URL) => isLocal(u) && ownPorts().includes(Number(u.port || (u.protocol === 'https:' ? 443 : 80)))
@@ -101,8 +111,9 @@ export function vaultDrop(b: Bot) {
 // laki_bot_vault (its own) and Settings › Vault (the window's): names, notes, sites and May go in the body; never a value
 export function botVault(o: { id?: string; bot?: string }) {
   const b = findBot(o.bot ?? o.id)
-  const last = vaultLast(b.id) // S14: Settings › Vault's last use
-  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body, ends, refused }) => ({ name, ...(note && { note }), sites, at, ...(body && { body }), ...(ends && { ends }), ...(refused && { refused }), ...(last[name] && { last: last[name] }) })), where: keysWhere() }
+  const used = vaultUses(b.id) // S14, S112: Settings › Vault's last use and count
+  const no = (name: string) => (s => s !== 'ok' && { state: s, ...(o.bot && { why: NO_VALUE[s] }) })(stateOf(b, name)) // R365
+  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body, ends, refused }) => ({ name, ...no(name), ...(note && { note }), sites, at, ...(body && { body }), ...(ends && { ends }), ...(refused && { refused }), ...used[name] })), where: keysWhere() }
 }
 
 // laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's, with
@@ -153,6 +164,18 @@ export const vaultRows = (at = now()): HealthRow[] =>
 // secret's sites hold the host, in the body only for one the user let go there (body: a site that echoes what it's sent,
 // a gist or an issue, would publish it); https (http for this Mac); a redirect only to where the same holds; the
 // answer capped and each of its values swapped for [vault:NAME]
+// W119: the names a routine's turn asks to send (allowed there, sent or locked), kept on its task: its next run waits for
+// one that's locked (schedule.ts needed, by vaultLocked), as an agent's task waits for its env's
+const USED_MAX = 20
+function routineUses(b: Bot, chat: string | undefined, names: Set<string>) {
+  const memo = names.size ? botMemo(b.id, chat) : undefined
+  const s = memo?.kind === 'routine' ? state.schedules?.find(x => x.id === memo.ref && x.askBot === b.id) : undefined
+  const more = s && [...names].filter(n => !s.vaultUsed?.includes(n))
+  if (more?.length) (s!.vaultUsed = [...(s!.vaultUsed ?? []), ...more].slice(-USED_MAX)), save()
+}
+// those of a bot's names that are locked now: each read first (keysLocked has only what was read since the daemon started)
+export const vaultLocked = (id: string, names: string[]) =>
+  (b => (b?.vault ?? []).filter(v => names.includes(v.name) && (valueOf(b!, v.name), keysLocked().includes(item(b!, v.name)))).map(v => item(b!, v.name)))(state.bots?.find(x => x.id === id))
 export async function botHttp(o: { bot?: string; botChat?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
@@ -176,7 +199,13 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     if (!named.length) return
     const u = URL.canParse(at) ? new URL(at) : undefined
     const http = { method, host: all(u?.host ?? ''), path: all(u?.pathname ?? ''), names: named, status, ...(why && { why: all(why).slice(0, 200) }), redirects: hops }
-    botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: own ? 'your message' : 'on its own', http })
+    const at1 = Date.now() // the same in both
+    botAct(b.id, { at: at1, kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: own ? 'your message' : 'on its own', http })
+    try {
+      vaultUsed(b.id, http, own ? 'your message' : 'on its own', at1) // S112: kept apart from its Activity
+    } catch (e) {
+      log(`bot ${b.id}: a vault request not in its vault's log: ${all((e as Error).message)}`) // as its Activity's: never the request's error
+    }
   }
   const began = now()
   let last = String(o.url ?? '')
@@ -211,9 +240,10 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
       for (const n of used) if (!allowed(b.vault!.find(v => v.name === n)!)) throw new Error(`${n} is not for ${u.hostname}: its sites are ${b.vault!.find(v => v.name === n)!.sites.join(', ')}`)
       return u
     }
+    routineUses(b, o.botChat, used)
     const fill = (s: string) => s.replace(VAULT_REF, (_, n: string) => {
       const v = valueOf(b, n)
-      if (!v) throw new Error(`${n} can't be read now (the Keychain didn't answer, or Laki's window isn't open to unwrap it)`)
+      if (!v) throw new Error(`${n} ${NO_VALUE[(s => (s === 'ok' ? 'unknown' : s))(stateOf(b, n))]}`)
       filled.set(n, v)
       return v
     })
@@ -271,4 +301,4 @@ export function scrubOne(name: string, val: string | undefined, text: string) {
 
 // main.ts' api: botVault (its own, or the window's), botVaultSet and botVaultRm (the window's alone: call()), botVaultAsk
 // and botHttp (its own)
-export const vaultApi = { botVault, botVaultSet, botVaultRm, botVaultAsk, botHttp }
+export const vaultApi = { botVault, botVaultLog, botVaultSet, botVaultRm, botVaultAsk, botHttp }

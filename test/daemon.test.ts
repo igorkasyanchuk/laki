@@ -398,13 +398,13 @@ test("U5: the Ship sheet: its draft from the chat; only the files picked are com
   writeFileSync(join(ws.path, 'b.txt'), 'b\n')
   execFileSync('git', ['rm', '-q', 'README.md'], { cwd: ws.path, env: rig.env })
 
-  // the draft: its name (none: its first prompt's words), the first prompt and the last answer; each uncommitted file once
+  // the draft: its name (none: the branch's, U375), the diff's size; each uncommitted file once
   let d = await rig.rpc('shipDraft', { ws: ws.id })
-  assert.deepEqual([d.title, d.message, d.ahead, d.base], ['Add a CSV export to the table', 'Add a CSV export to the table', 0, 'main'])
+  assert.deepEqual([d.title, d.message, d.ahead, d.base], [`Changes on ${ws.branch}`, `Changes on ${ws.branch}`, 0, 'main'])
   await rig.rpc('wsSet', { id: ws.id, name: 'CSV export' })
   d = await rig.rpc('shipDraft', { ws: ws.id })
   assert.equal(d.title, 'CSV export')
-  assert.equal(d.body, '## Task\n\nAdd a CSV export to the table\n\n## Summary\n\nDone: Export › CSV.')
+  assert.equal(d.body, '## Changes\n\n3 files, +2, -1')
   assert.deepEqual(d.files.map((f: any) => [f.path, f.status, f.add, f.del]), [['README.md', 'D', 0, 1], ['a.txt', 'A', 1, 0], ['b.txt', 'A', 1, 0]])
   await assert.rejects(rig.rpc('shipDraft', { ws: ws.id, from: { tab: tab.id } }), /Ship sheet's draft/) // an agent's: refused
 
@@ -583,6 +583,29 @@ test("R7: a tab's last answer (<data>/run/<tab>.last) goes with the tab: closed,
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).closed?.length, 1, 'still there to bring back')
   await rig.rpc('wsRm', { id: ws.id, allowLose: true })
   assert.ok(!existsSync(last(b.id)), 'its workspace deleted')
+})
+
+test("U375: Ship's words never come from the chat: a compacted session's recap is in neither the title, the message nor the body", async t => {
+  const rig = await fresh(t)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const line = (o: object) => JSON.stringify(o) + '\n'
+  writeFileSync(join(dir, 'chat-r.jsonl'), line({ type: 'user', isCompactSummary: true, message: { content: 'This session is being continued from a fake recap' } }) + line({ type: 'assistant', message: { content: [{ type: 'text', text: 'A fake last answer.' }] } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-r' } })
+  await until(async () => (await rig.rpc('chatRead', { tab: tab.id })).said?.length, 'its chat read')
+  const commit = (f: string, m: string) => (writeFileSync(join(ws.path, f), `${f}\n`), git(ws.path, 'add', f), git(ws.path, 'commit', '-qm', m))
+  commit('a.txt', 'Add the export')
+  let d = await rig.rpc('shipDraft', { ws: ws.id })
+  assert.deepEqual([d.title, d.message, d.body], ['Add the export', 'Add the export', '## Changes\n\n- Add the export\n\n1 file, +1, -0'])
+  commit('b.txt', 'Add its button')
+  writeFileSync(join(ws.path, 'c.txt'), 'c\n') // not committed: counted
+  d = await rig.rpc('shipDraft', { ws: ws.id })
+  assert.deepEqual([d.title, d.body], [`2 commits on ${ws.branch}`, '## Changes\n\n- Add the export\n- Add its button\n\n3 files, +3, -0'])
+  assert.doesNotMatch(JSON.stringify(d), /recap|last answer/)
 })
 
 test('A5: the Reader is told as a chat it read grows (the chat event), not by asking every 1.5 s', async t => {

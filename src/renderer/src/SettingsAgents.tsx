@@ -10,6 +10,7 @@ import { older, TESTED } from '../../shared/agentTested'
 import { api, api as daemon, bridge } from './api'
 import { AskDiff } from './Diff'
 import { Group, Says } from './SettingsKit'
+import { mcpOut } from './mcpOut'
 import { acctStyle, Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { ModelPicker, useAgentModels } from './ModelPicker'
 import { BACKENDS, money, tokens } from './Ai'
@@ -862,6 +863,9 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
           <Switch className="switch-row" on={ai.show !== false} onChange={v => onChange({ ...ai, show: v ? undefined : false })}>
             <Says title="Show its work" hint="Its window opens when you talk to it (the talk key, Say it), so you see what it does and its Yes / No; and a command it runs at your Yes shows its tab, with what it printed in the chat" />
           </Switch>
+          <Switch className="switch-row" on={ai.stepSay !== false} onChange={v => onChange({ ...ai, stepSay: v ? undefined : false })}>
+            <Says title="What a bot's step did" hint="An opened step in a bot's chat says it in a line: the words the bot gave a command, the name of a file. Never the command, a path or anything shaped like a secret, and never on a phone" />
+          </Switch>
           <Switch className="switch-row" on={!!ai.alerts} onChange={v => onChange({ ...ai, alerts: v || undefined })}>
             <Says title="Important alerts on its own" hint="Off: Laki AI puts an important alert on your screen only when you ask for one in the chat, or Your instructions say when. On: also when it thinks you should know" />
           </Switch>
@@ -1239,6 +1243,7 @@ export function WhatItSees({ agent, projects, project: first, onType, onAsk }: {
   const [c, setC] = useState<AgentContext | null>(null)
   const [cmp, setCmp] = useState<{ of: string; a: { at: string }; b: { at: string }; diff: string }>() // F296: a skill's copies compared
   const [err, setErr] = useState('')
+  const [said, setSaid] = useState('') // C37: how Sign out went
   useEffect(() => {
     let live = true // another project picked meanwhile: this answer is that one's no more
     setC(null)
@@ -1358,6 +1363,7 @@ export function WhatItSees({ agent, projects, project: first, onType, onAsk }: {
             </details>
           )}
           <h4>MCP servers</h4>
+          {said && <p className="muted small" role="status">{said}</p>}
           {agent === 'pi' ? (
             <p className="muted small">None: Pi has no MCP (its own choice: CLI tools and skills instead). Laki reaches it through the laki CLI and its skills.</p>
           ) : c.servers.length ? (
@@ -1376,6 +1382,11 @@ export function WhatItSees({ agent, projects, project: first, onType, onAsk }: {
                     {s.env && ` · env ${s.env.join(', ')}`}
                     {s.headers && ` · headers ${s.headers.join(', ')}`}
                   </span>
+                  {s.url && s.scope !== 'laki' && (agent === 'claude' || agent === 'codex') && (
+                    <button className="ghost sm" onClick={() => void mcpOut(s.name, agent).then(r => r && setSaid(r.none ?? `${s.name}: signing out in the sign in terminal`), (e: Error) => setErr(e.message))}>
+                      Sign out…
+                    </button>
+                  )}
                   {s.scope === 'laki' ? (
                     <span className="muted small"> · in the project's settings: MCP servers</span>
                   ) : agent === 'claude' || s.scope === 'user' ? (

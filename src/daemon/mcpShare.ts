@@ -34,7 +34,9 @@ import { mcpHomed } from '../shared/mcp.ts'
 import { envSplit } from '../shared/env.ts'
 import { mcpBwrapArgv, mcpProfile } from '../shared/wrap.ts'
 import { ptySock } from '../ptyhost/proto.ts'
-import { log, mcpOf, realOf, rtOf, sandboxBin, state } from './core.ts'
+import { changed, log, mcpOf, realOf, rtOf, sandboxBin, state } from './core.ts'
+import { mcpNowOf } from '../shared/mcpNow.ts'
+import type { McpNow } from '../shared/types.ts'
 import { send as sendTo } from './queue.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { argsFile, sbFile, wrapBin } from './wrapBox.ts'
@@ -361,6 +363,26 @@ function seenBy(s: McpServer, method: string, result: unknown) {
   return c.result
 }
 
+// C36: how far a tab's call is, as its server says (shared/mcpNow.ts), on its view (TabView.mcpNow): the newest call's word, one
+// push in FAR_MS at most; gone as that call ends
+const FAR_MS = 250
+const fars = new Map<string, { call: string; now: McpNow; t?: NodeJS.Timeout; at: number }>() // by tab
+function far(tab: string, call: string, now?: McpNow) {
+  const f = fars.get(tab)
+  if (!now) {
+    if (f?.call !== call) return
+    clearTimeout(f.t)
+    fars.delete(tab)
+    const r = rtOf(tab)
+    if (r.mcpNow) (r.mcpNow = undefined), changed()
+    return
+  }
+  const show = () => ((x => x && ((x.t = undefined), (x.at = Date.now()), (rtOf(tab).mcpNow = x.now), changed()))(fars.get(tab)))
+  if (!f) return fars.set(tab, { call, now, at: 0 }), show()
+  Object.assign(f, { call, now })
+  f.t ??= setTimeout(show, Math.max(0, f.at + FAR_MS - Date.now())).unref()
+}
+
 // POST /mcp/<id>/<tab> with its key as Authorization: Bearer: one JSON-RPC message (or a batch) from an agent, answered
 // as application/json
 export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, path: string) {
@@ -418,12 +440,17 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
     const mine = `laki-${++tokens}` // an agent's own token may be another agent's too
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', ...head })
     const ev = (o: Rpc) => void (!res.destroyed && res.write(`event: message\ndata: ${JSON.stringify(o)}\n\n`))
-    c.streams.set(mine, n => ev(n.method === 'notifications/progress' ? { ...n, params: { ...(n.params as object), progressToken: tok } } : n))
+    c.streams.set(mine, n => {
+      const on = n.method === 'notifications/progress'
+      if (on) far(tab.id, mine, mcpNowOf((msg as Rpc & { params?: { name?: unknown } }).params?.name, n.params))
+      ev(on ? { ...n, params: { ...(n.params as object), progressToken: tok } } : n)
+    })
     try {
       const a = await ask(c, 'tools/call', { ...p, _meta: { ...p!._meta, progressToken: mine } }, own(msg.id))
       ev({ jsonrpc: '2.0', id: msg.id, ...(a.error ? { error: a.error } : { result: a.result }) })
     } finally {
       c.streams.delete(mine)
+      far(tab.id, mine)
       res.end()
     }
     return

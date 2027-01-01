@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, otherData, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
 import { leaveTab } from '../shared/env.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
-import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
+import { BOT_TO, DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
 import { guestKey, keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { quitAsk, stopsWhat } from '../shared/stopsWhat.ts'
@@ -725,6 +725,7 @@ export const earn = (id: 'hotkey' | 'bubble') => win?.webContents.send('earn', i
 // Laki to the front: the first window; with a tab (a notification's, a bubble's, the menu bar's), the window routed
 // shows it (one with it selected, else the one in front last: a New Window's too)
 export function show(tab?: string, panel?: 'changes', file?: string /* one of the changes (U44) */) {
+  if (tab?.startsWith(BOT_TO)) return openLink(`laki://bots/${encodeURIComponent(tab.slice(BOT_TO.length))}`) // B38: a bot that asks: its chat
   const click = !!tab?.startsWith(CLICK) // U138: the first window keeps those (it alone notifies): gone with it, just Laki
   if (!win) {
     pendingTab = click ? null : (tab ?? null)

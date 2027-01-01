@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, CALLER, FROM, OPEN } from '../src/daemon/gates.ts'
-import { isHiddenEvent, onlyProjects, recorded, type View } from '../src/shared/types.ts'
+import { isHiddenEvent, onlyProjects, recorded, veiled, type View } from '../src/shared/types.ts'
 import { apiKeys, connect, fixtureWidgets, fresh, shared, pty, seen, sleep, tokenOf, until } from './helpers.ts'
 
 const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
@@ -170,6 +170,8 @@ test('S7: Recording mode: an agent gets no private workspace, its tabs or a priv
   assert.deepEqual(recorded({ ...v, pausedFlows: [pf('w1', 'p'), pf('w2', 'q'), pf('w3')] } as View).pausedFlows?.map(f => f.id), ['w1', 'w3'], "Needs you's paused workflows: a private project's too")
   const sc = (id: string, project: string) => ({ id, project, again: { at: 0, why: 'secret', missed: 2, names: ['env:X'] } })
   assert.deepEqual(recorded({ ...v, schedules: [sc('s1', 'p'), sc('s2', 'q')] } as unknown as View).schedules?.map(s => !!s.again), [true, false], "R6: a private project's task waiting for locked secrets: not said")
+  const cut = { ...v, unfinished: [{ id: 'm1', project: 'p', branch: 'b', at: 0, prompt: 'x' }, { id: 'm2', project: 'q', branch: 'b', at: 0, prompt: 'y' }] } as unknown as View
+  assert.deepEqual([recorded(cut), veiled(cut), onlyProjects({ ...cut, settings: {} }, ['q'])].map(x => x.unfinished?.map(m => m.id)), [['m1'], ['m1'], ['m2']], "R191: a workspace cut off in a private project, or one a client hasn't: its prompt neither")
 
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

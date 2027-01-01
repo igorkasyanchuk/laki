@@ -3,7 +3,7 @@
 // poll's 409 and 401; the old webhook format migrated
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -2036,4 +2036,112 @@ test("M52: the bots' daily summary: one message over two ticks and a restart; Do
   const from = { ws: ws.id, tab: ((await until(() => rig.tab(ws.id), 'its agent')) as any).id }
   await assert.rejects(rig.rpc('botsDailyNow', { from }), /daily summary/)
   await assert.rejects(rig.rpc('settingsSet', { botsDaily: { at: '09:00', to: 'telegram' }, from }), /botsDaily|user|setting/)
+})
+
+test('M46: two bots asked in a row both answer; a second message to a busy one waits in its line, answered once; Take back; each question by its own buttons; Laki AI one at a time', async t => {
+  const call = (id: string, name: string, args: object) => reply({ content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+  const gates = new Map<string, () => void>()
+  const held = (who: string, r: ReturnType<typeof reply>) => new Promise<ReturnType<typeof reply>>(ok => gates.set(who, () => ok(r)))
+  // each ask by its own words, whenever it comes
+  const or = await openrouter(t, [], async (body: any) => {
+    const last = String(lastUserOf({ body }))
+    if (last.includes('slow one')) return held('slow', reply({ content: 'Slow done.' }))
+    if (last.includes('quick two')) return reply({ content: 'Quick done.' })
+    if (last.includes('second')) return reply({ content: 'Second done.' })
+    if (last.includes('ask me A')) return body.messages.at(-1).role === 'tool' ? reply({ content: 'ok' }) : call('a', 'laki_ask', { question: 'Which A?', options: ['a1', 'a2'] })
+    if (last.includes('ask me B')) return body.messages.at(-1).role === 'tool' ? reply({ content: 'ok' }) : call('b', 'laki_ask', { question: 'Which B?', options: ['b1', 'b2'] })
+    if (/\na2\b/.test(last)) return reply({ content: 'A took a2.' })
+    if (last.includes('laki one')) return held('laki', reply({ content: 'Laki done.' }))
+    return reply({ content: 'Hm.' })
+  })
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-tg' })
+  await rig.rpc('settingsSet', { bots: true })
+  const alpha = await rig.rpc('botAdd', { name: 'Alpha' })
+  await rig.rpc('botAdd', { name: 'Beta' })
+  const texts = () => b.of('sendMessage').map(c => String(c.body.text))
+  b.message('Alpha: slow one')
+  await until(() => gates.has('slow'), 'Alpha at work')
+  b.message('Beta: quick two')
+  await until(() => texts().includes('🤖 <b>Beta</b>: Quick done.'), 'Beta answers while Alpha works')
+  b.message('Alpha: second please')
+  const q = (await until(() => b.of('sendMessage').find(c => /^Queued for <b>Alpha<\/b> \(1 before it\)/.test(c.body.text)), 'in its line'))!
+  b.message('Alpha: third, no')
+  const q2 = (await until(() => b.of('sendMessage').find(c => /^Queued for <b>Alpha<\/b> \(2 before it\)/.test(c.body.text)), 'after it'))!
+  b.tap(q2.body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => b.of('editMessageText').some(c => /Taken back: not sent to Alpha/.test(c.body.text)), 'taken back')
+  assert.deepEqual((await rig.rpc('aiState', { chat: `bot:${alpha.id}` })).queue, ['second please'])
+  // the same words twice: Take back takes the one it's under, and the other is answered
+  b.message('Alpha: second please')
+  const twin = (await until(() => b.of('sendMessage').filter(c => /^Queued for <b>Alpha<\/b> \(2 before it\)/.test(c.body.text))[1], 'its twin'))!
+  b.tap(q.body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => b.of('editMessageText').filter(c => /Taken back: not sent to Alpha/.test(c.body.text)).length === 2, 'the first taken back')
+  assert.deepEqual((await rig.rpc('aiState', { chat: `bot:${alpha.id}` })).queue, ['second please'])
+  gates.get('slow')!()
+  await until(() => texts().includes('🤖 <b>Alpha</b>: Slow done.') && texts().includes('🤖 <b>Alpha</b>: Second done.'), 'both, in turn')
+  b.tap(twin.body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => b.of('answerCallbackQuery').some(c => c.body.text === 'It went already'), 'a late tap')
+  await sleep(300)
+  assert.equal(texts().filter(x => x.includes('Second done.')).length, 1, 'once')
+  assert.ok(!texts().some(x => /taken out of the line|third/.test(x)))
+  assert.ok(!or.hits.some((h: any) => JSON.stringify(h.body.messages).includes('third, no')))
+  // two questions open at once: a tap answers the one it's under
+  b.message('Alpha: ask me A')
+  const a = (await until(() => b.of('sendMessage').find(c => /Which A\?/.test(c.body.text)), 'Alpha asks'))!
+  b.message('Beta: ask me B')
+  await until(() => texts().some(x => /Which B\?/.test(x)), 'Beta asks too')
+  b.tap(a.body.reply_markup.inline_keyboard[1][0].callback_data)
+  await until(() => texts().includes('🤖 <b>Alpha</b>: A took a2.'), 'Alpha has its answer')
+  // Laki AI: one at a time, still
+  b.message('/ai')
+  await until(() => texts().some(x => /^🤖 <b>Laki AI<\/b>: ask it anything/.test(x)), 'talking to it')
+  b.message('laki one')
+  await until(() => gates.has('laki'), 'at work')
+  b.message('laki two')
+  await until(() => texts().includes('Laki AI is still answering: send it once it has'), 'refused')
+  gates.get('laki')!()
+  await until(() => texts().some(x => x.includes('Laki done.')), 'its answer')
+})
+
+test("M47: a pushed ask answers a tap after the daemon's crash; another menu there by then: its card says so and it's pushed once; one past its day is dropped; the file holds none of its words", async t => {
+  const { b, rig } = await paired(t)
+  await until(() => existsSync(join(rig.data, 'pty.sock')), 'the pty host')
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const ask = async (name: string, text: string) => {
+    const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude', name })
+    const tab = await rig.tab(ws.id)
+    await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+    const n = b.of('sendMessage').length
+    await rig.rpc('send', { target: tab.id, text })
+    const push = (await until(() => b.of('sendMessage').slice(n).find(c => c.body.reply_markup?.inline_keyboard?.length), `${name}'s push`))!
+    return { tab, push, tap: (i: number) => b.tap(push.body.reply_markup.inline_keyboard[i][0].callback_data), nonce: push.body.reply_markup.inline_keyboard[0][0].callback_data.split(':')[0] }
+  }
+  const same = await ask('same', 'perm bash :: rm -rf build-secret-words')
+  const other = await ask('other', 'menu')
+  const old = await ask('old', 'perm bash :: ls')
+  const file = join(rig.data, 'phone-asks.json')
+  const rows = () => JSON.parse(readFileSync(file, 'utf8')) as any[]
+  await until(() => existsSync(file) && rows().length === 3 && rows().every(r => r.msg), 'kept, with their messages')
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /rm -rf|build-secret|Yes|don.t ask|allow/i)
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  const pid = rig.info().pid
+  process.kill(pid, 'SIGKILL')
+  await until(() => { try { process.kill(pid, 0); return false } catch { return true } }, 'the daemon gone')
+  // meanwhile: one's choices are another's by now, one is past its day
+  writeFileSync(file, JSON.stringify(rows().map(r => (r.k === other.nonce ? { ...r, h: 'f'.repeat(64) } : r.k === old.nonce ? { ...r, until: Date.now() - 1000 } : r))), { mode: 0o600 })
+  const sent = b.of('sendMessage').length
+  const polls = b.of('getUpdates').length
+  await rig.start()
+  const edits = (msg: number) => b.of('editMessageText').filter(c => c.body.message_id === msg).map(c => String(c.body.text))
+  await until(() => edits(other.push.id!).some(x => /It moved on while Laki restarted/.test(x)) && edits(old.push.id!).some(x => /It moved on/.test(x)), 'the cards of the two say so')
+  const anew = (await until(() => b.of('sendMessage').slice(sent).find(c => c.body.reply_markup?.inline_keyboard?.length), 'the changed one pushed anew'))!
+  await until(() => b.of('getUpdates').length >= polls + 3, 'polling past the first batch')
+  await sleep(600)
+  assert.equal(b.of('sendMessage').slice(sent).filter(c => c.body.reply_markup?.inline_keyboard?.length).length, 1, 'once, and none for the other two')
+  assert.deepEqual(edits(same.push.id!), [], 'the one that still asks is as it was')
+  same.tap(0)
+  await until(async () => /picked: Yes/.test(await rig.screen(same.tab.id)), 'the tap answered')
+  await until(() => edits(same.push.id!).some(x => /claude in same is waiting for you[\s\S]*Picked: Yes/.test(x)), 'its card says what was picked')
+  b.tap(anew.body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(async () => /picked: Yes/.test(await rig.screen(other.tab.id)), 'the new one answers too')
 })

@@ -188,6 +188,14 @@
 .bot-level > input { flex: none; width: auto; margin: var(--sp-1) 0 0; }
 .bot-level.off { opacity: 0.5; }
 .bot-costs { display: flex; flex-direction: column; gap: var(--sp-1); }
+/* A194: its turns by why they ran */
+.bot-by-bar { display: flex; gap: 1px; height: 8px; margin: var(--sp-1) 0; border-radius: var(--r-pill); overflow: hidden; }
+.bot-by-bar > i { min-width: 2px; }
+.bot-by { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.bot-by i { display: inline-block; width: 8px; height: 8px; margin-right: var(--sp-2); border-radius: 50%; }
+.bot-costs i[data-why] { background: var(--tc-gray); }
+.bot-costs i[data-why='you'] { background: var(--tc-blue); } .bot-costs i[data-why='routine'] { background: var(--tc-purple); } .bot-costs i[data-why='event'] { background: var(--tc-teal); } .bot-costs i[data-why='wake'] { background: var(--tc-orange); }
+.bot-costs i[data-why='checkin'] { background: var(--tc-yellow); } .bot-costs i[data-why='bot'] { background: var(--tc-green); } .bot-costs i[data-why='client'] { background: var(--tc-pink); }
 .bot-over { color: var(--error); font-weight: 600; }
 /* a bot's vault card (Ai.tsx Message) and its Settings › Vault (BotTabs.tsx) */
 .ai-vault { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-2); }
@@ -519,3 +527,9 @@ li[data-step='active'] > .step { color: var(--fg); }
 .bot-window-body { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .bot-window-body > * { flex: 1; min-height: 0; }
 .phone-sent { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-2) 36px; min-width: 0; overflow-wrap: anywhere; } /* C62: PhoneSentCard.tsx */
+/* S112: a secret's requests */
+.vault-log { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); margin-top: var(--sp-1); }
+.vault-log table { width: 100%; border-collapse: collapse; font-size: var(--fs-2); }
+.vault-log th, .vault-log td { padding: var(--sp-1) var(--sp-2); text-align: left; white-space: nowrap; }
+.vault-log td.mono { white-space: normal; overflow-wrap: anywhere; }
+.vault-log th { position: sticky; top: 0; background: var(--panel); }

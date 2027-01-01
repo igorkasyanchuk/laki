@@ -52,4 +52,13 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
 - What an agent reads of a failed log (R305, `shared/ciLog.ts`): `ciLogs` and gitlab.ts `labCiLogs` hand `ciTexts` a reader; six logs at
   most, two at a time, each cut by `ciExcerpt` (`testFails` over all of it, 10 lines before and 30 after the first error, 20 of its
   end; one among the last 80 lines: all of those; one that says only that a step failed: the 80 up to it; none of these: 80 lines; the tests' names in a fence), alike ones (the same tests, or the same error with its numbers out) as one, three told. A workflow's
-  `{{steps.<id>.log}}` and F174's Fix forward get the same; `prLog`, the window's, stays the last 80 lines.
+  `{{steps.<id>.log}}` and F174's Fix forward get the same; `prLog`, the CLI's, stays the last 80 lines.
+- V109, the window's log (`CiLog.tsx`, lazy): `prLog { whole }` (`ciWhole.ts`): the newest 5,000 lines or 1 MB of the failed steps, SGR
+  codes kept (`shared/sgr.ts`), `redact`ed without them (a line that held a secret loses its colors), `cut` in words. `ciErrors` (ciLog.ts:
+  the same walk as `ciExcerpt`'s first error, a run one place, 50 at most) are where it opens and F8 goes; `logPaths.ts` finds the workspace's files in a line.
+  GitHub Actions only: a GitLab job has no Log button.
+- F173, *Fix failing CI*'s own re-run (`ciRerun.ts` `rerunFirst`, from `autoPR` before `prFix`): `shared/ciWhy.ts` `ciWhy` on each failed job's
+  log (6 at most, one without a job id: the code's): `runner`, `network` (only under a command that installs or fetches, no other command's
+  error beside it), `flaky` (every failed test in `Project.flakes`), else `code`; several jobs: all of them. Not the code's: `rerunFailed`
+  (prRerun's inner part, its permission asked first), once the run's other jobs end. `PRFix.rerun`: the head, why, the job ids (the same ones
+  still red within 10 minutes: the old result), the flaky tests (`flakySeen` once it passes). Code: `prFix` gets the logs read, no second download.

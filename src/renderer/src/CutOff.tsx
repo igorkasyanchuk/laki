@@ -1,7 +1,7 @@
 // R303: Needs you's card of the agents a restart cut off mid-turn (daemon/cutOff.ts), a tick each: Continue sends each its
 // one message, Dismiss takes them off. Its files changed meanwhile: the turn's changes card, with Undo turn
 import { useState } from 'react'
-import type { LandRed, TabView, WorkspaceView } from '../../shared/types'
+import type { LandRed, TabView, View, WorkspaceView } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { api, openExternal } from './api'
 import { clock } from './clock'
@@ -56,6 +56,32 @@ export function LandCard({ x, go }: { x: LandRed; go: (ws: string) => void }) {
         <button type="button" className="primary" disabled={busy} data-tip={`A workspace off ${x.base}, its agent given the failing log`} onClick={() => void act('fix')}>Fix forward</button>
         <button type="button" className="ghost" disabled={busy} onClick={() => void act('drop')}>Not this one</button>
       </div>
+    </div>
+  )
+}
+
+// R191: workspaces a restart cut off while they were made: Finish makes each again as it was asked, Remove keeps its prompt in the history
+export function MakingCard({ items }: { items: NonNullable<View['unfinished']> }) {
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState('')
+  const go = (id: string, what: 'finish' | 'remove') => (setBusy(id), setErr(''), void api.call('makingDo', { id, do: what }).catch((e: Error) => setErr(e.message)).finally(() => setBusy('')))
+  return (
+    <div className="need need-wait" role="group" aria-label="Cut off as they were made">
+      <b className="small">{items.length === 1 ? 'A workspace was' : `${items.length} workspaces were`} cut off while being made</b>
+      {items.map(m => (
+        <div key={m.id} className="needs-cut small">
+          <span className="grow" data-tip={`Begun at ${clock(m.at)}, on ${m.branch}`}>
+            <b>{m.id}</b> <span className="muted">{m.prompt ?? (m.by ? `for ${m.by}` : 'no prompt')}</span>
+          </span>
+          <button type="button" className="small primary" disabled={!!busy} onClick={() => go(m.id, 'finish')}>
+            Finish
+          </button>
+          <button type="button" className="small" disabled={!!busy} data-tip="Takes away what was made; the prompt stays in the history" onClick={() => go(m.id, 'remove')}>
+            Remove
+          </button>
+        </div>
+      ))}
+      {err && <div className="err small">{err}</div>}
     </div>
   )
 }

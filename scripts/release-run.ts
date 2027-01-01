@@ -395,6 +395,7 @@ export function reportText(dir: string, r: Run) {
     `- Started: ${new Date(r.startedAt).toISOString()}, took ${took((r.endedAt ?? Date.now()) - r.startedAt)}${r.tries > 1 ? `, ${r.tries} tries` : ''}`,
     ...(r.draft ? [`- Draft: ${r.draft}`] : []), ...(r.live ? [`- Live: ${r.live}`] : []),
     ...(r.args.length ? [`- Options: \`${r.args.join(' ')}\``] : []),
+    ...[...new Set(log.match(/^memory since .*$/gm) ?? [])].map(l => `- M${l.slice(1)}`), // E45: mem.ts'
     `- Log: \`${join(dir, 'release.log')}\``, '',
     '| | stage | took |', '|---|---|---|',
     ...r.stages.filter(s => s.state !== 'todo').map(s => `| ${MARK[s.state]} | ${STAGES.find(x => x.id === s.id)!.label}${s.state === 'skip' ? ' (skipped)' : ''} | ${s.at && s.end ? took(s.end - s.at) : ''} |`), '',

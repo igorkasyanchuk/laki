@@ -63,7 +63,7 @@ const springOff = (key?: string) => void ((!key || spring?.key === key) && (clea
 const secretWaits = (view: View) =>
   (view.schedules ?? [])
     .filter(x => x.again?.why === 'secret' && x.on && !x.archived)
-    .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
+    .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id, view.bots)) } }))
 
 // the sidebar's filter: which workspaces it shows (none on: all). only: the projects picked that are still here (one
 // archived or removed meanwhile counts as none)
@@ -921,7 +921,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} cut={view.tabs.flatMap(t => (w => (t.cutOff && w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} land={view.landRed} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.flatMap(b => botRows(b).map(r => ({ b, r })))} stuck={api.answerOnly ? undefined : view.bots?.filter(b => b.stuck)} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && (l.when || l.over))} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} making={view.unfinished} cut={view.tabs.flatMap(t => (w => (t.cutOff && w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} land={view.landRed} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.flatMap(b => botRows(b).map(r => ({ b, r })))} stuck={api.answerOnly ? undefined : view.bots?.filter(b => b.stuck)} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && (l.when || l.over))} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (

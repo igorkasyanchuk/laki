@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted } from '../src/renderer/src/text.ts'
-import { nextStep, boardCol, counted, needsTab, overUsual, probablyDone, reviewQueue, signedOutNow, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
+import { badgeOf, botWaits, nextStep, boardCol, counted, needsTab, overUsual, probablyDone, reviewQueue, signedOutNow, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
 import type { TabView, WorkspaceView } from '../src/shared/types.ts'
 
 const ws = (o: object = {}) => ({ id: 'w', kind: 'worktree', ...o }) as unknown as WorkspaceView
@@ -198,4 +198,47 @@ test("U50: a turn Risk Hold holds waits for you: after a question, before what w
   // the list: with the questions, the oldest first, over the finished ones
   const l = [tab({ id: 'd', done: true, needAt: 90 }), tab({ id: 'q', status: 'waiting', needAt: 7 }), t]
   assert.deepEqual(needsSorted(l, 60, 100).map(x => x.id), ['t', 'q', 'd'])
+})
+
+// B38: a bot that asks counts once wherever an agent that does is counted, whatever it asks with
+const botOf = (o: object) => ({ id: 'b1', name: 'Helper', about: '', state: 'asks', at: 5, ask: { id: 'q1', text: 'Merge it?', options: ['Yes', 'No'] }, ...o })
+const botView = (bots: object[], settings = {}) => ({ workspaces: [], tabs: [], projects: [], settings, bots }) as never
+test('B38: a bot that asks is one in botWaits and the badge; off, Notifications: Off, no longer asking or Bots off: none', () => {
+  const [b, ...rest] = botWaits(botView([botOf({})]))
+  assert.deepEqual([b.tab, b.text, b.ask, b.opts, rest.length], ['@bot:b1', 'Merge it?', 'q1', [{ n: 0, label: 'Yes' }, { n: 1, label: 'No' }], 0])
+  assert.equal(badgeOf(botView([botOf({})])), 1)
+  for (const o of [{ off: true }, { notify: 'off' }, { state: 'working' }, { state: 'idle', ask: undefined }]) assert.equal(badgeOf(botView([botOf(o)])), 0, JSON.stringify(o))
+  assert.equal(badgeOf({ workspaces: [], tabs: [], projects: [], settings: {} } as never), 0, 'Bots off: none in the view')
+  assert.equal(badgeOf(botView([botOf({ notify: 'asks' })])), 1)
+})
+test('B38: two questions, or a kept card and its question, are one; a permission to read in full, a secret: no options; Recording mode: its name alone', () => {
+  const ask = { id: 'q2', text: 'Which?', options: ['a', 'b'], thread: { id: 't1', title: 'Docs' } }
+  const two = botWaits(botView([botOf({ asks: [{ id: 'q1', text: 'Merge it?', options: ['Yes', 'No'] }, ask] })]))
+  assert.deepEqual(two.map(x => x.text), ['Merge it? And 1 more.'])
+  const card = { id: 'c1', at: 1, until: Date.now() + 1000, text: 'Delete the branch?', ws: ['w9'] }
+  const kept = botWaits(botView([botOf({ cards: [card], ask: { id: 'c1', text: 'Delete the branch?', options: [], open: true } })]))
+  assert.equal(kept.length, 1)
+  assert.match(kept[0].text, /^Delete the branch\? Until/)
+  assert.deepEqual([kept[0].opts, kept[0].at], [[], 1])
+  for (const o of [{ open: true }, { vault: true }]) assert.deepEqual(botWaits(botView([botOf({ ask: { id: 'q1', text: 'x', options: [], ...o } })]))[0].opts, [])
+  const rec = botWaits(botView([botOf({})], { recording: true }))
+  assert.deepEqual([rec[0].name, rec[0].text, rec[0].opts], ['Helper', '', []])
+  // its one card is of a private workspace: in Recording mode it asks nothing
+  const hid = { workspaces: [{ id: 'w9', project: 'p', private: true }], tabs: [], projects: [{ id: 'p' }], settings: { recording: true }, bots: [botOf({ cards: [card], ask: { id: 'c1', text: 'Delete the branch?', options: [], open: true } })] } as never
+  assert.equal(badgeOf(hid), 0)
+})
+
+test('F173: a failed CI run again before the agent: says why, until it passes or is sent', () => {
+  const pr = { number: 7, url: 'u', state: 'OPEN', checks: 'pending', head: 'c1' }
+  const rerun = { head: 'c1', why: 'its runner was lost', at: Date.now(), jobs: ['1'] }
+  const step = (p: object, fix: object, o: object = { autoFix: true }) => nextStep(ws({ pr: { ...pr, ...p }, fix: { pr: 7, rerun, ...fix }, ...o }), [])
+  assert.deepEqual([step({}, {})?.label, step({}, {})?.tip], ['CI re-run', 'CI re-run: its runner was lost. Nothing is sent to the agent unless it fails again'])
+  assert.equal(step({ checks: 'fail' }, {})?.label, 'CI re-run', 'its old result still shown')
+  const list = (job: number) => ({ checks: 'fail', list: [{ name: 'test', state: 'fail', url: `https://github.com/o/r/actions/runs/5/job/${job}` }] })
+  assert.equal(step(list(1), {})?.label, 'CI re-run', 'the job it re-ran')
+  assert.equal(step(list(2), {})?.label, 'Fix CI', 'its new job failed, and no agent was there to send it to')
+  assert.equal(step(list(1), { rerun: { ...rerun, at: 1 } })?.label, 'Fix CI', 'nothing new for long')
+  assert.equal(step({ checks: 'fail' }, { ci: 'c1' })?.label, 'Fix CI', 'sent')
+  assert.equal(step({ head: 'c2' }, {})?.label, 'CI runs', "another commit's")
+  assert.equal(step({}, {}, {})?.label, 'CI runs', 'the switch off')
 })

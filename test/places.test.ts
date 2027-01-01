@@ -1,7 +1,7 @@
 // U108: the reading place kept over a change of tab or workspace (places.ts); U139: which tabs a page leaves in sight
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inSight, readAt, readKeep, readPlaces, reviewAt, reviewPlaces } from '../src/renderer/src/places.ts'
+import { came, inSight, pagePlaces, placeKeep, readAt, readKeep, readPlaces, reviewAt, reviewPlaces } from '../src/renderer/src/places.ts'
 import { latestSays, leftAt, type ReaderLine } from '../src/renderer/src/text.ts'
 
 const said: ReaderLine[] = [
@@ -46,4 +46,15 @@ test('U139: a page or the phone\'s drawer over them: no tab in sight; neither: t
   assert.deepEqual(inSight(o), { tab: 'a', tabs: ['a', 'b'] })
   assert.deepEqual(inSight({ ...o, page: true }), { tab: 'a', tabs: [] }, 'the one selected: its workspace')
   assert.deepEqual(inSight({ ...o, drawer: true }), { tab: null, tabs: [] })
+})
+
+test('U159: a page is kept as you left it, by its name: one part at a time, each page its own', () => {
+  assert.equal(pagePlaces.get('board'), undefined)
+  placeKeep('board', { q: 'cart' })
+  placeKeep('bird', { show: 'needs' })
+  placeKeep('board', { at: [[120, 0], [0, 40]] })
+  assert.deepEqual([pagePlaces.get('board'), pagePlaces.get('bird')], [{ q: 'cart', at: [[120, 0], [0, 40]] }, { show: 'needs' }])
+  placeKeep('board', { q: '' })
+  assert.deepEqual(pagePlaces.get('board'), { q: '', at: [[120, 0], [0, 40]] }, 'its words cleared, its place kept')
+  assert.equal(came.back, false)
 })

@@ -18,17 +18,19 @@ import { PERM_ASKS, withinCeiling, aiOn, type AwayKept, flowsOn, HIDDEN, HOME_AC
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle, zoneOf } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
-import { lockedNotice } from './alerts.ts'
+import { alertShow, lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { agentTab, adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
-import { keptEnv } from '../shared/env.ts'
+import { keptEnv, secretLabel } from '../shared/env.ts'
+import { backTo, MOST, type Review, reviewWords } from './eventLists.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
 import { ghRun } from './ghAccount.ts'
 import { redact, redactDeep } from './share.ts'
+import { outboxAdd, outboxAgain, outboxKind, outboxRow, outEnds } from './outbox.ts'
 import { lastKept } from './reply.ts'
 import { namedIn } from './namedIn.ts'
 import { lowBattery } from './battery.ts'
@@ -236,7 +238,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
 type BotAsks = { chat: string; id: string; text: string }
-export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string; cost?: number; asks?: BotAsks }>; picks?: (run: string, asks: BotAsks) => void /* W114: its question answered: botRunEnded */; stop?: (id: string, run: string) => void; waits?: (id: string) => boolean /* W113: its turn waits for your answer */; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { locked?: (id: string, names: string[]) => string[] /* W119: botVault.ts vaultLocked */; held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string; cost?: number; asks?: BotAsks }>; picks?: (run: string, asks: BotAsks) => void /* W114: its question answered: botRunEnded */; stop?: (id: string, run: string) => void; waits?: (id: string) => boolean /* W113: its turn waits for your answer */; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -393,6 +395,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // edit ends any wait)
   if (s.noSecrets != null && typeof s.noSecrets !== 'boolean') throw new Error('noSecrets? true or false')
   if (!s.noSecrets) delete s.noSecrets
+  if (s.askBot !== old?.askBot) delete s.vaultUsed // W119: another bot's vault
   if (s.important != null && typeof s.important !== 'boolean') throw new Error('important? true or false')
   if (!s.important) delete s.important
   const unwait = !!s.noSecrets && !old?.noSecrets && old?.again?.why === 'secret' && s.on && !s.archived && !o.archived && !safeOn() ? old.again : undefined
@@ -764,7 +767,7 @@ const EVENT_GAP = 30 // minutes between a task's runs (unset)
 const EVENT_DAY = 10 // runs a day at most (unset)
 const CAPPED_KEPT = 5 // W15: past it, a rule's newest events kept with their log entry, to start by hand
 const BOT_EVENT_DAY = 20 // W7: a bot's routine's, at most (its perDay up to it): the rest that day dropped, said once in its chat
-const SEEN_KEPT = 50
+const SEEN_KEPT = MOST + 50 // over what one look reads: an id that fell out of it while its row is still read would be heard again
 const COMMENT_PAGES = 5 // a comment task's pages of 100 a kind a tick, at most
 const HUNK_MAX = 4000 // a review comment's diff lines in the prompt: its last ones (the line it's on ends the hunk)
 function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
@@ -814,45 +817,71 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
   return { event, ...(branch && { branch }), ...(label && event === 'issue.opened' && { label }), ...(o.by && o.by !== 'any' && { by: o.by as 'others' | 'me' }), ...most }
 }
 
+const LAG = 10 * 60e3
+const CI_TOP = 20
+const GOING_BACK = 50
+// a list event's place among its own: its id's number or time (ci:7, pr:3, issue:5, review:3:<time>); a comment's and a push's: as read
+const when = (e: TaskEventIn) => (e.kind === 'pr.review' ? Date.parse(e.id.split(':').slice(2).join(':')) : e.kind === 'comment' || e.kind === 'push' ? 0 : Number(e.id.split(':')[1])) || 0
 type Ask = <T>(key: string, f: () => Promise<T>) => Promise<T>
 // what's new for one task since its last read: its marks and seen moved on (on the task as it is now: scheduleSet may
 // have replaced it meanwhile); the first read only sets them
-async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promise<TaskEventIn[]> {
+async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promise<{ evs: TaskEventIn[]; left?: string /* W118: that some weren't read */ }> {
   const t = s.trigger!
   const m = s.marks
   const branch = t.branch || (await ask('main', async () => (await branches(p.id)).main)) || 'main'
-  const gh = <T>(args: string[]) => (a => ask(a.join(' '), () => (ghCount(a), ghRun(p, 'gh', a, { cwd: repo ? homedir() : p.path, timeout: 30000, maxBuffer: 8 << 20 }).then(r => JSON.parse(String(r.stdout) || '[]') as T))))(onRepo(args, repo))
+  const gh = <T>(args: string[]) => (a => ask(a.join(' '), () => (ghCount(a), ghRun(p, 'gh', a, { cwd: repo ? homedir() : p.path, timeout: 30000, maxBuffer: 32 << 20 /* W118: every review of 150 PRs, their text too */ }).then(r => JSON.parse(String(r.stdout) || '[]') as T))))(onRepo(args, repo))
   const me = t.by ? await ask('me', () => ghRun(p, 'gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase())) : ''
   const whose = (login?: string) => !t.by || (t.by === 'me') === (!!login && login.toLowerCase() === me)
   const marks: TaskMarks = {}
   const seen = new Set(s.seen)
+  let left = ''
+  const unread = (what: string, url = '') => void (left = `1 or more new ${what} not read: over ${MOST} since the last look${(u => (u ? `, ${u}` : ''))(plain(url.replace(/\/(pull|issues|actions)\/.*$/, '')))}`) // W118
   let out: TaskEventIn[] = []
   if (t.event === 'ci.failed') {
     // a run on the branch that ended failing, by its id (an older one may end after a newer); a pull_request run there is
     // a fork's (a branch of the repo's own has its own name): held
     type R = { databaseId: number; status?: string; conclusion?: string; event?: string; displayTitle?: string; url?: string }
-    const runs = await gh<R[]>(['run', 'list', '--branch', branch, '--limit', '20', '--json', 'databaseId,status,conclusion,event,displayTitle,url'])
-    const failed = runs.filter(r => r.status === 'completed' && /^(failure|timed_out|startup_failure)$/.test(r.conclusion ?? ''))
+    const { rows, cut } = await backTo(n => gh<R[]>(['run', 'list', '--branch', branch, '--limit', `${n}`, '--json', 'databaseId,status,conclusion,event,displayTitle,url']), r => r.databaseId > (m?.run ?? Infinity))
+    if (cut) unread('CI runs', rows[0].url)
+    const runs = m && m.run === undefined ? rows.slice(0, CI_TOP) : rows // a task from before W118 read only those: the older ones are old news
+    const going = runs.filter(r => r.status !== 'completed').map(r => r.databaseId)
+    // ponytail: GOING_BACK runs at most: one that waits days for an approval would keep 150 being read; that one failing later isn't heard
+    marks.run = Math.max(m?.run ?? 0, runs[GOING_BACK]?.databaseId ?? 0, Math.min(Math.max(0, ...runs.map(r => r.databaseId)), ...going.map(id => id - 1))) // one still going ends after newer ones: read back to it
+    // the newest few by seen alone: an old one run again may fail only now
+    const failed = runs.filter((r, i) => (i < CI_TOP || r.databaseId > (m?.run ?? 0)) && r.status === 'completed' && /^(failure|timed_out|startup_failure)$/.test(r.conclusion ?? ''))
     out = failed.map(r => ({ id: `ci:${r.databaseId}`, kind: t.event, words: `CI failed on ${branch}`, title: r.displayTitle, url: r.url, branch, ...(/^pull_request/.test(r.event ?? '') && { fork: true }) }))
   } else if (t.event === 'pr.opened' || t.event === 'pr.review') {
-    type R = { number: number; title?: string; url?: string; author?: { login?: string }; headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; latestReviews?: { author?: { login?: string }; state?: string; submittedAt?: string }[] }
-    const prs = (await gh<R[]>(['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,author,headRefName,baseRefName,isCrossRepository,latestReviews'])).filter(x => !t.branch || x.baseRefName === t.branch)
+    type R = { number: number; title?: string; url?: string; author?: { login?: string }; headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; updatedAt?: string; reviews?: Review[]; latestReviews?: Review[] }
+    // W118: for reviews the last updated first: one on an old PR is in the list too, back to what was read (less LAG: GitHub's search is a moment behind)
+    const reviews = t.event === 'pr.review'
+    const from = reviews && m ? `${new Date((Date.parse(m.reviewAt ?? '') || clock()) - LAG).toISOString().slice(0, 19)}Z` : ''
+    const { rows, cut } = await backTo(
+      n => gh<R[]>(['pr', 'list', '--state', 'open', ...(reviews ? ['--search', 'sort:updated-desc'] : []), '--limit', `${n}`, '--json', `number,title,url,author,headRefName,baseRefName,isCrossRepository${reviews ? ',updatedAt,reviews,latestReviews' : ''}`]),
+      x => (reviews ? !!from && (x.updatedAt ?? '') > from : x.number > (m?.pr ?? Infinity)),
+    )
+    if (cut) unread(reviews ? 'PRs with something new' : 'PRs', rows[0].url)
+    const prs = rows.filter(x => !t.branch || x.baseRefName === t.branch)
     const ev = (x: R, id: string, words: string): TaskEventIn => ({ id, kind: t.event, words, title: x.title, url: x.url, number: x.number, branch: x.headRefName, ...(x.isCrossRepository && { fork: true }) })
     if (t.event === 'pr.opened') {
-      marks.pr = Math.max(m?.pr ?? 0, ...prs.map(x => x.number))
+      marks.pr = Math.max(m?.pr ?? 0, ...rows.map(x => x.number))
       out = prs.filter(x => x.number > (m?.pr ?? Infinity) && whose(x.author?.login)).map(x => ev(x, `pr:${x.number}`, `PR #${x.number} opened`))
     } else {
-      marks.reviews = Object.fromEntries(Object.entries(m?.reviews ?? {}).sort((a, b) => Number(b[0]) - Number(a[0])).slice(0, 100)) // a PR off the top 30 for a while keeps its mark
+      marks.reviews = Object.fromEntries(Object.entries(m?.reviews ?? {}).sort((a, b) => Number(b[0]) - Number(a[0])).slice(0, 100)) // a PR off the list for a while keeps its mark
+      marks.reviewAt = rows.reduce((a, x) => (x.updatedAt && x.updatedAt > a ? x.updatedAt : a), m?.reviewAt ?? '') || `${new Date(clock()).toISOString().slice(0, 19)}Z` // no PR yet: from now, however long till the next look
       for (const x of prs) {
-        const r = [...(x.latestReviews ?? [])].filter(y => y.submittedAt).sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!)).pop()
-        if (!r) continue
-        marks.reviews[x.number] = r.submittedAt!
-        if (m && m.reviews?.[x.number] !== r.submittedAt && whose(r.author?.login)) out.push(ev(x, `review:${x.number}:${r.submittedAt}`, `PR #${x.number} reviewed (${(r.state ?? '').toLowerCase().replace(/_/g, ' ') || 'a review'})`))
+        const all = [...(x.reviews ?? []), ...(x.latestReviews ?? [])].filter(y => y.submittedAt).sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!))
+        const last = all.at(-1)?.submittedAt
+        if (!last) continue
+        marks.reviews[x.number] = last
+        const mark = m?.reviews?.[x.number] ?? from // no mark of its own: since the last read
+        const mine = m ? all.filter(y => y.submittedAt! > mark && whose(y.author?.login)) : []
+        if (mine.length) out.push(ev(x, `review:${x.number}:${mine.at(-1)!.submittedAt}`, `PR #${x.number} reviewed: ${reviewWords(mine)}`))
       }
     }
   } else if (t.event === 'issue.opened') {
     type R = { number: number; title?: string; url?: string; author?: { login?: string } }
-    const issues = await gh<R[]>(['issue', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,author', ...(t.label ? ['--label', t.label] : [])])
+    const { rows: issues, cut } = await backTo(n => gh<R[]>(['issue', 'list', '--state', 'open', '--limit', `${n}`, '--json', 'number,title,url,author', ...(t.label ? ['--label', t.label] : [])]), x => x.number > (m?.issue ?? Infinity))
+    if (cut) unread('issues', issues[0].url)
     marks.issue = Math.max(m?.issue ?? 0, ...issues.map(x => x.number))
     out = issues.filter(x => x.number > (m?.issue ?? Infinity) && whose(x.author?.login)).map(x => ({ id: `issue:${x.number}`, kind: t.event, words: `issue #${x.number} opened`, title: x.title, url: x.url, number: x.number }))
   } else if (t.event === 'comment') {
@@ -912,11 +941,11 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
     if (head && head !== m?.head) out = [{ id: `push:${head}`, kind: t.event, words: `a push to ${branch} (${head.slice(0, 7)})`, branch }]
   }
   const cur = state.schedules?.find(x => x.id === s.id)
-  if (!cur) return []
-  const fresh = m ? out.filter(e => !seen.has(e.id)) : [] // the first read: what's there is old news
+  if (!cur) return { evs: [] }
+  const fresh = m ? out.filter(e => !seen.has(e.id)).sort((a, b) => when(a) - when(b)) : [] // the first read: what's there is old news; W118: the oldest first
   cur.marks = marks
   cur.seen = [...(m ? (s.seen ?? []) : out.map(e => e.id)), ...fresh.map(e => e.id)].slice(-SEEN_KEPT)
-  return fresh
+  return { evs: fresh, left }
 }
 
 // a comment's text for its task: undefined unless its first line is /laki (then its word, when the task has one); what
@@ -1125,8 +1154,9 @@ export async function eventTick(now = clock()) {
       }
       noRepo.delete(p.id)
       const ask: Ask = (k, f) => (memo.get(`${p.id} ${k}`) ?? memo.set(`${p.id} ${k}`, f()).get(`${p.id} ${k}`)) as ReturnType<typeof f>
-      const evs = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
-      if (!evs) continue
+      const read = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
+      if (!read) continue
+      const { evs, left } = read
       const marks = evs.map(ev => heard(live(s) ?? s, ev, now)) // all of them before the first starts
       save()
       for (const [i, ev] of evs.entries()) {
@@ -1134,6 +1164,7 @@ export async function eventTick(now = clock()) {
         if (!cur?.on || cur.archived) break // turned off by a run before it (T6): their marks went with it
         await onEvent(cur, ev, now, marks[i])
       }
+      if (left) logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, now), at: now, ok: true, skipped: true, what: left })
     }
   } finally {
     eventBusy = false
@@ -1494,12 +1525,12 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
     // its env's secrets still locked (keychain.ts: wrapped, no window to unwrap them): it waits for them (secretsBack
     // starts it as a window unwraps them), and says so; Run now, and a task set to run without them (noSecrets), runs
     // without. Names only, never a value. While it waits, each time that passes is counted (again.missed: Needs you's row)
-    const missing = s.askBot ? [] : lockedFor(s) // a bot's ask has no env
+    const missing = lockedFor(s)
     const cur = missing.length && !o.asked && !s.noSecrets ? live(s) : undefined
     if (cur) {
       lockedNotice(`Scheduled task "${s.name || s.id}" is waiting`, missing)
       const was = cur.again?.why === 'secret' ? cur.again : undefined
-      if (defer(cur, r, { at: 0, why: 'secret', since: was?.since ?? now, missed: (was?.missed ?? 0) + 1, names: missing }, o)) Object.assign(r, { retry: 0, what: 'waiting for locked secrets (open Laki or allow in Settings › Security › With Laki closed)' })
+      if (defer(cur, r, { at: 0, why: 'secret', since: was?.since ?? now, missed: (was?.missed ?? 0) + 1, names: missing }, o)) Object.assign(r, { retry: 0, what: `waiting for locked secrets${s.askBot ? ` (${missing.map(n => secretLabel(n, undefined, state.bots)).join(', ')})` : ''} (open Laki or allow in Settings › Security › With Laki closed)` })
       return logRun(r)
     }
     lockedNotice(`Scheduled task "${s.name || s.id}" ran without them`, missing)
@@ -1788,7 +1819,7 @@ export async function scheduleTick(now = clock()) {
 
 // the Keychain secrets a task's run would get that are still locked (keychain.ts: wrapped, no window to unwrap them):
 // Settings' env, its project's, the outbound proxy's. Names only
-const needed = (s: Schedule) => keysLocked().filter(n => /^env:(?!project:)/.test(n) || n.startsWith(`env:project:${s.project}:`) || n === 'proxy:out')
+const needed = (s: Schedule) => s.askBot ? (s.vaultUsed?.length ? (botHooks.locked?.(s.askBot, s.vaultUsed) ?? []) : []) /* W119: what its runs used of its bot's vault; a bot's ask has no env */ : keysLocked().filter(n => /^env:(?!project:)/.test(n) || n.startsWith(`env:project:${s.project}:`) || n === 'proxy:out')
 const lockedFor = (s: Schedule) => (wrapping() ? [] : needed(s)) // a window that wraps: it unwraps them (as it connects)
 // a run that waited for locked secrets (why secret): started once a window has unwrapped all it needs (each unwrap
 // tells: the first of several isn't enough), before its next time (past it, the tick's run of that time waits instead)
@@ -2017,22 +2048,55 @@ async function catchTick(now: number) {
 }
 
 // a /laki comment's run, its task's reply on: its agent's last answer posted to the issue or PR, once, by your gh
-// (secrets' shapes masked)
-async function replyOn(r: ScheduleRun, text?: string) {
+// (secrets' shapes masked), through the outbox (R361): gh may have posted and still timed out, so its end says whose it
+// is, and a second try looks for that among the issue's comments first
+function replyOn(r: ScheduleRun, text?: string) {
   const n = r.reply!
   delete r.reply
   save()
-  const p = state.projects.find(x => x.id === r.project)
   const body = redact(text?.trim() ?? '').slice(0, 4000)
-  if (!p || !body) return
-  const repo = p.host ? await repoOf(p, clock()) : undefined // an SSH host's: by its repo, from this Mac
-  if (p.host && !repo) return log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${p.name}'s GitHub repo not known`)
-  const args = onRepo(['api', `repos/{owner}/{repo}/issues/${n}/comments`, '-f', `body=${body}`], repo)
-  ghCount(args)
-  ghRun(p, 'gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 }).then(
-    () => log(`scheduled task ${r.schedule}: replied on #${n}`),
-    e => log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${firstLine(e)}`),
-  )
+  if (r.project && body) outboxAdd({ id: r.id, kind: 'github', to: `${r.project}#${n}`, where: { project: r.project, n: String(n), schedule: r.schedule }, text: body })
+}
+const runOf = (id: string) => state.runs?.find(x => x.id === id)
+const owes = (id: string, owed?: ScheduleRun['owed']) => {
+  const r = runOf(id)
+  if (!r || JSON.stringify(r.owed) === JSON.stringify(owed)) return
+  if (owed) r.owed = owed
+  else delete r.owed
+  save(), changed()
+}
+outboxKind('github', {
+  wanted: o => state.projects.some(p => p.id === o.where.project) && !!state.schedules?.some(s => s.id === o.where.schedule),
+  async send(o) {
+    const p = state.projects.find(x => x.id === o.where.project)!
+    const n = Number(o.where.n)
+    const repo = p.host ? await repoOf(p, clock()) : undefined // an SSH host's: by its repo, from this Mac
+    if (p.host && !repo) return owes(o.id, { n }), { again: `${p.name}'s GitHub repo not known` }
+    const mark = `<!-- laki:${o.id} -->`
+    const at = `repos/{owner}/{repo}/issues/${n}/comments`
+    const gh = async (args: string[]) => (args = onRepo(args, repo), ghCount(args), String((await ghRun(p, 'gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 })).stdout))
+    try {
+      if (o.tries === 1 || !(await gh(['api', `${at}?per_page=100&since=${new Date((o.first ?? o.made) - 10 * 60_000).toISOString()}`])).includes(mark)) await gh(['api', at, '-f', `body=${o.text}\n\n${mark}`])
+      log(`scheduled task ${o.where.schedule}: replied on #${n}`)
+      return owes(o.id), 'sent'
+    } catch (e) {
+      const why = firstLine(e)
+      const code = Number(/\bHTTP (\d{3})\b/.exec(String((e as { stderr?: unknown }).stderr ?? ''))?.[1]) // never its message: that has the command, the answer's own words in it
+      if (outEnds(code) && !/rate limit/i.test(why)) return { end: why }
+      return owes(o.id, { n }), { again: why }
+    }
+  },
+  told: o => {
+    owes(o.id, { n: Number(o.where.n), why: o.failed })
+    void Promise.resolve(alertShow({ title: `The answer on #${o.where.n} wasn't posted`, text: `${runOf(o.id)?.name ?? 'A scheduled task'}: ${o.failed}. Schedules, its run: Post it, or Copy.` }, 'notice', 'Laki')).catch(e => log(`outbox: no notice (${(e as Error).message})`))
+  },
+})
+// R361: an answer not posted: its text (Copy), and post (the user's alone): again now
+export function replyOwed(o: { run?: unknown; post?: unknown }) {
+  const r = outboxRow(String(o.run))
+  if (r?.kind !== 'github') throw new Error('that answer is gone: it was posted, or its task was deleted')
+  if (o.post === true) owes(r.id, { n: Number(r.where.n) }), outboxAgain(r)
+  return { text: r.text }
 }
 
 // ---------- T1: how a run ended: its tab's turns (core's turnEnds, turnWaits), the first day after it started; each
@@ -2250,7 +2314,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   if (was === 'running' || was === 'waiting') afterEnded(r) // T9: the tasks waiting on it, as the run first ends (a later turn in its tab is yours, not the run's)
   // each other task of the message, once however many of its runs were in it
   for (const x of oneEach([r, ...with1]).slice(1)) count(x), afterEnded(x)
-  if (st === 'done' && r.reply) void replyOn(r, text)
+  if (st === 'done' && r.reply) replyOn(r, text)
   if (st === 'done' && was !== 'done') await emptyGone(r, d) // T5
   if (st !== 'waiting') lineNext() // T8: its place, to one waiting
 }

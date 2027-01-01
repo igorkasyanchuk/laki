@@ -17,7 +17,7 @@ import { STARTER_KINDS, STARTERS } from '../../shared/widgetStarters'
 import type { UiProblem } from '../../shared/widgetUi'
 import { withLaki } from '../../shared/extSince'
 import { checkFixPrompt, runFixPrompt, runSaid } from '../../shared/extFix'
-import { StoreCard } from './StoreCard'
+import { HistoryCard, StoreCard } from './StoreCard'
 import { still } from './motion'
 import { BACKENDS, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
@@ -38,6 +38,7 @@ import './pagetitle.css'
 import { clock, said } from './text'
 import { netKey } from '../../shared/widgetNet'
 import { WidgetNetPick } from './WidgetNet'
+import { sizeText } from '../../shared/small'
 
 const WHERE: Record<string, string> = { side: 'In the sidebar', top: 'In the top bar', status: 'In the status bar', rail: 'On the rail', foot: "In the sidebar's foot", desk: 'On My Desk', panel: 'In the right panel', row: 'On each workspace’s row', none: 'Nowhere: in the background' }
 const half = (d: number) => (d === 0.5 ? '½' : String(d))
@@ -960,7 +961,6 @@ function Logs({ w, cfg, spots, copy }: { w: WidgetView; cfg: WidgetsApi; spots: 
 }
 
 const hm = (at: number) => clock(at, { seconds: true })
-const bytes = (b: number) => (b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).toFixed(1)} KB` : `${(b / (1 << 20)).toFixed(1)} MB`)
 
 // the inspector's tabs: Data (its JSON, editable: Apply keeps it as sample data; a fixture; Live), Runs (newest first,
 // a click shows its stderr), Env (what a fetch is given, secrets masked), Files (and its folder). Read again as its
@@ -1044,6 +1044,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy, onFix, fixing }: ToFix 
           </section>
         )}
         {cfg.storeAll && <StoreCard key={`${w.id} ${w.here ?? ''}`} w={w} cfg={cfg} copy={copy} />}
+        {cfg.history && <HistoryCard key={`h ${w.id} ${w.here ?? ''}`} w={w} cfg={cfg} />}
         <Examples w={w} cfg={cfg} files={files} onShown={() => setText(null)} />
       </>
     )
@@ -1070,7 +1071,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy, onFix, fixing }: ToFix 
                 <b>{r.action ? `action ${r.action}` : r.reason === 'stream' ? 'stream' : r.reason === 'push' ? 'push' : 'fetch'}</b>
                 <span className={r.ok ? 'good' : 'warn'}>{r.ok ? 'ok' : `failed${r.exit ? ` (${r.exit})` : ''}`}</span>
                 <span className="muted">{r.ms} ms</span>
-                {r.ok && <span className="muted">{bytes(r.bytes)}</span>}
+                {r.ok && <span className="muted">{sizeText(r.bytes)}</span>}
                 {r.gh ? (
                   <span className="muted" data-tip="Times it ran gh: every gh of yours shares GitHub's rate limit with Laki's PR checks">
                     gh {r.gh}×

@@ -14,7 +14,7 @@ import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MA
 import { tabAgent } from '../shared/install.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
 import { placeholder, reservedHost, testFile } from '../shared/fixture.ts'
-import { AGENT_NAMES, fillTemplate, type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
+import { AGENT_NAMES, fillTemplate, type GateHeld, type PR, type SecretFound, type Tab, type Workspace } from '../shared/types.ts'
 import { HIDDEN_RISK, risksOf, WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
 import { findWeakenedTests, type Weakened } from '../shared/shipTests.ts'
 import { reviewSteps } from './ai.ts'
@@ -24,7 +24,6 @@ import { writeAtomic } from '../shared/conn.ts'
 import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, q, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
 import { baseRef, gAt, gStdin, inside, treeOf, treeSkipped, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
-import { chatRead } from './meters.ts'
 import { ghLogin, opConflicts, opOf, pushedMaybe, repoOf, scanOps, scanPRs } from './pr.ts'
 import { findSecrets, redact } from './share.ts'
 import { stackBase } from './stack.ts'
@@ -190,21 +189,25 @@ async function prTemplate(ws: Workspace, lab: boolean): Promise<string | undefin
   }
 }
 export const shipTemplate = async (ws: Workspace) => prTemplate(ws, (await gitlab.forgeOf(ws)) === 'gitlab') // ai.ts shipDraftAi's
-// Ship's words to start from (no model asked): the PR's title from the workspace's name, its body from the first prompt
-// and the agent's last answer, put into the repo's PR template when it has one. pr: the PR's title, KEY: title when the
+// Ship's words to start from (no model asked), from the branch alone: never the chat's (U375: a compacted session's recap
+// was a public PR's title). The title: the workspace's name, else its one commit's subject, else how many there are; the
+// body: the commits' subjects (and that of the one Ship makes now) and the diff's size up to tree, what isn't committed
+// yet too, put into the repo's PR template when it has one. pr: the PR's title, KEY: title when the
 // workspace has a linked ticket (tickets.ts) whose key neither the title nor the branch says, unless the project's
 // ticketTitle is false (Linear and Jira link the PR by it); title stays plain, the commit's (subjects get linted)
-async function shipWords(ws: Workspace) {
-  const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent' && t.resumeId)
-  const said = tab ? ((() => { try { return chatRead({ tab: tab.id }).said ?? [] } catch { return [] } })()) : []
-  const cut = (t = '', n: number) => (t = t.trim()).length > n ? `${t.slice(0, n).trimEnd()}…` : t
-  const first = said.find(x => x.who === 'you')?.text
-  const last = said.findLast(x => x.who === 'agent')?.text
-  const title = ws.name ?? (first ? taskTitle(first, 10) : ws.id)
+const SUBJECTS = 20
+async function shipWords(ws: Workspace, tree = 'HEAD', making = '') {
+  const base = await baseRef(ws)
+  const subjects = (await git(ws, 'log', '--reverse', '--format=%s', `${base}..HEAD`).catch(() => '')).split('\n').map(l => l.trim()).filter(Boolean)
+  if (making && tree !== (await git(ws, 'rev-parse', 'HEAD^{tree}').catch(() => '')).trim()) subjects.push(making)
+  const title = ws.name ?? (subjects.length === 1 ? subjects[0] : `${subjects.length ? `${subjects.length} commits` : 'Changes'} on ${ws.branch ?? ws.id}`)
+  const from = (await git(ws, 'merge-base', base, 'HEAD').catch(() => '')).trim() || 'HEAD'
+  const rows = (await git(ws, 'diff-tree', '-r', '--numstat', from, tree).catch(() => '')).split('\n').filter(Boolean).map(l => l.split('\t'))
+  const sum = (at: 0 | 1) => rows.reduce((n, r) => n + (Number(r[at]) || 0), 0)
+  const list = [...subjects.slice(0, SUBJECTS).map(l => `- ${l}`), ...(subjects.length > SUBJECTS ? [`- …and ${subjects.length - SUBJECTS} more`] : [])].join('\n')
+  const said = [list, rows.length && `${rows.length} file${rows.length === 1 ? '' : 's'}, +${sum(0)}, -${sum(1)}`].filter(Boolean).join('\n\n')
   const template = await prTemplate(ws, (await gitlab.forgeOf(ws)) === 'gitlab')
-  const body = template
-    ? fillPrTemplate(template, [last && cut(last, 2500), first && `Task: ${cut(first, 1500)}`].filter(Boolean).join('\n\n'))
-    : [first && `## Task\n\n${cut(first, 1500)}`, last && `## Summary\n\n${cut(last, 2500)}`].filter(Boolean).join('\n\n')
+  const body = template ? fillPrTemplate(template, said) : said && `## Changes\n\n${said}`
   const key = ticketOf(ws.id)?.key
   const has = key && new RegExp(`(^|[^a-z0-9])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i') // the key whole: ENG-41 isn't in eng-412-fix
   const keyed = !!has && findProject(ws.project).config?.ticketTitle !== false && ![title, ws.branch ?? ''].some(s => has.test(s))
@@ -359,7 +362,7 @@ export async function shipDraft(ref: string) {
   const tree = await treeOf(ws, true)
   const files = await changedIn(ws, tree)
   const ahead = Number((await git(ws, 'rev-list', '--count', `${await baseRef(ws)}..HEAD`).catch(() => '0')).trim()) || 0
-  const { title, pr, body } = await shipWords(ws)
+  const { title, pr, body } = await shipWords(ws, tree)
   const { found: secrets, unscanned, failed } = await shipSecrets(ws, tree).then(r => ({ ...r, failed: false }), () => ({ found: [], unscanned: [] as string[], failed: true })) // failed: the sheet says it couldn't check (Ship stops on it)
   const checked = await proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
   const proof = checked ? ((await staleProof(ws, tree)) ? 'stale' : 'yes') : undefined
@@ -481,8 +484,6 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   for (const r of reviewers) if (!NAME_OK.test(r)) throw new Error(`reviewer ${r}? a GitHub login or org/team`)
   const files = o.files?.map(String) // []: none committed (the commits already there pushed)
   if (files && !files.length && mode === 'commit') throw new Error('no files picked to commit')
-  // no body given (laki ship without --body) and the repo has a PR template: shipWords' body in it; a body given wins
-  const filled = mode === 'pr' && o.body === undefined ? await shipWords(ws).then(w => (w.template ? w.body : undefined)) : undefined
   const prBase = o.base?.trim().replace(/^origin\//, '')
   if (prBase !== undefined && (!prBase || prBase.startsWith('-') || !/^[\w./-]+$/.test(prBase))) throw new Error(`base ${prBase || '(none)'}? a branch name`)
   // nothing to commit and no commit the base hasn't: gh would open no PR (no commits between them), so said here, before
@@ -547,14 +548,16 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // the last Done check's facts after the body (the template's too; none given and no template: shipWords' body, as the
   // sheet shows it, so --fill's words go): unset, when it checked this tree; true, a stale one's note too; false, none.
   // A body that has the section already (the sheet's, edited there) gets none
-  const given = o.body ?? filled
+  // no body given (laki ship without --body) and the repo has a PR template: shipWords' body in it; a body given wins
+  const mine = mode === 'pr' && o.body === undefined ? await shipWords(ws, tree, msgParts(message.trim()).subject) : undefined
+  const given = o.body ?? (mine?.template ? mine.body : undefined)
   const checked = mode === 'pr' && o.proof !== false && !given?.includes(PROOF_HEAD) ? await proofOf(ws, tree, o.proof === true) : ''
   // the reading order only when asked for (walk: true; the daemon writes it, never the caller's text), after the proof
   const walked = mode === 'pr' && o.walk === true && !given?.includes(WALK_HEAD) ? await walkOf(ws, files ? (await changedIn(ws, all)).map(f => f.path).filter(p => !files.includes(p)) : []) : ''
   // no body given (laki ship, a workflow's): Closes #n of its issue last, unless close: false (--no-close); a given one
   // (the sheet's: its tick put it there) as it is
   const closes = mode === 'pr' && o.body === undefined && o.close !== false ? await closesOf(ws).catch(() => undefined) : undefined
-  const joined = checked || walked || closes ? [(given ?? (await shipWords(ws)).body).trim(), checked, walked].filter(Boolean).join('\n\n') : given
+  const joined = checked || walked || closes ? [(given ?? mine?.body ?? '').trim(), checked, walked].filter(Boolean).join('\n\n') : given
   const body = closes && joined !== undefined ? withCloses(joined, closes.number) : joined
   const prTitle = o.title?.trim() || (body?.trim() ? msgParts(message.trim()).subject : '') // a body without a title: the commit's subject as it (--fill has no room for a body)
   const index = await turnIndex(ws, 'ship')

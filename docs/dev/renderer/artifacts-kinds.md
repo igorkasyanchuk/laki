@@ -39,3 +39,9 @@ U190 (`daemon/artRm.ts`; the user's alone, API 511, cap `art.rm`): `artifactRm {
 no `chats/` or `scratch/`, inside the folder; nor Laki's own, `kindOf`; one refused: none goes), then `storageIO.ts` `moveIn` puts it in
 `scratch/.deleted/<id>/<its path>`, its time set to now (scratch is tidied by age). `artifactBack` undoes it as old as it was, unless a new
 file has a name; what each deletion moved is in memory, so Undo is that run's. PanelApis.tsx `rmArts` (the toast), Artifacts.tsx `rm`, `picked`.
+
+**A document as a page** (V95, `docPage.tsx`, `docPage.css`): a Markdown or Word artifact shown big, in the big view and
+`ArtifactPane`, is `DocPage` around its `.art-md` (the notes' box stays the document alone): `.doc-sheet` 760 px at most, and
+with three headings or more `.doc-toc` at its left from a 1,000 px container. `headings.ts` `headingsOf` reads the drawn
+page (the Outline menu's too); one IntersectionObserver on `.art-big`, and its `scrollend`, mark the heading you're in. The
+footer (`.doc-foot`) is a container of the same width: its Outline button goes while the list shows.

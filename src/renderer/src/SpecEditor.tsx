@@ -17,7 +17,7 @@ import { type Block, blocksToMarkdown, liftDiagrams, readmeBody, restoreBlocks }
 import { openExternal } from './api'
 import { ask, useEscape } from './ui'
 
-export type SpecFiles = { upload: (f: File) => Promise<string>; resolve: (url: string) => Promise<string> }
+export type SpecFiles = { upload: (f: File) => Promise<string>; resolve: (url: string) => Promise<string>; open?: (path: string) => void /* U308: an attachment that isn't a picture, clicked */ }
 // the links a document keeps: BlockNote's own list (http, https, mailto, tel…, or a path) and laki://
 const linkOk = (href: string) => !/^[a-z][a-z0-9+.-]*:/i.test(href.replace(/[\0-\s]/g, '')) || /^(https?|ftps?|mailto|tel|laki):/i.test(href.trim())
 
@@ -151,8 +151,8 @@ export function SpecEditor({ initial, files, onReady, onChange, placeholders, ti
     ...(placeholders && { dictionary: { ...en, placeholders: { ...en.placeholders, ...placeholders } } }), // an empty block's words (To-dos': not BlockNote's "List")
     initialContent: initial.blocks?.length ? (initial.blocks as never) : undefined,
     uploadFile: f => files.upload(f),
-    // ponytail: only images show (planFile's data URL); a video, audio or other file block keeps its files/ path, opened
-    // from the folder (Show in Finder), not here
+    // only images show in the text (planFile's data URL); a video, audio or other file block is a row (plans.css), and a
+    // click opens it (files.open)
     resolveFileUrl: url => (url.startsWith('files/') ? files.resolve(url) : Promise.resolve(url)),
     pasteHandler: ({ event, editor, defaultPasteHandler }) => {
       const dropped = droppedFiles(event.clipboardData)
@@ -197,6 +197,14 @@ export function SpecEditor({ initial, files, onReady, onChange, placeholders, ti
     last.current = doc
     onChange(editor.document, blocksToMarkdown(editor.document as Block[]))
   }
+  // U308: an attachment's row, clicked: opened by the page, not BlockNote's (it only knows a link)
+  const onFile = (e: React.MouseEvent) => {
+    const b = (e.target as Element).closest?.<HTMLElement>('.bn-block-content[data-url^="files/"]')
+    if (!b || !files.open || !/^(file|video|audio)$/.test(b.dataset.contentType ?? '')) return
+    e.preventDefault()
+    e.stopPropagation()
+    files.open(b.dataset.url!)
+  }
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     const dropped = droppedFiles(e.dataTransfer)
     const target = (e.target as Element).closest?.('[data-id]')
@@ -208,7 +216,7 @@ export function SpecEditor({ initial, files, onReady, onChange, placeholders, ti
     void insertFiles(editor, dropped, at, e.clientY < (r.top + r.bottom) / 2 ? 'before' : 'after')
   }
   return (
-    <div className="editor-wrap" onDropCapture={onDrop}>
+    <div className="editor-wrap" onDropCapture={onDrop} onClickCapture={onFile}>
       {badges && <style>{badges}</style>}
       <BlockNoteView editor={editor} theme={scheme()} slashMenu={false} onChange={changed}>
         <SuggestionMenuController triggerCharacter="/" getItems={async q => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), ...diagramItems(editor)], q)} />

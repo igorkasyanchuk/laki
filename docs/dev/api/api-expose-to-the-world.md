@@ -13,8 +13,8 @@
   hunk's fingerprint, `clipHash` of its @@ line and body, and one an edit since changed or moved matches none: refused, "<path> changed since Ship read it"); `title`/`body` gh's `--title`/`--body` (glab's `--description`) instead of `--fill`; `draft`; `base`,
   the PR's (said: always passed); `reviewers`, logins or org/team, `--reviewer`; `mode` `commit` or `push` stops the
   script there; `allowSecrets`: below), `shipBody` (Update description: scans.md), `shipDraft` (the sheet's start: `treeOf`'s files with +/−, `ahead` of the base, `secrets`: the secret check's finds over every uncommitted file, a `title` from the
-  name, else the first prompt's words, a `body` from the first prompt and the agent's last answer, no model asked;
-  agent-refused: it quotes the chat; `owners`: ship.ts `ownersFor`, the CODEOWNERS owners of the PR's paths, its commits
+  name, else the one commit's subject or how many there are, a `body` of the commits' subjects and the diff's size (U375: never the chat), no model asked;
+  agent-refused; `owners`: ship.ts `ownersFor`, the CODEOWNERS owners of the PR's paths, its commits
   on the base and what it would commit, by the first of `CODEOWNERS_AT` at HEAD (shared/codeowners.ts, `test/codeowners.test.ts`),
   without gh's login (`ghLogin`); GitLab's none: its file has sections and groups glab's `--reviewer` doesn't take; the
   sheet's Reviewers start with them, chips to take out). An agent's `pr` ship (`agentCaller`) asks them all when it names
@@ -76,7 +76,7 @@
   check's link; refused without a PR): `failedLog`, `gh run view --job <id> --log-failed`'s last 80 lines, colors and
   gh's job, step and time out, a `▸ <step>` line where each step starts (`steps`; prFix's own has none), gh's failure
   as `gh couldn't read the log: <its first line>`; Info's and Review's *Log* on a failing check with a job (`Checks`
-  `onLog`, App's `ciLog` dialog: panels.tsx `CiLog`, read again each time it opens; *Send to the agent* is `prFix`
+  `onLog`, App's `ciLog` dialog: `CiLog.tsx`, with `whole` (V109: docs/dev/scans/pr-checks.md), read again each time it opens; *Send to the agent* is `prFix`
   `job`: that check's section only, `that check isn't failing … now` once it isn't), `prAttach` (`ws`, `pr`: a URL or number; the app's *Attach a PR…*, the status bar's *+ PR*, the right
   panel's Info: a git workspace on a branch, no PR found, and related's *Make it this workspace's PR*): `prHead`, then `prUrl`,
   and `prLinked` when its head isn't the workspace's branch, the one before (`prUrl`, else the branch's) to `related`; a scan follows), `prDetach`

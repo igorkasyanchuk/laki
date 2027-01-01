@@ -190,6 +190,9 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/BgTasks.tsx` | the status bar's Background chip: what the workspace's claude tabs left running in the background (Bash run_in_background shells, background subagents: meters.ts reads them from each chat), and a card listing them |
 | `src/renderer/src/Bird.tsx` | Bird view (settings.birdView, on unless false; the eye beside Help, ⌘K): every live session at once, grouped by workspace (tiles in masonry columns), each a card with its screen as it is now (the daemon's `screen` |
 | `src/renderer/src/Board.tsx` | The board (the sidebar's ▥, ⌘K, laki://board): every workspace as a card in a column by what it needs next (nextStep.ts boardCol, the row chip's and ⌘G's rules: Working, Answer, Review, Fix, Merge, Done), and Backlog: prompts waiting for a workspace. Start |
+| `src/renderer/src/mcpOut.ts` | C37: Sign out… of one MCP server: asked first, the agent's own logout in a terminal tab |
+| `src/renderer/src/CiLog.tsx`, `ciLog.css`, `logPaths.ts` | V109: a failing check's log: at its first error, F8 to the next, the files it names |
+| `src/renderer/src/PageFilter.tsx`, `pageFilter.css`, `pageScroll.ts` | U159: the Board's and Bird view's filter, and where a page's boxes stood, put back by Back or Forward |
 | `src/renderer/src/TodoCard.tsx` | U186: a Backlog to-do's card on the Board: edited in place (`todoSet`, both texts shown when it changed meanwhile), its menu |
 | `src/renderer/src/Builder.tsx` | C2, C3: binding data to an extension's ui, and building it without typing JSON. DataTree: its data as a tree; a click on a key or value puts its path where you're typing a ui field (`bindable`: Files' widget.json, the builder's props |
 | `src/renderer/src/Calendar.tsx` | Calendar (settings.calendar, on unless false; the rail's Calendar, ⌘K): a week or a month of what's coming and what was: scheduled tasks at their times (shared/when.ts' rules), their runs, and reminders (the daemon's, state.reminders: from here, Laki AI |
@@ -197,7 +200,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/ChatSearch.tsx` | Search (⌥⌘F, ⌘K): the daemon's omniSearch, all at once or by its pills (Chats, Specs & Notes, Diffs; ⌥← ⌥→): a chat's hits under their workspace's name (Enter: the Reader at that message; an archived workspace's opens only from its Restore), a note, a spec, a diff's file (its Review at that file) |
 | `src/renderer/src/CheckFirst.tsx` | Scheduled tasks' *Check first* (W18): its script, *Test check*, what a run would do |
 | `src/renderer/src/ChipsInput.tsx` | its own file: the Ship sheet's Reviewers and Settings' lists share it, neither loading the other's page |
-| `src/renderer/src/Compare.tsx` | Compare (a race's page: the sidebar's ⚑ on a racing workspace, its menu, ⌘K): the workspaces one prompt went to, side by side: status, diff size, what the agent said last, the files it changed; Keep this one archives the others |
+| `src/renderer/src/Compare.tsx`, `compare.css` | Compare (a race's page: the sidebar's ⚑ on a racing workspace, its menu, ⌘K): the workspaces one prompt went to, side by side: status, check, time, cost, diff size (V110), what the agent said last, the files it changed, each with its diff; Keep this one archives the others |
 | `src/renderer/src/Desk.tsx` | Desk (experimental, settings.desk; the rail's Desk, ⌘K): the extensions placed there (a place like the sidebar, and any number of places at once) as tiles on a page of their own, each with its full view when it has one |
 | `src/renderer/src/Find.tsx` | ⌘F over the terminal: incremental search through the tab's screen and scrollback. ⏎ next, ⇧⏎ previous, esc closes. seq changes on every ⌘F: focus the field again |
 | `src/renderer/src/Glyph.tsx` | a workspace's (or tab's) glyph: ◆ needs you, spinner running, ● finished while you looked away, ◷ limit |
@@ -261,7 +264,9 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/jsonTree.ts` | JsonView's finding and paths, with no React: `jsonPath`, `jsonFind` (what a filter keeps of a tree), `rowsWith`, `unfoldAll` |
 | `src/renderer/src/PairWifi.tsx` | the Simulator's Pair a phone over Wi-Fi (lazy): the QR code for Android's Wireless debugging, its steps and state (`sim` pair, paired, unpair) |
 | `src/renderer/src/PdfView.tsx` | #5: a PDF's pages (lazy, `pdfView.css`) in the file preview and Artifacts: each page's picture with its lines laid over it to select; Text or Box, a numbered note each, *Send n notes* as one message (`artPick.ts` `pdfNotes`); zoom, its place kept per path |
+| `src/renderer/src/pdfFit.ts` | U151: a PDF's zoom as a share of the room (`shareOf`: the width, the whole page), its steps, a page typed |
 | `src/renderer/src/DocView.tsx` | a `.docx`'s text (lazy, `doc.css`) in the file preview and Artifacts |
+| `src/renderer/src/docPage.tsx`, `docPage.css`, `headings.ts` | V95: a Markdown or Word artifact as a centered page, its headings beside it (`headingsOf`: the Outline menu's too) |
 | `src/renderer/src/SlidesView.tsx` | a `.pptx`'s slides (lazy, `slides.css`) in the file preview and Artifacts: a click picks an element, its note goes to the agent |
 | `src/renderer/src/SettingsProject.tsx` | a project's settings (its scripts, env, folders, templates, actions), and the fields Settings' global sections share with it. Settings.tsx re-exports it. |
 | `src/renderer/src/SettingsResources.tsx` | Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep. Settings.tsx re-exports it. |

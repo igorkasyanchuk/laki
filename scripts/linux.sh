@@ -24,7 +24,11 @@ docker run --rm --name "${LINUX_NAME:-laki-linux-$ARCH-$$}" --platform "$PLAT" -
 set -e
 mkdir /w && cd /src && tar --exclude=./node_modules --exclude=./out --exclude=./dist --exclude=./.git -cf - . | tar xf - -C /w
 cd /w && npm ci --no-audit --no-fund --loglevel=error > /dev/null && npx electron-vite build > /dev/null
-npx electron-builder --linux AppImage --'$ARCH' --publish never 2>&1 | grep -E "building|error" || true
+# E143: its own exit code (a pipe to grep lost it), and the end of what it said; then an AppImage there is
+code=0; npx electron-builder --linux AppImage --'$ARCH' --publish never > /tmp/builder.log 2>&1 || code=$?
+grep -E "building|error" /tmp/builder.log || true
+[ "$code" = 0 ] || { echo "electron-builder failed ($code), the end of its output:"; tail -n 40 /tmp/builder.log; exit "$code"; }
+set -- dist/*.AppImage; [ -e "$1" ] || { echo "electron-builder said it was done and made no AppImage"; exit 1; }
 cp dist/*.AppImage /out/
 cp dist/*-linux*.yml /out/ 2> /dev/null || true # the updater feed (package.json build.publish): latest-linux.yml, latest-linux-arm64.yml
 echo "--- smoke test"; script -qec "bash scripts/pack-smoke.sh /tmp/laki-pack" /dev/null < /dev/null; cp /tmp/laki-pack/shot.png /out/ # under a pty: docker run gives no terminal, and the daemon (S1) refuses a caller with none

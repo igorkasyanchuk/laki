@@ -153,7 +153,7 @@ export function botCheckIn(o: { id?: unknown; op?: unknown; wake?: unknown; at?:
   if (o.op !== 'now') throw new Error('op: now or add')
   const w = b.wakes?.find(x => x.id === o.wake)
   if (!w) throw new Error('that check-in is gone: it was told or cancelled')
-  if (!botReport(b.id, `Your check-in, now, as the user asks: ${[w.when && `${whenSays(w.when)}, not so yet`, w.note].filter(Boolean).join(': ')}`, undefined, w.thread)) throw new Error(b.off ? `${b.name} is off: turn it on first` : 'Bots are off: Settings › General › Pages')
+  if (!botReport(b.id, `Your check-in, now, as the user asks: ${[w.when && `${whenSays(w.when)}, not so yet`, w.note].filter(Boolean).join(': ')}`, undefined, w.thread, undefined, undefined, false, true)) throw new Error(b.off ? `${b.name} is off: turn it on first` : 'Bots are off: Settings › General › Pages')
   b.wakes = b.wakes!.filter(x => x !== w)
   if (!b.wakes.length) delete b.wakes
   return done({})
@@ -176,7 +176,7 @@ export function botsTick(t = now()) {
     for (const w of due) {
       if (w.when && !b.off && state.settings?.bots === true) { whenLast(b, w, t); continue } // A346: looked at once more, then told
       const late = t - w.at > 5 * 60_000 ? `, ${ageOf(t - w.at)} late${w.off ? ' (you were off)' : ''}` : ''
-      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
+      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread, undefined, undefined, false, true)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
       else if (!w.off) (w.off = true), (moved = true)
     }
     if (b.wakes && !b.wakes.length) delete b.wakes
@@ -657,7 +657,7 @@ export function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean }
   }
   const roots = [...(b.folders ?? []).filter(f => !o.write || f.write).map(f => f.path), ...(o.own ? [realpathSync(botDir(b.id))] : [])]
   if (!roots.some(r => within(r, real))) throw new Error(`${raw}: not in ${o.write ? 'a Read & write folder' : 'its folders'} of ${b.name}'s (its Settings › Folders)`)
-  if (within(realpathSync(botDir(b.id)), real) && relative(realpathSync(botDir(b.id)), real).split(sep)[0].toLowerCase() === '.vault') throw new Error('not its vault') // any case: APFS doesn't mind
+  if (within(realpathSync(botDir(b.id)), real) && /^(\.vault|vault-log\.jsonl)$/i.test(relative(realpathSync(botDir(b.id)), real).split(sep)[0])) throw new Error('not its vault') // nor its log (S112: Laki's window alone); any case: APFS doesn't mind
   if (o.write && inInbox(b, real)) throw new Error('not its inbox: only its workspaces send there') // A25: what's there came from one
   return real
 }
@@ -1197,7 +1197,7 @@ export function filesTo(b: Bot, into: string, v: unknown): string[] {
   mkdirSync(into, { recursive: true, mode: 0o700 })
   return from.map(f => {
     const to = join(into, `${Date.now().toString(36)}-${basename(f)}`)
-    if (statSync(f).isDirectory()) cpSync(f, to, { recursive: true, dereference: false, filter: s => !lstatSync(s).isSymbolicLink() && basename(s).toLowerCase() !== '.vault' }) // its own folder: never its vault
+    if (statSync(f).isDirectory()) cpSync(f, to, { recursive: true, dereference: false, filter: s => !lstatSync(s).isSymbolicLink() && !/^(\.vault|vault-log\.jsonl)$/i.test(basename(s)) }) // its own folder: never its vault, nor that one's log
     else copyFileSync(f, to)
     return to
   })

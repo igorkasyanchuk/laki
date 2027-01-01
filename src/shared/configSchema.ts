@@ -3,6 +3,7 @@
 // Never a refusal: what's right still works. The daemon's (core.ts cfgRead); the window draws its strings alone
 import type { ProjectConfig } from './types.ts'
 import { nearest } from './usage.ts'
+import { isObj } from './small.ts'
 
 type Kind = 'string' | 'boolean' | 'strings' | 'map' | 'check' | 'skills'
 type Key = { is: Kind; does: string } | { app: true } // app: Laki's own project settings' alone, never read from the file
@@ -66,9 +67,8 @@ export const CONFIG_SCHEMA = {
   additionalProperties: false,
 }
 
-const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const WANTS: Record<Kind, string> = { string: 'text in quotes', boolean: 'true or false', strings: 'a list of texts', map: '{ "NAME": "text" }', check: 'an object', skills: '{ "allow": [], "deny": [] }' }
-const fits = (is: Kind, v: unknown) => (is === 'string' || is === 'boolean' ? typeof v === is : is === 'strings' ? Array.isArray(v) && v.every(x => typeof x === 'string') : is === 'map' ? plain(v) && Object.values(v).every(x => typeof x === 'string') : plain(v))
+const fits = (is: Kind, v: unknown) => (is === 'string' || is === 'boolean' ? typeof v === is : is === 'strings' ? Array.isArray(v) && v.every(x => typeof x === 'string') : is === 'map' ? isObj(v) && Object.values(v).every(x => typeof x === 'string') : isObj(v))
 export const configCheck = (c: Record<string, unknown>): string[] =>
   Object.entries(c).flatMap(([k, v]) => {
     if (k === '$schema') return []
@@ -100,7 +100,7 @@ export function configRead(raw: string): { c: Record<string, unknown>; bad: stri
     const comma = /,\s*$/.test(before) && /^\s*[}\]]/.test(raw.slice(at))
     return { c: {}, bad: [`not valid JSON, so nothing in it is used: line ${before.split('\n').length}, column ${at - before.lastIndexOf('\n')}${comma ? ' (a comma after the last item)' : ''}`] }
   }
-  if (!plain(j)) return { c: {}, bad: ['not a JSON object, so nothing in it is used'] }
+  if (!isObj(j)) return { c: {}, bad: ['not a JSON object, so nothing in it is used'] }
   const { $schema: _, ...c } = j
   return { c, bad: configCheck(c) }
 }

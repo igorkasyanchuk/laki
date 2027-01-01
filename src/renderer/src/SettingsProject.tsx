@@ -182,7 +182,7 @@ function FlakyTests({ project, flakes }: { project: string; flakes?: Flake[] }) 
 }
 
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { cfgBad?: string[] /* C66 */; ghAccount?: string /* C52 */; envAllow?: string[] /* S116 */; chatHistory?: true /* F110 */; burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { slow?: number /* R363 */; cfgBad?: string[] /* C66 */; ghAccount?: string /* C52 */; envAllow?: string[] /* S116 */; chatHistory?: true /* F110 */; burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -903,7 +903,7 @@ export function ProjectSection(p: {
           {p.project.path} · {p.project.git ? 'git' : 'folder (no git)'}
         </div>
       </div>
-      {p.project.gone && <FolderGone p={p.project} />}
+      {(p.project.gone || p.project.slow) && <FolderGone p={p.project} />}
       {p.rename && (
         <Group title="Name" hint="As the sidebar shows it; optional: empty, its folder's name">
           <input value={name} aria-label="Name" placeholder={p.project.path.split('/').filter(Boolean).pop()} onChange={e => setName(e.target.value)} />

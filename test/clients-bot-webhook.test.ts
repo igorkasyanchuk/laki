@@ -8,22 +8,24 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, openrouter, reply, seen, sleep, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 test("X12: a client's bot answers reach its webhook, signed and scrubbed; Done: ends it; no scope: refused; revoked: delivery stops", async t => {
   const SECRET = 'fake-vault-value-0123456789abcdef'
   const or = await openrouter(t, [])
   const hits: { headers: Record<string, string>; body: string }[] = []
   let status = 200
+  let head: Record<string, string> = {}
   const srv = createServer(async (q, r) => {
     let body = ''
     for await (const c of q) body += c
     hits.push({ headers: q.headers as Record<string, string>, body })
-    r.writeHead(status).end()
+    r.writeHead(status, head).end()
   })
   await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
   t.after(() => (srv.closeAllConnections(), srv.close()))
   const hook = `http://127.0.0.1:${(srv.address() as { port: number }).port}/laki`
-  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_TEST_WEBHOOK_LOCAL: '1', LAKI_WEBHOOK_BACKOFF_MS: '1000' } })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_TEST_WEBHOOK_LOCAL: '1', LAKI_OUTBOX_MS: '500' } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Keeper' })
@@ -86,13 +88,53 @@ test("X12: a client's bot answers reach its webhook, signed and scrubbed; Done: 
   await sleep(500)
   assert.equal(hits.length, 2, 'Done: ended its following')
 
-  // revoked while its delivery retries: no try after
-  status = 500
+  // R361: down for a while, over a restart too: the answer once it's back, the same id, signed anew
+  status = 503
+  or.answers.push(reply({ content: 'Late.' }))
+  await post(c.file, 'botAsk', { id: bot.id, text: 'late' })
+  await until(() => hits.length >= 3, 'a first try')
+  assert.equal(statSync(join(rig.data, 'outbox.json')).mode & 0o777, 0o600)
+  await rig.stop()
+  await rig.start()
+  status = 200
+  const before = hits.length
+  await until(() => hits.length > before, 'delivered once it is back')
+  const [one, two] = [hits[2], hits.at(-1)!]
+  verify(two)
+  assert.ok(one.headers['x-laki-id'] && one.headers['x-laki-id'] === two.headers['x-laki-id'] && one.headers['x-laki-timestamp'] !== two.headers['x-laki-timestamp'] && one.body === two.body)
+  await sleep(1500)
+  assert.equal(hits.length, before + 1, 'once')
+  // 410: never again, and the user is told; a 429's Retry-After is kept
+  const win = await connect(rig)
+  status = 410
+  or.answers.push(reply({ content: 'Gone.' }))
+  await post(c.file, 'botAsk', { id: bot.id, text: 'gone' })
+  assert.match((await seen(win, (e: any) => e.ev === 'notice' && /didn't get a bot's answer/.test(e.title), 'told') as any).text, /410/)
+  status = 429, head = { 'retry-after': '30' }
   or.answers.push(reply({ content: 'Again.' }))
+  const n = hits.length
   await post(c.file, 'botAsk', { id: bot.id, text: 'again' })
-  await until(() => hits.length === 3, 'a first try')
+  await until(() => hits.length === n + 1, 'a first try')
+  await until(() => /: 429; again in 30 s/.test(rig.out), 'its Retry-After')
+  // revoked while its delivery waits: no try after, nothing of it left
   await rig.rpc('clientRm', { id: c.id })
-  await sleep(2200)
-  assert.equal(hits.length, 3, 'nothing more once revoked')
+  assert.deepEqual(JSON.parse(readFileSync(join(rig.data, 'outbox.json'), 'utf8')).rows, [])
+  await sleep(1500)
+  assert.equal(hits.length, n + 1, 'nothing more once revoked')
   assert.match((await post(c.file, 'botAsk', { id: bot.id, text: 'x' })).error, /revoked|unknown|token/i)
+})
+
+test("R361: a try is on disk before it goes, and Post it still looks from when the answer was first made: a second try knows it may be there", async t => {
+  const home = tmp(t, 'outbox')
+  Object.assign(process.env, { LAKI_HOME: home, LAKI_TEST_PARENT: String(process.pid) }) // outbox.ts' data folder, read as it loads
+  const { outboxAdd, outboxAgain, outboxKind, outboxRow } = await import('../src/daemon/outbox.ts')
+  const kept: number[] = []
+  outboxKind('github', { wanted: () => true, told: () => {}, send: async r => (kept.push(JSON.parse(readFileSync(join(home, 'outbox.json'), 'utf8')).rows[0].tries), r.tries === 1 ? { end: '401' } : 'sent') })
+  outboxAdd({ id: 'r1', kind: 'github', to: 'p#1', where: {}, text: 'x' })
+  await until(() => outboxRow('r1')?.failed, 'given up')
+  const r = outboxRow('r1')!
+  const made = (r.made -= 3600e3)
+  outboxAgain(r)
+  await until(() => !outboxRow('r1'), 'sent')
+  assert.deepEqual([kept, r.first], [[1, 2], made])
 })

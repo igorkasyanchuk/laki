@@ -52,3 +52,11 @@ export function joinTail<L>(was: { said: L[]; earlier: number } | undefined, r: 
 // U164: a row's key: its message's place in the whole chat (the ones above the window counted), so a row stays its own as
 // the window of 400 slides and the browser's scroll anchoring holds what you read. part: which of the message's rows
 export const rowKey = (earlier: number, i: number, part = '') => `${part}${earlier + i}`
+
+// U159: how you left a page (the Board, Bird view), by its name: its words, what it shows, and where each box of it that
+// scrolls stood (pageScroll.ts: the page's own first). This window's memory alone; back: the page on screen came by Back or
+// Forward (App's travel), so its place comes back too; by a click it opens at its top
+export type PagePlace = { q?: string; show?: string; at?: [top: number, left: number][] }
+export const pagePlaces = new Map<string, PagePlace>()
+export const placeKeep = (page: string, p: PagePlace) => void pagePlaces.set(page, { ...pagePlaces.get(page), ...p })
+export const came = { back: false }

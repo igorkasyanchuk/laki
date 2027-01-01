@@ -8,11 +8,14 @@
 // typed in at its prompt, where you pick the server and sign in; Claude reconnects it itself. Dismiss: gone for this
 // session. main.ts imports it; core keeps rt.mcpAuth for the view. ponytail: a screen read, so a server named off
 // screen before the first look (a long start) is missed until the agent says it again
+// Sign out (C37): the agent's own `<cli> mcp logout <name>` the same way, and only when the installed CLI's own help lists
+// one; its config files are never touched here
 import { randomUUID } from 'node:crypto'
-import type { Tab } from '../shared/types.ts'
+import type { Tab, Workspace } from '../shared/types.ts'
 import { accountFor, accountNamed, ENV } from './accounts.ts'
-import { changed, presetOf, quickNew, rtOf, save, sessions, spawnTab, state, tracked, typeInto, whenPrompt, wsLog } from './core.ts'
+import { changed, exec, plainEnv, presetOf, quickNew, rtOf, save, sessions, shell, spawnTab, state, tracked, typeInto, whenPrompt, wsLog } from './core.ts'
 import { agentContext } from './sees.ts'
+import { run } from './toolStop.ts'
 
 export type McpAuth = { born: number; names: string[]; gone: string[]; login?: { tab: string; name: string } } // gone: dismissed or signed in, this session
 
@@ -82,8 +85,9 @@ export function mcpAuthTick() {
 
 const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`
 // the band's buttons: open (Sign in: the agent's own login), dismiss (gone for this session)
-export async function mcpSignIn(p: { tab?: unknown; name?: unknown; act?: unknown }) {
+export async function mcpSignIn(p: { tab?: unknown; name?: unknown; act?: unknown; agent?: unknown /* out with no tab: whose */ }) {
   const tab = state.tabs.find(t => t.id === p.tab)
+  if (p.act === 'out' && (tab || p.tab === undefined)) return mcpSignOut(String(p.name ?? ''), tab, p.agent)
   if (!tab) throw new Error(`no tab ${String(p.tab)}`)
   const r = rtOf(tab.id)
   const name = String(p.name ?? '')
@@ -104,18 +108,37 @@ export async function mcpSignIn(p: { tab?: unknown; name?: unknown; act?: unknow
   const there = !!own?.host && own.codespace === undefined
   const acct = there ? undefined : accountNamed(accountFor(tab, presetOf(tab)?.account) ?? '')
   const cmd = `${acct ? `${ENV.codex}=${q(acct.dir)} ` : ''}codex mcp login ${q(name)}`
-  let ws = there ? own : state.workspaces.find(w => w.name === 'sign in' && w.term && !w.archived)
+  const t = await inTab(`sign in ${name}`, cmd, there ? own : undefined) // its exit says whether it took
+  r.mcpAuth.login = { tab: t.id, name }
+  changed()
+  return { ws: t.workspace, tab: t.id, cmd }
+}
+// an agent's own command in a script tab, of the "sign in" Terminals workspace, or there
+async function inTab(name: string, cmd: string, there?: Workspace) {
+  let ws = there ?? state.workspaces.find(w => w.name === 'sign in' && w.term && !w.archived)
   if (!ws) {
     ws = await quickNew({ kind: 'shells' })
     ws.name = 'sign in'
   }
-  const t: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name: `sign in ${name}`, kind: 'script', cmd } // its exit says whether it took
+  const t: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name, kind: 'script', cmd }
   state.tabs.push(t)
   save()
   spawnTab(t, { cmd })
-  r.mcpAuth.login = { tab: t.id, name }
-  changed()
-  return { ws: ws.id, tab: t.id, cmd }
+  return t
+}
+// none: why there is nothing to run
+async function mcpSignOut(name: string, tab: Tab | undefined, whose: unknown) {
+  const agent = tab?.preset ?? whose
+  if (agent !== 'claude' && agent !== 'codex') throw new Error('signing an MCP server out: Claude Code and Codex only')
+  if (!new RegExp(`^(?!-)${NAME}$`).test(name)) throw new Error(`${name}: not a server name Laki runs a logout for`)
+  const own = state.workspaces.find(w => w.id === tab?.workspace)
+  const there = own?.host && own.codespace === undefined ? own : undefined // as Sign in: that host's own
+  const acct = there || !tab ? undefined : accountNamed(accountFor(tab, presetOf(tab)?.account) ?? '')
+  const help = await (there ? exec(there, agent, ['mcp', '--help'], { timeout: 20_000 }) : run(shell, ['-lc', `${agent} mcp --help`], { env: plainEnv(), timeout: 20_000 })).then(r => String(r.stdout), () => '')
+  if (!/^\s*logout\b/m.test(help)) return { none: `The ${agent} installed${there ? ` on ${there.host}` : ' here'} has no sign-out for one MCP server (its \`mcp --help\` lists no logout): nothing was changed` }
+  const cmd = `${acct ? `${ENV[agent]}=${q(acct.dir)} ` : ''}${agent} mcp logout ${q(name)}`
+  const t = await inTab(`sign out ${name}`, cmd, there)
+  return { ws: t.workspace, tab: t.id, cmd }
 }
 // claude's own flow: /mcp at its prompt (a turn running: once it ends), the band gone (Claude reconnects it itself)
 function claudeMcp(tab: Tab, name: string) {

@@ -62,7 +62,7 @@ test('A130: three workspaces a Never ask bot didn’t start: one card, the same 
   for (const n of ['fix-cart', 'fix-login', 'api-limits']) assert.ok(c.text.includes(n), n)
   assert.ok(c.until > Date.now() + 3 * 3600e3)
   const [item] = inboxOf(await view()).filter(i => i.bot)
-  assert.match(item.body, /fix-cart, fix-login, api-limits Until \d\d:\d\d\./)
+  assert.match(item.body, /fix-cart, fix-login, api-limits Until \d\d:\d\d( [AP]M)?\./)
   assert.match(inboxCards([item])[0].to!, /^laki:\/\/bots\//)
   assert.equal((await view()).bots[0].state, 'asks')
 

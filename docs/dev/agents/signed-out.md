@@ -20,3 +20,8 @@ C50: whoever waits on it hears it as that: `stuck(tab, 'signedout')` for its lea
 (bots.ts: `working`, so they wait on; never "stopped on an error", no blocker failed), both with `SIGN_IN` (only the user can);
 `signedIn` tells them it goes on. A bot's strip (`botLiveWork`) has it as waiting on you, with Sign in (the band's call), and each
 helper's context in percent (`ctxPct`, where `TabView.context` is), as `laki_bot_workspaces` and `laki ls --json` do.
+
+**One MCP server's Sign out** (C37, `mcpAuth.ts` `mcpSignOut`: `mcpSignIn` with `act: 'out'`, a tab's or, with none, `agent`'s): the installed CLI's own
+`<cli> mcp --help` must list `logout` (`{ none }` with why otherwise: no tab, nothing changed), then `<cli> mcp logout <name>` in a script tab as
+Sign in's (`inTab`: the *sign in* Terminals workspace, a host's own workspace; the tab's account's folder). Laki never touches the agents' files.
+The renderer's `mcpOut.ts` asks first: the band's (`McpStrip`) and *What it sees*' rows with a URL.

@@ -37,7 +37,8 @@ import { sentLine } from '../shared/sent.ts'
 import type { AskSaid, Facts, Past, UpdateDone } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import type { FixtureExpect, FlowRun, FlowView, WorkflowItem } from '../shared/workflow.ts'
-import type { Recap } from '../shared/types.ts'
+import type { BotSpendBy, Recap } from '../shared/types.ts'
+import { WHY_WORDS } from '../shared/botWhy.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { resumeCmd } from '../shared/resume.ts'
@@ -113,6 +114,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'pr' && (a === '--draft' || a === '--ready')) flags[k] = true // laki pr's only
   else if (!textOnly && (args[0] === 'branches' || args[0] === 'update') && ['--behind', '--conflict', '--dirty'].includes(a)) flags[k] = true // F279
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
+  else if (!textOnly && args[0] === 'restore' && a === '--to') flags.to = argv[++i] ?? '' // R260
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
   else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear', '--full', '--theme'].includes(a)) flags[k] = a === '--clear' || a === '--full' ? true : (argv[++i] ?? '') // A71: wait's and mock's
@@ -146,6 +148,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'uninstall' && a === '--scratch') flags.scratch = true // R190
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
+  else if (!textOnly && args[0] === 'bot' && args[1] === 'cost' && a === '--by') flags.by = true // A194
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--cap-month', '--snooze', '--last', '--thread', '--pri', '--due', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
   else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
@@ -1087,9 +1090,25 @@ async function main() {
           const w = await rpc<{ id: string; branch: string; path: string }>('workStart', { id: rest[0], from: caller() }, 600_000)
           return out(w, `${w.id} on ${w.branch}: ${w.path}`)
         }
-        const r = await rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[] }>('workRestore', { from: caller() }, 3600_000)
+        type Ask = { set: number; name: string; path?: string; projects: { id: string; name: string; path: string }[] }
+        const back = (to?: Record<string, string>) => rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[]; ask?: Ask[] }>('workRestore', { ...(to && { to }), from: caller() }, 3600_000)
+        // R260: --to <set>=<project>, commas between two: which clone each set goes to
+        const pairs = typeof flags.to === 'string' ? flags.to.split(',').map(x => [x.slice(0, x.indexOf('=')).trim(), x.slice(x.indexOf('=') + 1).trim()]) : []
+        if (flags.to !== undefined && (!pairs.length || pairs.some(([n, v]) => !/^\d+$/.test(n) || !v))) throw new Error('--to <set>=<project>: laki restore --work --to 1=web')
+        let r = await back(pairs.length ? Object.fromEntries(pairs.map(([n, v]) => [n, v.startsWith('.') || v.startsWith('~') ? resolve(v.replace(/^~(?=\/|$)/, homedir())) : v])) : undefined)
+        if (r.ask && !json && process.stdin.isTTY && process.stdout.isTTY) {
+          const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
+          const to: Record<string, string> = {}
+          for (const a of r.ask) {
+            console.log(`${a.name}${a.path ? ` (it was in ${a.path})` : ''} fits ${a.projects.length} projects here:\n${a.projects.map((x, n) => `  ${n + 1}. ${x.name}  ${x.path}`).join('\n')}`)
+            const x = a.projects[Number(await new Promise<string>(ok => rl.question('Which one? (a number, or Enter to leave it) ', ok))) - 1]
+            if (x) to[a.set] = x.id
+          }
+          rl.close()
+          if (Object.keys(to).length) r = await back(to)
+        }
         const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files", head: 'last commit, on no branch', unrestored: "files a Restore couldn't put back" }
-        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind] ?? 'commits'}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
+        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind] ?? 'commits'}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), ...(r.ask ?? []).map(a => `${a.name}${a.path ? ` (it was in ${a.path})` : ''} fits ${a.projects.length} projects: laki restore --work --to ${a.set}=<one of ${a.projects.map(x => `${x.name}: ${x.path}`).join(', ')}>`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : r.ask || r.failed.length ? '' : 'No work in it.'].filter(Boolean).join('\n'))
       }
       const before = cmd === 'restore' && /^before-/.test(rest[0] ?? '') && (await rpc<{ name: string }[]>('beforeCopies', { from: caller() })).some(c => c.name === rest[0]) // R188: a copy made before an update
       if (cmd === 'restore' && rest[0] && (before || /\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {
@@ -1728,7 +1747,7 @@ async function main() {
       if (rest[0]) {
         const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
         if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
-        const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 180000)
+        const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 300000)
         return out(r, (await lazyTools()).updatedLine(r))
       }
       if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --behind | --conflict [--project <p>] [--yes] | --when-idle [--off]')
@@ -2105,8 +2124,8 @@ async function main() {
       // what turning it on runs, and its files' hash: laki widget on <id> --seen <hash> holds only for those files
       if (sub === 'what') {
         if (typeof flags.full === 'string') return (r => out(r, r.text))(await rpc<{ text: string }>('widgetFull', { id, file: flags.full })) // S10: a file the sheet cut, whole
-        const r: { name: string; on: boolean; text: string; hash: string } = await rpc('widgetWhat', { id })
-        return out(r, `${r.name} (${r.on ? 'on' : 'off'})\n\n${r.text}\n\nlaki widget on ${id} --seen ${r.hash}`)
+        const r: { name: string; on: boolean; text: string; hash: string; since?: { says: string } } = await rpc('widgetWhat', { id })
+        return out(r, `${r.name} (${r.on ? 'on' : 'off'})\n\n${r.since ? `${r.since.says}\n\nAll of it:\n\n` : ''}${r.text}\n\nlaki widget on ${id} --seen ${r.hash}`)
       }
       if (sub === 'on' || sub === 'off') return out(await rpc('widgetSet', { id, on: sub === 'on', ...(sub === 'on' && typeof flags.seen === 'string' && { seen: flags.seen }), from: caller() }), `${id} ${sub}`)
       if (sub === 'set') {
@@ -2374,6 +2393,10 @@ async function main() {
       if (sub === 'cost') {
         type Sum = { usd: number; tokens: number }
         const r = await rpc<{ today: { own: Sum; ws: Sum }; month: { own: Sum; ws: Sum }; spent: number; at?: number; atMonth?: number; spentMonth?: number; plan?: true }>('botCost', { id: b.id })
+        if (flags.by) {
+          const s = await rpc<BotSpendBy>('botSpendBy', { id: b.id }) // A194
+          return out(s, s.by.length ? [`its own turns, the last ${s.days} days:`, ...s.by.map(x => `  ${WHY_WORDS[x.why].padEnd(20)} ${String(x.turns).padStart(4)}  $${x.usd.toFixed(2)}`), ...(s.quiet ? [`${s.quiet} of its ${s.wakes} wake-ups found nothing new`] : [])].join('\n') : 'no turns in the last 7 days')
+        }
         const row = (k: 'today' | 'month') => `${k}: $${(r[k].own.usd + r[k].ws.usd).toFixed(2)} (its asks $${r[k].own.usd.toFixed(2)}, its workspaces $${r[k].ws.usd.toFixed(2)})`
         return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.atMonth !== undefined ? [`spend a month: $${(r.spentMonth ?? 0).toFixed(2)} of $${r.atMonth}`] : []), ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
       }

@@ -20,6 +20,7 @@ import { ownPorts } from './netAddr.ts'
 import { secretsDirOf } from './secrets.ts'
 import { piDir } from './share.ts'
 import { sharedFor as skillsShared, shareOn } from './shareSkills.ts'
+import { reEsc } from '../shared/small.ts'
 
 // S12, P0: a tab's start's keys (its hooks' LAKI_HOOK, its laki calls' LAKI_TAB_TOKEN) in 0600 files of a folder of its
 // own, <data>/tabkeys/<tab>/, only their paths in its env (LAKI_HOOK_FILE, LAKI_TAB_TOKEN_FILE). An environment is any
@@ -93,9 +94,8 @@ export function realOf(p: string): string {
 // to-do's, pasted before it was there) its first prompt names, each alone (keptNamed; a secret's in ws-secrets/_new too). ponytail: one sent later from
 // _global (Laki AI's, a scheduled task's) isn't readable; the sender passing its ws is the fix
 const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh, join(dir, 'tool-gates'))
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const keptNamed = (env: Record<string, string>) => {
-  const re = new RegExp(`${esc(join(dir, 'images', '_global'))}/\\d{10,}-[\\da-f]{6}\\.[A-Za-z]+|${esc(join(dir, 'files', '_global'))}/\\d{10,}-[\\da-f]{6}(?=/)|${esc(secretsDirOf('_new'))}/[a-z0-9-]+-[\\da-f]{6}(?![\\w-])`, 'g')
+  const re = new RegExp(`${reEsc(join(dir, 'images', '_global'))}/\\d{10,}-[\\da-f]{6}\\.[A-Za-z]+|${reEsc(join(dir, 'files', '_global'))}/\\d{10,}-[\\da-f]{6}(?=/)|${reEsc(secretsDirOf('_new'))}/[a-z0-9-]+-[\\da-f]{6}(?![\\w-])`, 'g')
   return [...new Set(Object.entries(env).flatMap(([k, v]) => (k.startsWith('LAKI_ARG_') ? (v.match(re) ?? []) : [])))]
 }
 export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { cmd: string; env: Record<string, string> } {

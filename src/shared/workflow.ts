@@ -12,6 +12,7 @@ import { type Schema, schemaAsk, schemaErrors, schemaFields, schemaOf, schemaPro
 import { lineDiff } from './ask.ts'
 import { askForm } from './askForm.ts'
 import { type BlockKind, EXITS, type FlowStatus, WHOLE } from './flowWords.ts'
+import { reEsc } from './small.ts'
 
 export * from './flowWords.ts'
 
@@ -1760,7 +1761,6 @@ Examples: the templates that come with Laki (laki_workflows lists them with sour
 export const PORTABLE_V = 1
 export type PortableInput = { name: string; kind: 'project' | 'profile' | 'root' | 'home' | 'secret'; agent?: string; what?: string } // root: the project's folder; home: a workflow of no project's, its paths under the home folder
 export type PortableCtx = { laki: string; home?: string; root?: string; projects?: { id: string; name: string }[]; profiles?: { name: string; agent: string }[] }
-const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const INPUT_WORDS: Record<PortableInput['kind'], (i: PortableInput) => string> = { project: () => 'a project', profile: i => `a ${i.agent ?? 'agent'} profile`, root: () => "the project's folder", home: () => 'your home folder', secret: i => `a secret: ${i.what ?? 'token'}` }
 export function flowPortable(flow: Workflow, ctx: PortableCtx): { text: string; changes: string[]; inputs: PortableInput[] } {
   let text = toFile(flow)

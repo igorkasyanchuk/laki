@@ -12,6 +12,7 @@ import type { GhRef } from '../../shared/markdown'
 import { usePeek } from './LinkPeek'
 import { hexOf } from './color'
 import { type PeekKind, peekOf, type PeekText } from './peek'
+import { headingsOf } from './headings'
 import { picHost, picLoad, useWebPic } from './webPics'
 import { type RunTo, runTargets } from './links'
 
@@ -282,10 +283,9 @@ function DiffBlock({ text, lang }: { text: string; lang: string }) {
 // Outline (Go to heading…): a rendered Markdown page's headings as a menu's items, under the menu's filter box. Read
 // from the page, not the source (a raw <h2> counts, and the scroll lands on the one picked), each indented by its level
 export function outlineItems(root: Element | null | undefined): MenuItem[] {
-  const hs = [...(root?.querySelectorAll('.md :is(h1, h2, h3, h4, h5, h6)') ?? [])].filter(h => h.textContent?.trim())
+  const hs = headingsOf(root)
   if (!hs.length) return [{ head: 'No headings' }]
-  const top = Math.min(...hs.map(h => Number(h.tagName[1])))
-  return [{ filter: 'Go to heading…' }, ...hs.map(h => ({ label: '\u00a0\u00a0\u00a0'.repeat(Number(h.tagName[1]) - top) + h.textContent!.trim(), run: () => h.scrollIntoView({ block: 'start' }) }))]
+  return [{ filter: 'Go to heading…' }, ...hs.map(h => ({ label: '\u00a0\u00a0\u00a0'.repeat(h.level) + h.text, run: () => h.el.scrollIntoView({ block: 'start' }) }))]
 }
 
 // V111: your own message in the Reader: as you typed it, only its code drawn as the answers' is, with no Run (text.ts

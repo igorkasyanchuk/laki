@@ -695,3 +695,110 @@ test("#S1: what a program prints in the millisecond of a save is kept by the nex
     sessions.delete('t-ms'), state.tabs.pop(), state.workspaces.pop()
   }
 })
+
+test("R191: one cut off goes with its project; a restore's is not this Mac's: finished since, your work in its folder stays", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const state = join(rig.data, 'state.json')
+  const cut = async () => {
+    await rig.stop()
+    const s = JSON.parse(readFileSync(state, 'utf8'))
+    s.makingWs = [{ id: 'cut', project: p.id, path: join(rig.data, 'worktrees', p.id, 'cut'), branch: 'laki/cut', base: 'main', madeBranch: true, o: { preset: 'none', prompt: 'hi' }, at: Date.now() }]
+    writeFileSync(state, JSON.stringify(s))
+    await rig.start()
+    return (await rig.rpc('state')).unfinished?.length
+  }
+  assert.equal(await cut(), 1)
+  const file = join(rig.home, 'b.tgz')
+  await rig.rpc('dataBackup', { file })
+  await rig.rpc('makingDo', { id: 'cut', do: 'finish' })
+  const work = join((await rig.rpc('state')).workspaces[0].path, 'work.txt')
+  writeFileSync(work, 'days of it')
+  const { pid } = rig.info()
+  await rig.rpc('dataRestore', { file, force: true })
+  await until(() => !running(pid), 'it ended')
+  await rig.start()
+  const s = await rig.rpc('state')
+  assert.deepEqual([s.unfinished, s.workspaces.length, existsSync(work)], [undefined, 0, true])
+  assert.equal(await cut(), 1)
+  await rig.rpc('projectRm', { id: p.id })
+  assert.equal((await rig.rpc('state')).unfinished, undefined)
+})
+
+test('R191: a workspace cut off by a kill -9 as its files were copied: there with its prompt, its id taken; Finish makes it once, Remove leaves no worktree and no branch but one with a commit of its own', async t => {
+  const rig = await fresh(t, { config: { clone: ['deps'] } })
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  mkdirSync(join(rig.repo, 'deps')), writeFileSync(join(rig.repo, 'deps/x.js'), 'x\n'), writeFileSync(join(rig.repo, '.git/info/exclude'), 'deps\n')
+  const slow = join(rig.home, 'slow-cp')
+  writeFileSync(join(rig.home, 'bin/cp'), `#!/bin/sh\nwhile [ -f '${slow}' ]; do touch '${slow}.at'; sleep 0.1; done\nexec /bin/cp "$@"\n`, { mode: 0o755 })
+  writeFileSync(join(rig.home, 'bin/osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }) // no clone in one call: by cp
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const left = async () => (await rig.rpc('state')).unfinished
+  const cut = async (prompt: string, name: string, o: object = {}, meanwhile = () => {}) => {
+    rmSync(`${slow}.at`, { force: true }), writeFileSync(slow, '')
+    rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt, name, ...o }).catch(() => {})
+    await until(() => existsSync(`${slow}.at`), 'its copy under way', 20000)
+    assert.equal(await left(), undefined, 'under way, not left')
+    const { pid } = rig.info()
+    process.kill(pid, 'SIGKILL')
+    await until(() => !running(pid), 'killed')
+    rmSync(slow), meanwhile()
+    await rig.stop(), await rig.start()
+    return (await left())[0]
+  }
+  const one = await cut('add the export', 'export')
+  assert.deepEqual([one.id, one.prompt, one.project], ['export', 'add the export', p.id])
+  const app = await connect(rig)
+  assert.deepEqual((await rig.rpc('state')).workspaces, [])
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'export' })
+  assert.notEqual(other.id, 'export', 'its id stays taken')
+  await rig.rpc('wsRm', { id: other.id, force: true })
+  assert.deepEqual(await rig.rpc('makingDo', { id: 'export', do: 'finish' }), { id: 'export' })
+  let s = await rig.rpc('state')
+  assert.deepEqual([s.unfinished, s.workspaces.map((w: any) => [w.id, w.branch]), s.tabs.filter((x: any) => x.kind === 'agent').length], [undefined, [['export', one.branch]], 1])
+  assert.ok(existsSync(join(s.workspaces[0].path, 'deps/x.js')))
+  await assert.rejects(rig.rpc('makingDo', { id: 'export', do: 'finish' }), /isn't waiting/)
+  // Remove: nothing of it left, the prompt in the history
+  const two = await cut('fix the login', 'login')
+  const at = git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(two.branch))!.split(' ')[0]
+  await assert.rejects(rig.rpc('makingDo', { id: 'login', do: 'remove', from: { ws: 'export', tab: s.tabs.find((x: any) => x.kind === 'agent').id } }), /the user's/)
+  await rig.rpc('makingDo', { id: 'login', do: 'remove' })
+  assert.deepEqual([existsSync(at), git(rig.repo, 'branch', '--list', two.branch), await left()], [false, '', undefined])
+  assert.ok((await rig.rpc('prompts')).some((x: any) => x.text === 'fix the login'))
+  // a commit made on its branch since: it stays
+  const three = await cut('third', 'third')
+  git(git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(three.branch))!.split(' ')[0], 'commit', '-q', '--allow-empty', '-m', 'mine')
+  await rig.rpc('makingDo', { id: 'third', do: 'remove' })
+  assert.match(git(rig.repo, 'log', '-1', '--format=%s', three.branch), /mine/)
+  // one that can't be made again waits on, prompt and all; made, it has the limits it was asked with; its worktree on no branch yet is Laki's too
+  const state = join(rig.data, 'state.json')
+  const preset = (to: string) => writeFileSync(state, JSON.stringify((s => (s.makingWs[0].o.preset = to, s))(JSON.parse(readFileSync(state, 'utf8')))))
+  const four = await cut('fourth', 'fourth', { sandbox: true, cap: '$5' }, () => preset('gone'))
+  git(git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(four.branch))!.split(' ')[0], 'checkout', '-q', '--detach')
+  await assert.rejects(rig.rpc('makingDo', { id: 'fourth', do: 'finish' }))
+  assert.deepEqual((await left()).map((m: any) => [m.id, m.prompt]), [['fourth', 'fourth']])
+  await rig.stop(), preset('claude'), await rig.start()
+  assert.deepEqual(await rig.rpc('makingDo', { id: 'fourth', do: 'finish' }), { id: 'fourth' })
+  s = await rig.rpc('state')
+  assert.deepEqual([s.workspaces.find((w: any) => w.id === 'fourth').cap, s.tabs.find((x: any) => x.workspace === 'fourth' && x.kind === 'agent').sandbox], [{ usd: 5 }, true])
+  // an agent's: its lead's MCP servers stay off and it turns none on; a later start stays later
+  const caller = { ws: 'fourth', tab: s.tabs.find((x: any) => x.workspace === 'fourth' && x.kind === 'agent').id }
+  await rig.rpc('wsTools', { id: 'fourth', mcp: { docs: false } })
+  const later = Date.now() + 3600e3
+  await cut('fifth', 'fifth', { caller, mcp: { docs: true, mail: false }, startAt: later })
+  await rig.rpc('makingDo', { id: 'fifth', do: 'finish' })
+  s = await rig.rpc('state')
+  assert.deepEqual((w => [w.mcp, w.pending.at, s.tabs.some((x: any) => x.workspace === 'fifth' && x.kind === 'agent')])(s.workspaces.find((w: any) => w.id === 'fifth')), [{ docs: false, mail: false }, later, false])
+  // cut in git worktree add itself (git's lock still on it), its folder moved away since, as Laki says to: made again all the same
+  const six = await cut('sixth', 'sixth')
+  const was = git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(six.branch))!.split(' ')[0]
+  writeFileSync(join(git(was, 'rev-parse', '--absolute-git-dir'), 'locked'), 'initializing')
+  renameSync(was, `${was}-aside`)
+  assert.deepEqual(await rig.rpc('makingDo', { id: 'sixth', do: 'finish' }), { id: 'sixth' })
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === 'sixth').branch, six.branch)
+  // a start with nothing cut off: none
+  await rig.stop(), await rig.start()
+  s = await rig.rpc('state')
+  assert.equal(s.unfinished, undefined)
+  app.ws.close()
+})

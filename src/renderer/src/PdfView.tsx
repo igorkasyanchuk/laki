@@ -9,12 +9,15 @@ import type { PdfDoc, PdfPage } from '../../daemon/pdf'
 import { noteKey, notesDrop, notesKeep, notesOf, onPages } from './noteKeep'
 import { markedShot } from './noteShot'
 import { still } from './motion'
+import { pageTyped, shareOf, type Zoom, zoomStep } from './pdfFit'
 import { Icon, IconButton } from './ui'
 import './pdfView.css'
 
 type Box = { x: number; y: number; w: number; h: number }
 type Draft = Omit<PdfMark, 'note'> & { note: string }
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+let zoomed: Zoom = 'width' // the zoom, for every PDF while the window is open
+let listed: boolean | undefined // the pages beside it, as last shown or hidden; unset: shown where there's room (THUMBS_FROM)
+const THUMBS_FROM = 900
 const scrolled = new Map<string, number>() // a PDF's place, by its noteKey, while the window is open
 // the lines a box covers (by their middles), in reading order: what it quotes
 const linesIn = (p: PdfPage, b: Box) => p.lines.filter(l => l.x + l.w / 2 >= b.x && l.x + l.w / 2 <= b.x + b.w && l.y + l.h / 2 >= b.y && l.y + l.h / 2 <= b.y + b.h).map(l => l.t).join(' ')
@@ -65,7 +68,10 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
   const [marks, setMarks] = useState<PdfMark[]>(was.marks)
   const [draft, setDraft] = useState<Draft | null>(was.draft)
   const [mode, setMode] = useState<'text' | 'box'>('text')
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setZoomNow] = useState(zoomed)
+  const [room, setRoom] = useState({ w: 0, h: 0, all: 0 }) // the scroller's inside, and the whole view's width
+  const [list, setList] = useState(listed)
+  const [typed, setTyped] = useState<string>() // the page's number as it's typed; undefined: no field
   const [drag, setDrag] = useState<(Box & { page: number }) | null>(null)
   const [now, setNow] = useState(1)
   const [busy, setBusy] = useState(false)
@@ -98,6 +104,54 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
     if (!first.current && (!document.activeElement || document.activeElement === document.body)) root.current?.focus({ preventScroll: true })
     first.current = false
   }, [marks, draft])
+  useLayoutEffect(() => {
+    const [s, el] = [scroll.current, root.current]
+    if (!s || !el) return
+    const look = () => (c => setRoom(r => (n => (n.w === r.w && n.h === r.h && n.all === r.all ? r : n))({ w: s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), h: s.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom), all: el.clientWidth })))(getComputedStyle(s))
+    look()
+    const ro = new ResizeObserver(look)
+    ro.observe(s), ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const last = doc.pages.length
+  const thumbs = last > 1 && (list ?? room.all >= THUMBS_FROM)
+  const share = shareOf(zoom, room, doc.pages[now - 1] ?? doc.pages[0] ?? room)
+  // another zoom: about the same place stays in view
+  const setZoom = (z?: Zoom) => {
+    const s = scroll.current
+    if (z === undefined || !s) return
+    placed.current = s.scrollTop / Math.max(1, s.scrollHeight)
+    setZoomNow((zoomed = z))
+  }
+  const placed = useRef<number>(undefined)
+  useLayoutEffect(() => {
+    const s = scroll.current
+    if (s && placed.current !== undefined) s.scrollTop = placed.current * s.scrollHeight
+    placed.current = undefined
+  }, [zoom])
+  const goPage = (n: number) => {
+    const s = scroll.current
+    const el = s?.querySelector(`.pdf-page[data-n="${n}"]`)
+    if (s && el) s.scrollTo({ top: s.scrollTop + el.getBoundingClientRect().top - s.getBoundingClientRect().top - parseFloat(getComputedStyle(s).paddingTop), behavior: still() ? 'auto' : 'smooth' })
+  }
+  const column = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // the page in view, kept in sight in the column (its own scroll alone: scrollIntoView would move what's around it)
+    const c = column.current
+    const el = c?.querySelector<HTMLElement>('[aria-current]')
+    if (!c || !el) return
+    const [a, b] = [el.getBoundingClientRect(), c.getBoundingClientRect()]
+    if (a.top < b.top) c.scrollTop -= b.top - a.top
+    else if (a.bottom > b.bottom) c.scrollTop += a.bottom - b.bottom
+  }, [now, thumbs])
+  const columnKeys = (e: React.KeyboardEvent) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.metaKey || e.ctrlKey || e.altKey) return
+    e.preventDefault(), e.stopPropagation()
+    const n = Math.min(last, Math.max(1, (Number((e.target as HTMLElement).closest<HTMLElement>('[data-page]')?.dataset.page) || now) + (e.key === 'ArrowUp' ? -1 : 1)))
+    goPage(n)
+    column.current?.querySelector<HTMLElement>(`[data-page="${n}"]`)?.focus({ preventScroll: true })
+  }
+  const notesOn = (n: number) => marks.filter(m => m.page === n).length + (draft?.page === n && draft.note.trim() ? 1 : 0)
   const goTo = (n: number) => {
     const s = scroll.current
     const el = s?.querySelector(`[data-mark="${n}"]`)
@@ -173,8 +227,8 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
     if (pg) setNow(Number(pg.dataset.n))
   }
   const count = marks.length + (draft?.note.trim() ? 1 : 0)
-  const zi = ZOOMS.indexOf(zoom)
-  // U96: ⌘⏎ sends, also from the note's field; outside a field t, b: Text, Box, + − 0: the zoom, Esc: the note being
+  const [less, more] = [zoomStep(share, -1), zoomStep(share, 1)]
+  // U96: ⌘⏎ sends, also from the note's field; outside a field t, b: Text, Box, + − 0 9: the zoom, g: a page by its number, Esc: the note being
   // written goes, only right after its own Esc left the field (or with no words yet); any other Esc is the big view's, the
   // note kept (noteKeep.ts)
   const keys = (e: React.KeyboardEvent) => {
@@ -187,16 +241,34 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
     if (e.key === 'Escape' && draft && (again || !draft.note.trim())) return took(), setDraft(null)
     const k = e.key.toLowerCase()
     if (onSend && (k === 't' || k === 'b')) return took(), setMode(k === 't' ? 'text' : 'box')
-    if (k === '+' || k === '=') return took(), setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)])
-    if (k === '-') return took(), setZoom(ZOOMS[Math.max(0, zi - 1)])
-    if (k === '0') return took(), setZoom(1)
+    if (k === '+' || k === '=') return took(), setZoom(more)
+    if (k === '-') return took(), setZoom(less)
+    if (k === '0') return took(), setZoom('width')
+    if (k === '9') return took(), setZoom('page')
+    if (k === 'g' && last > 1) return took(), setTyped('')
   }
   return (
     <div className="pdf" ref={root} tabIndex={-1} role="group" aria-label="The PDF" onKeyDown={keys} onPointerDown={() => (left.current = false)}>
       <div className="pdf-bar">
+        {last > 1 && <IconButton icon="list" title={thumbs ? 'Hide the pages' : 'Show the pages'} on={thumbs} onClick={() => setList((listed = !thumbs))} />}
         <span className="muted small">
-          page {now} / {doc.count}
-          {doc.count > doc.pages.length ? ` · the first ${doc.pages.length} shown` : ''}
+          {typed === undefined ? (
+            <button type="button" className="pdf-goto" aria-label="Go to page" data-tip="Go to a page by its number" disabled={last < 2} onClick={() => setTyped('')}>
+              page {now} / {doc.count}
+            </button>
+          ) : (
+            <input
+              className="pdf-page-no" autoFocus inputMode="numeric" aria-label="Go to page" placeholder={`${now} / ${doc.count}`} value={typed} onChange={e => setTyped(e.target.value)} onBlur={() => setTyped(undefined)}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+                e.preventDefault(), e.stopPropagation()
+                const n = e.key === 'Enter' ? pageTyped(typed, last) : undefined
+                setTyped(undefined), root.current?.focus({ preventScroll: true })
+                if (n) goPage(n)
+              }}
+            />
+          )}
+          {doc.count > last ? ` · the first ${last} shown` : ''}
         </span>
         {onSend && (
           <span className="seg pdf-mode" role="group" aria-label="Comment on">
@@ -209,15 +281,31 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
           </span>
         )}
         <span className="grow" />
-        <IconButton icon="minus" title="Smaller" disabled={zi <= 0} onClick={() => setZoom(ZOOMS[zi - 1])} />
-        <button type="button" className="link small mono" data-tip="Fit the width" onClick={() => setZoom(1)}>
-          {Math.round(zoom * 100)}%
+        <IconButton icon="minus" title="Smaller" disabled={less === undefined} onClick={() => setZoom(less)} />
+        <button type="button" className="link small mono" data-tip="Fit the width" onClick={() => setZoom('width')}>
+          {Math.round(share * 100)}%
         </button>
-        <IconButton icon="plus" title="Bigger" disabled={zi >= ZOOMS.length - 1} onClick={() => setZoom(ZOOMS[zi + 1])} />
+        <IconButton icon="plus" title="Bigger" disabled={more === undefined} onClick={() => setZoom(more)} />
+        <button type="button" className={`link small${zoom === 'page' ? ' on' : ''}`} aria-pressed={zoom === 'page'} data-tip="The whole page in view" onClick={() => setZoom(zoom === 'page' ? 'width' : 'page')}>
+          Fit page
+        </button>
       </div>
+      <div className="pdf-body">
+        {thumbs && (
+          <nav className="pdf-thumbs" ref={column} aria-label="Pages" onKeyDown={columnKeys}>
+            {doc.pages.map(p => (
+              <button key={p.n} type="button" data-page={p.n} aria-current={p.n === now ? 'page' : undefined} aria-label={`Page ${p.n}${(n => (n ? `, ${n} note${n === 1 ? '' : 's'}` : ''))(notesOn(p.n))}`} onClick={() => goPage(p.n)}>
+                <img src={p.image} alt="" loading="lazy" decoding="async" draggable={false} style={{ aspectRatio: `${p.w} / ${p.h}` }} />
+                <span className="small">{p.n}</span>
+                {notesOn(p.n) > 0 && <b className="art-n">{notesOn(p.n)}</b>}
+              </button>
+            ))}
+            {doc.count > last && <span className="muted small">{doc.count - last} more: open it in its app</span>}
+          </nav>
+        )}
       <div className="pdf-scroll" ref={scroll} onScroll={onScroll} onMouseUp={onSend && mode === 'text' ? selected : undefined}>
         {doc.pages.map(p => (
-          <div key={p.n} className="pdf-page" data-n={p.n} style={{ width: `${zoom * 100}%`, aspectRatio: `${p.w} / ${p.h}` }}>
+          <div key={p.n} className="pdf-page" data-n={p.n} style={{ width: `${shareOf(zoom, room, p) * 100}%`, aspectRatio: `${p.w} / ${p.h}` }}>
             <img src={p.image} alt={`Page ${p.n}`} draggable={false} />
             <TextLayer page={p} />
             {onSend && mode === 'box' && <div className="pdf-draw" role="presentation" onPointerDown={e => down(e, p.n)} onPointerMove={move} onPointerUp={e => up(e, p)} onPointerCancel={() => ((from.current = null), setDrag(null))} />}
@@ -226,6 +314,7 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
             {drag?.page === p.n && mark(drag, 'draft')}
           </div>
         ))}
+      </div>
       </div>
       {onSend && (
         <>

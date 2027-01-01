@@ -370,6 +370,22 @@ A shell command has `laki widget store get|rm <key>`, `set <key> <json>` (or tex
 own commands `$LAKI_WIDGET` says which; elsewhere `--widget <id>`). The inspector's Data tab shows it. Deleting the
 extension takes it to the trash with it; Remix starts without one. An agent's `set` or `rm` is asked each time.
 
+## Its history (`history`)
+
+To draw how a number moved, say which fields Laki should keep; no store of your own is needed:
+
+```json
+"history": { "keep": 48, "fields": ["open"] }
+```
+
+Each time new data comes (a fetch, a push, an action's), Laki adds a point, `{ "at": <ms>, "open": 12 }`, and keeps the last
+`keep` (2 to 500). `fields`: 1 to 8 top-level numbers or words of the data. The same values again within a minute add none, nor
+do a failed fetch and sample data. Templates and `ui` have the points as `{{history}}`, oldest first: `{{spark history.open}}` (a
+name on a list of objects is that field of each), `"spark": "history.open"`, a chart's `"each": "history", "x": "{{ago at}}", "y":
+"{{open}}"`. A script's default export gets `history`, a JS page `laki.history`. A per-workspace one keeps one per workspace.
+A preview has made-up points from the sample. The inspector's Data tab lists them; *Clear* empties it. They go to the trash
+and come back with the extension. The chart starter (`laki widget new <name> --kind chart`) is made this way.
+
 ## Push (`laki widget push`)
 
 Something else can put the data there, with no fetch: a cron job, a git hook, CI on this Mac, another app (as
@@ -767,6 +783,9 @@ Its scripts can also run the `laki` command as `$LAKI_CLI` (`"$LAKI_CLI" alert "
 --json`). `laki widget new <name> --kind background` starts one: a notification when a PR merges, an alert when its
 checks fail. Settings › Extensions › *UI kit* › *What it can do* shows each of these with a Try.
 
+One that shows nowhere, or has a `notify`, says once that it stopped working, at its third failure in a row (being offline isn't one), and
+again only after a fetch that worked. *Its words* set to none mutes it; its page has why.
+
 ## Actions where you work (`show`, `key`)
 
 An action in its object form can be offered where you work, not only on its buttons: in ⌘K, a workspace's, a tab's or
@@ -1014,7 +1033,7 @@ Its page's tabs show them:
 |---|---|
 | Overview | its preview where it sits (*Live* or *Sample*, with a picker of its samples), everywhere else (any sidebar size, the bars, as a button), its full view and settings; the head's *Edit* goes to the settings |
 | Data | where its data comes from (its fetch, a text, a file, a URL); its last data as JSON: edit it and *Apply* to see it with that data, *Live* fetches again; its examples (widget.json's `sample`, each `fixtures/<name>.json`): *Show it with this*, or *Use as its data*; its *Store*, a row a key: *Copy*, *Delete*, *Clear all* |
-| Runs | the runs, newest first; a click shows one's stderr, and a failed one's *Fix with Laki AI* (yours: its error goes to the chat beside) and *Copy* |
+| Runs | the last 20 runs, newest first, kept over a restart of Laki; a click shows one's stderr, and a failed one's *Fix with Laki AI* (yours: its error goes to the chat beside) and *Copy* |
 | Logs | its [log](#logs), following as lines come; filters by level, source, words and workspace; *Copy*, *Clear*, *Show in Finder* |
 | Env | what its fetch gets (`WIDGET_*`, `LAKI_*`, `PATH`); a setting named like a token, secret, key or password masked |
 | Files | its folder's files: *Edit*, then *Save* (⌘S); JSON is checked first, it reloads at once, and its page's *Undo* has the version before. One that comes with Laki: *Remix it…* makes a copy to change |
@@ -1163,6 +1182,9 @@ and commit it. Folders and one-file extensions both work.
 - One that's off runs nothing from its page (its preview): its actions, `do` buttons, links, copy and
   dialogs do nothing until you turn it on; a toast says so.
 - A gate holds a ship, a merge or an archive; only you can do it anyway (an agent's `force` is refused).
+- Turned on before and changed since, the sheet (and `laki widget what`) starts with what changed: a diff of each file, what its `widget.json` now
+  does otherwise (a command, an event, an action or its gate, a site); *Show all of it* has the rest. It compares with a copy of the files as you
+  said yes to them, in Laki's data folder; the yes is always for the files as they are now.
 - A repo's extension (`.laki/extensions`) is off until you look at what it runs, and off again when its files change
   there ([Share with your team](#share-with-your-team)).
 - An agent's tool call shows you the command and its input before it runs, unless the tool says `never` or you chose

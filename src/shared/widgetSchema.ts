@@ -8,6 +8,8 @@ import { dataSchemaBad, type Schema, schemaErrors } from './jsonSchema.ts'
 import { globMatch, globTest, pressOf, whenOk } from './widgetWords.ts'
 import { CUSTOM_EVENT, eventOk, type Gate, GATES, REPO, WHEN_AGENT, WIDGET_EVENTS, WIDGET_PLACES, type WidgetWhen } from './types.ts'
 import { BUTTON, COMMON, type Kind, near, type Prop, UI, UI_TYPES, type UiProblem } from './widgetUi.ts'
+import { isObj } from './small.ts'
+import { HISTORY, historyBad, historySpec } from './widgetHistory.ts'
 // F127: the most seconds an extension's own timeout may say: its fetch's, an action's, a gate's before a step
 export const TIMEOUTS = { fetch: 600, action: 1800, gate: 900 } as const
 
@@ -197,6 +199,7 @@ export const MANIFEST: Record<string, J> = {
   },
   when: { type: 'object', additionalProperties: false, properties: { project: str('Only in this project’s workspaces (its id or name)'), branch: str('Only on a branch that matches this glob (feat/*, release-*)'), pr: { type: 'boolean', description: 'true: only with a PR; false: only without one' }, agent: { enum: [...WHEN_AGENT], description: 'Only while an agent there is running, waiting for you, or idle' } }, description: 'Show it only when the selected workspace matches (the user’s choice in Settings wins); all that are set must hold' },
   needs: { type: 'object', additionalProperties: false, properties: { bins: { type: 'array', items: { type: 'string', pattern: '^[\\w.+-]+$' }, description: 'Programs its commands run that a Mac may not have (jq, gh, python3): looked for on the PATH its commands get; one that isn’t there is said on its cell (Needs jq) and before it’s turned on' }, laki: { type: 'string', pattern: '^\\d+(\\.\\d+){0,2}$', description: 'The oldest Laki it runs on (0.54): an older one shows it with that error and never runs it' }, env: { type: 'array', maxItems: 32, items: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' }, description: 'Secret-looking variables of this Mac’s environment its commands use (GITHUB_TOKEN), by name: with Hide secrets on it gets these alone, and the sheet you turn it on from lists them' } }, description: 'What it needs to run: programs, a Laki version, variables Hide secrets would keep from it' },
+  history: { type: 'object', additionalProperties: false, required: ['keep', 'fields'], properties: { keep: { type: 'integer', minimum: HISTORY.min, maximum: HISTORY.max, description: 'How many points, the newest kept' }, fields: { type: 'array', minItems: 1, maxItems: HISTORY.fields, items: { type: 'string' }, description: 'Top-level numbers or words of its data' } }, description: 'Laki keeps a point { at, ...fields } each time new data comes, and gives them as {{history}} (oldest first; {{spark history.open}}, a chart’s "each": "history"), a script’s history, a JS page’s laki.history' },
   sample: { description: 'Made-up data in the shape its data takes, for its preview before it runs (needed with a fetch, a script, a file or a URL)' },
   sampleConfig: { type: 'object', description: 'Settings to show the sample with' },
   ui: { description: 'What it draws with the UI kit (Settings › Extensions › UI kit, laki widget kit): one element, or { "preview", "full" }', allOf: [{ $ref: '#/definitions/ui' }] },
@@ -271,6 +274,8 @@ interface Laki {
   workspace?: Record<string, unknown>
   /** the workspace facts its widget.json asks for (facts: pr, stat, changed_files, diff, commits, agents, ports) */
   facts?: Record<string, any>
+  /** the points its widget.json's history keeps, oldest first */
+  history?: { at: number; [field: string]: number | string }[]
   /** fetch again */
   /** New data while the page is shown: fn is called with it, and the page isn't loaded again (its scroll and fields stay) */
   onData(fn: (data: Laki['data'], laki: Laki) => void): void
@@ -305,7 +310,6 @@ interface Window {
 // the checker's widget.json part: unknown keys (did you mean), kinds, places, sizes, every, view, settings, click,
 // fetch or script. A one-file extension's (from its comment lines) too
 const kindOf = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v)
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 // F127: a time limit of its own, whole seconds: its fetch's, an action's (a tool's too), a gate's before a step
 export const timeoutOf = (v: unknown, most: number) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most ? (v as number) * 1000 : undefined)
 const timeoutCheck = (where: string, v: unknown, most: number, say: (level: UiProblem['level'], where: string, text: string) => void) => void (v !== undefined && timeoutOf(v, most) === undefined && say('error', where, `whole seconds, 1 to ${most}, not ${JSON.stringify(v)}`))
@@ -365,6 +369,16 @@ export function binsIn(cmd: string): string[] {
   return [...out]
 }
 // repo: one its teammates get too (.laki/extensions): what an older Laki of theirs would leave out is an error, else a hint
+// F131: its history, against its sample too
+function historyCheck(m: Record<string, unknown>, say: (level: UiProblem['level'], where: string, text: string) => void) {
+  const bad = historyBad(m.history)
+  if (bad) return say('error', 'widget.json history', bad)
+  const h = historySpec(m)
+  if (!h || !isObj(m.sample)) return
+  for (const f of h.fields) if (!['number', 'string'].includes(typeof m.sample[f])) say('warn', 'widget.json history', `its sample has no ${f} at the top, a number or a word: nothing to keep`)
+  if (Object.hasOwn(m.sample, 'history')) say('warn', 'widget.json history', '"history" is Laki\'s here: rename its data\'s own or read it as data.history')
+}
+
 export function manifestCheck(m: Record<string, unknown>, repo = false): UiProblem[] {
   const out: UiProblem[] = []
   const say = (level: UiProblem['level'], where: string, text: string) => out.push({ level, where, text })
@@ -426,6 +440,7 @@ export function manifestCheck(m: Record<string, unknown>, repo = false): UiProbl
   }
   if (m.state !== undefined && !(Array.isArray(m.state) && m.state.every(g => typeof g === 'string' && g.trim() && !g.startsWith('/') && !g.split('/').includes('..'))))
     say('error', 'widget.json state', `globs relative to its folder, like ["last.txt", "cache/"], not ${JSON.stringify(m.state)}`)
+  historyCheck(m, say)
   if (m.stream !== undefined && typeof m.stream !== 'boolean') say('error', 'widget.json stream', `true or false, not ${kindOf(m.stream)}`)
   if (m.stream === true && m.scope === 'workspace') say('error', 'widget.json stream', 'a stream is global only: not with "scope": "workspace"') // ponytail: one process per workspace
   if (m.stream === true && !(m.fetch || m.script)) say('error', 'widget.json stream', 'a stream needs a fetch or a script that runs all along')

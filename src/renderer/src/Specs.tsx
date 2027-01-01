@@ -20,6 +20,9 @@ import { type DiagramLinks, type Step, stepsOf } from './nodeState'
 import type { SpecMention } from './nodeState'
 import { Markdown } from './MarkdownView'
 import './plans.css'
+import { Modal } from './panels'
+import { sizeText } from '../../shared/small'
+import type { PdfDoc } from '../../daemon/pdf'
 import './pagetitle.css'
 import { ReadDiagram, SpecEditor, useEscape } from './SpecEditor'
 import { specLink } from './links'
@@ -346,6 +349,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMad
   const [rev, setRev] = useState(0)
   const [clash, setClash] = useState(false)
   const [undoHid, setUndoHid] = useState(0)
+  const [shown, setShown] = useState<Shown | null>(null) // U308: an attachment open over the page
   const mine = () => !!pending.current && !pending.current.own
   const reload = (g: Got) => {
     clearTimeout(timer.current)
@@ -430,6 +434,12 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMad
   if (err) return <p className="warn small">{err}</p>
   if (!got) return <p className="muted small">Loading…</p>
   const p = got.plan
+  // U308: an attachment clicked in the text: in Laki when it can draw it, else macOS's Quick Look, else its folder
+  const openFile = (path: string) =>
+    void api.call<Shown>('planFilePath', { ...at, path }).then(
+      f => (f.pdf || f.src ? setShown({ ...f, name: path.slice(path.lastIndexOf('/') + 1).replace(/^[a-z0-9]{8}-/, '') /* planUpload's own mark */ }) : bridge?.quickLook ? bridge.quickLook(f.path) : api.reveal(f.path.replace(/\/[^/]*$/, ''))),
+      (e: Error) => void ask("Can't open it", { text: e.message, ok: 'OK' }),
+    )
   const output = got.files.filter(f => !f.path.startsWith('files/'))
   const remove = () =>
     void ask(`Delete this ${p.kind}?`, { text: `${p.title}: its folder and everything in it (${got.files.length} file${got.files.length === 1 ? '' : 's'} besides the spec).`, ok: 'Delete', danger: true }).then(
@@ -561,7 +571,9 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMad
           files={{
             upload: f => fileData(f).then(data => api.call<{ path: string }>('planUpload', { ...at, name: f.name, data }).then(r => r.path)),
             resolve: path => api.call<{ image?: string }>('planFile', { ...at, path }).then(r => r.image ?? path),
+            open: openFile,
           }}
+          badges={fileCss(got.files)}
           onReady={d => {
             latest.current = d
             if (resave.current) later({ ...d, own: true }) // README.md just loaded: the doc from now on
@@ -572,6 +584,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMad
         />
         </DiagramLinksCtx.Provider>
       )}
+      {shown && <ShownFile f={shown} onClose={() => setShown(null)} />}
       {(output.length > 0 || p.kind === 'brainstorm') && (
         <div className="plan-out">
           <div className="row">
@@ -832,3 +845,27 @@ function BigPage({ title, src, onClose }: { title: string; src: string; onClose:
 }
 
 export default SpecsPage
+
+// U308: an attachment of a spec, as the daemon gives it (planFilePath), drawn here: a PDF's pages, a video, a sound
+type Shown = { path: string; name?: string; kind: 'pdf' | 'image' | 'video' | 'audio' | 'file'; pdf?: PdfDoc; src?: string }
+const PdfView = lazy(() => import('./PdfView'))
+function ShownFile({ f, onClose }: { f: Shown; onClose: () => void }) {
+  return (
+    <Modal title={f.name ?? ''} wide onClose={onClose}>
+      <div className={`plan-shown ${f.kind}`}>
+        {f.pdf ? (
+          <Suspense fallback={<p className="muted small">Reading…</p>}><PdfView ws="" path={f.path} doc={f.pdf} here="storage" /></Suspense>
+        ) : f.kind === 'video' ? (
+          <video src={f.src} controls autoPlay playsInline />
+        ) : f.kind === 'audio' ? (
+          <audio src={f.src} controls autoPlay />
+        ) : (
+          <img src={f.src} alt={f.name} />
+        )}
+      </div>
+    </Modal>
+  )
+}
+// each attachment's size in its row, by the path its block has (the blocks are the editor's to draw); a picture has no row
+const fileCss = (files: PlanFile[]) =>
+  files.filter(f => f.path.startsWith('files/')).map(f => `.bn-block-content:is([data-content-type='file'], [data-content-type='video'], [data-content-type='audio'])[data-url=${JSON.stringify(f.path)}]::after { content: ${JSON.stringify(`${sizeText(f.size)} · Open`)}; }`).join('\n')

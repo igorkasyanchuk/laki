@@ -85,3 +85,10 @@ R303: a turn whose terminal went with the last daemon (`turns/inflight.json` has
 host's end: `ptyDied.ts`) leaves `Tab.cutOff` (`cutOff.ts`), 7 days at most and not for a scheduled run, a workflow, a batch or a turn you stopped (Esc: `followStopped` lets its start go):
 its changes card and Undo turn as for a finished one, Needs you's `CutOffCard` and the Reader's strip offer Continue
 (`cutOffGo`: one message, once it can take it). `nextRestore` brings those tabs and the ones with a queue back first.
+
+R254: a restore cut off (`restoreResume.ts`): `apply` writes `<data>/restore.json` (the stage, aside, the names, its phase) before the first rename.
+The next start, under the lock and before `beforeUpdate` and `load`: phase `moving` goes back, told from what is on disk; `storage` (all names in, the workspaces' files
+under way) runs `restIn` again to its end; `done` is tidied. What it can't tell apart stays as it is, both folders in the log and one notice; a take-back
+that failed isn't tried again (the mark goes): a later start would take what you did since with the backup's. A bot's vault or work that
+`moveIn`'s own way back left in the stage goes to its place first; workspaces' files still in aside stay there, said. The dated
+copies of `state.json` go aside too: `load` makes today's from the restored one.

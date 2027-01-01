@@ -179,6 +179,7 @@ export type FlowLite = { id?: string; workflow?: string; source?: string; projec
 export const FLOW_ASKS = ['ask', 'confirm', 'stuck', 'decide'] // a run's own questions (an agent-ask is its tab's too)
 // B16: what main's focus-tab takes where a tab's id goes, to bring an agent's window that waits up in Laki: the menu bar's
 // item, its bubble's chip (POPUP and its id)
+export const BOT_TO = '@bot:' // a bot: what a tab's id can't be (Q5: said to it; B38: its question's row, bubble and click)
 export const POPUP = '@popup:'
 // U138: and for a notification that has no tab: what the window does as it's clicked (noteClicks.ts keeps it, by number)
 export const CLICK = '@click:'

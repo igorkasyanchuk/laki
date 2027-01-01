@@ -24,7 +24,7 @@ import { SECRETS_DIR } from './secrets.ts'
 import { transcriptOf } from './share.ts'
 
 // where storage folders go: settings.storageDir (~ is home), else <data>/storage
-export const storageRoot = () => (root => (root ? resolve(homedir(), tilde(root)) : join(dir, 'storage')))(typeof state.settings?.storageDir === 'string' ? state.settings.storageDir.trim() : '')
+export const storageRoot = (s: { storageDir?: unknown } | undefined = state.settings) => (root => (root ? resolve(homedir(), tilde(root)) : join(dir, 'storage')))(typeof s?.storageDir === 'string' ? s.storageDir.trim() : '')
 // Settings › General › Storage: the folder and what's in it (du: its size; folders: one a workspace)
 export async function storageInfo() {
   const root = storageRoot()

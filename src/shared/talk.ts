@@ -1,8 +1,10 @@
 // Q2: the talk key's pill (main's talkWin, floater.ts talkPage): who a recording goes to, pure (test/talk.test.ts)
+import { BOT_TO } from './island.ts'
 import { SECRETS } from './secrets.ts'
 import type { Ask } from './types.ts'
 import { denyOf, risky, sayable, secretHolds, standing } from './ask.ts'
 import { parseAt } from './when.ts'
+export { BOT_TO } // island.ts': a bot, where a tab's id goes
 
 const ALLOW = /^(yes|allow|approve)\b/i // a plain allow: what a spoken yes picks (cardPick)
 
@@ -29,7 +31,6 @@ export const AI_TO = '@ai'
 export const NOTE_TO = '@note'
 export const TODO_TO = '@todo'
 // B39: a bot, its name said first: its id after it
-export const BOT_TO = '@bot:'
 
 // Tab (⇧Tab: back): the next target, the list's agents then a new task, then Laki AI while it's on, round
 export function talkNext(list: TalkTo[], cur: string, back = false, ai = false): string {

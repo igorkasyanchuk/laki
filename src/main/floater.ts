@@ -132,8 +132,9 @@ export const pin = (f: BrowserWindow, to?: string) => {
 // where it goes: by the bar's end, or under the island's pill
 function sendVoice(w: BrowserWindow) {
   const to = replyFor ? floats.items.find(x => x.tab === replyFor) : undefined
-  voiceTabs = new Set(to ? [to.tab] : floats.voiceTo === 'new' ? [] : floats.items.map(x => x.tab))
-  w.webContents.send('voice', to ? [] : floats.voiceTo === 'new' ? [] : floats.items, floats.colors, floats.voiceTo, to, to ? undefined : routeFor(), floats.cloudVoice === true)
+  const list = to || floats.voiceTo === 'new' ? [] : floats.items.filter(x => !x.tab.startsWith(BOT_TO)) // B38: a bot that asks is no one's default here; its name is in the route's
+  voiceTabs = new Set(to ? [to.tab] : list.map(x => x.tab))
+  w.webContents.send('voice', list, floats.colors, floats.voiceTo, to, to ? undefined : routeFor(), floats.cloudVoice === true)
   if (floats.at === 'notch' && pill) w.setPosition(Math.round(pill.x + pill.width / 2 - VOICE.width / 2), pill.y + pill.height + 4)
   else if (barAt) (p => w.setPosition(p.x, p.y))(beside(VOICE.width, VOICE.height, barLen() - (across() ? VOICE.width : VOICE.height))) // by the bar's end
 }
@@ -552,6 +553,7 @@ ipcMain.on('floater-menu-tab', (e, tab: unknown) => {
   if (!floater || e.sender !== floater.webContents || typeof tab !== 'string') return
   const f = floats.items.find(x => x.tab === tab)
   if (!f) return
+  if (tab.startsWith(BOT_TO)) return openTab(tab) // B38
   Menu.buildFromTemplate([
     { label: 'Reply…', toolTip: '⌥-click', click: () => replyTo(tab) },
     { label: 'Open tab', click: () => (app.focus({ steal: true }), show(tab)) },
@@ -580,7 +582,7 @@ function replyTo(tab: string) {
   if (voice && !voice.isDestroyed()) return void (sendVoice(voice), voice.focus())
   floater?.webContents.send('floater-voice')
 }
-ipcMain.on('floater-reply', (e, tab: unknown) => floater && e.sender === floater.webContents && typeof tab === 'string' && floats.items.some(x => x.tab === tab) && replyTo(tab))
+ipcMain.on('floater-reply', (e, tab: unknown) => floater && e.sender === floater.webContents && typeof tab === 'string' && floats.items.some(x => x.tab === tab) && (tab.startsWith(BOT_TO) ? openTab(tab) : replyTo(tab)))
 
 // what each of the app's processes holds, for Settings › Resources (by pid; ps has the memory): the window, the frames
 // in it of their own (a JS widget, the video), the preview's page, an agent browser's, the bubbles, the editor. stop:
@@ -696,7 +698,7 @@ ipcMain.on('floater-drop', (e, to: unknown, d: unknown) => {
   if (!drop) return
   if (to === '+') return void quickWin([drop.text?.trim(), ...drop.paths.map(p => (/[\s"'\\]/.test(p) ? JSON.stringify(p) : p))].filter(Boolean).join('\n')) // as withPaths: a quoted one when it has a space
   const f = floats.items.find(x => x.tab === to)
-  if (!f) return
+  if (!f || to.startsWith(BOT_TO)) return // B38: a bot's circle takes none
   dropFor = { tab: to, drop }
   pinTop = hover?.tab === to ? hover.top : pinTop
   pinned = { tab: to }
@@ -723,7 +725,7 @@ ipcMain.handle('floater-drop-send', async (e, tab: unknown, text: unknown) => {
 ipcMain.on('floater-click', (e, tab: unknown) => {
   if (!floater || e.sender !== floater.webContents || typeof tab !== 'string' || floats.at === 'notch') return
   const f = floats.items.find(x => x.tab === tab)
-  if (f) pinGo({ kind: 'click', tab, waiting: f.status === 'waiting' })
+  if (f) pinGo({ kind: 'click', tab, waiting: f.status === 'waiting' && !tab.startsWith(BOT_TO) }) // B38: a bot's opens its chat
 })
 ipcMain.on('floater-pin', (e, ev: unknown) => card && e.sender === card.webContents && pinned.tab && (ev === 'esc' ? pinGo({ kind: 'esc' }) : (to => to && pinGo({ kind: 'to', tab: to.tab }))(askersOf(floats.items, pinWs).find(x => x.tab === ev)))) // B35: another of its askers
 // the pinned card's one-line reply to an agent that asks in words (no menu): typed in now, as your answer. Not send's

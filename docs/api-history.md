@@ -548,3 +548,11 @@ needs no bump: `settingsSet` keeps any field.
 537: `mergeText` and `prAct`'s `text`: the words of the commit a merge leaves (F115)
 538: `wsRecap`, `Workspace.seen`: where a workspace you left over a day ago stands (F123)
 539: `fileMove`, `fileCopy`, `fileRm`: a file or folder renamed, duplicated, deleted with an Undo (U184)
+540: `replyOwed`, `ScheduleRun.owed`: a /laki answer GitHub hasn't taken yet: its text, and *Post it* again (R361)
+541: `Project.slow`: its folder hasn't answered since; what the view says of it is from before (R363)
+542: `botVault`'s `state` of a secret with no value now: `missing`, `locked`, `unknown` (R365)
+543: `View.unfinished`, `makingDo`: workspaces cut off while they were made, finished or removed (R191)
+544: `botVaultLog`: what a bot's vault secret was sent to, 100 rows a page, the window's alone; `botVault`'s `uses` and `since` (S112)
+545: `widgetWhat`'s `since`: what changed in a repo's extension since you last turned it on (S113)
+546: `planFilePath`: a spec's attachment to open: its path, size, kind, a PDF's pages or a video's and a sound's bytes (U308)
+547: A194: `botSpendBy` (`{ id }`): a bot's own turns of the last 7 days, turns and cost by why each ran (you, routine, event, wake, checkin, bot, client, other), `quiet` of its `wakes`

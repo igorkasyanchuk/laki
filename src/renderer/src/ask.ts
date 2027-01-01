@@ -322,7 +322,7 @@ function cardEl(c: Card, voice = false) {
   const foot = el('div', '', 'foot')
   const waits = c.tone === 'ask'
   foot.append(el('span', c.error ?? (waits ? (c.actions.length ? 'Waiting for you' : `Waiting for you: ${c.tab ? 'its tab' : 'Laki'} has the choices`) : clock(c.at)), c.error ? 'err' : ''))
-  const open = el('button', c.tab ? OPEN_TAB : c.to ? 'Open its run' : 'Open Laki', 'open')
+  const open = el('button', c.tab ? OPEN_TAB : c.to ? (c.to.startsWith('laki://bots/') ? 'Open its chat' : 'Open its run') : 'Open Laki', 'open')
   open.onclick = () => bridge?.open(c.key)
   if (inbox && c.peek) {
     const p = el('button', peeks.has(c.key) ? 'Less' : 'Peek', 'open')

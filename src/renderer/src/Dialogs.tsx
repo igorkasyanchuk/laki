@@ -29,18 +29,16 @@ import { showAside, showDrop, showNow, showOpen, showPick, showTouched } from '.
 import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
 import { phoneOn } from './PanelApis'
-import { GitOpStrip, ReplyPop, moreOf, ScriptLogs, Logs, type Meme, NewWorkspace, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, CiLog } from './panels'
+import { GitOpStrip, ReplyPop, moreOf, ScriptLogs, Logs, type Meme, NewWorkspace, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes } from './panels'
 import type * as Rare from './panelsRare'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { DeskPage } from './Desk'
 import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
-import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
 import { reviewersKeep } from './shipPick'
 import { spendGo } from './spendAt'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
-import { ComparePage } from './Compare'
 import { migrationAsk, migrationWords, spanText, type Collision } from '../../shared/overlap'
 import { Palette, paletteItems, settingItem } from './Palette'
 import { KeyOverlay } from './KeyOverlay'
@@ -52,6 +50,7 @@ import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState
 import { Page, Boundary, cardMorph } from './ui'
 import { hasCap } from '../../shared/caps'
 import type { ArtBlocked } from '../../shared/artHosts'
+import type { SpendView } from './Spend'
 import { sentWords } from '../../shared/queueText'
 // D9: Settings › Remote access › Activity's (one function: its effect loads once per open)
 const remoteLog = () => api.call<{ at: number; device?: string; line: string }[]>('remoteLog')
@@ -92,6 +91,8 @@ export const PRELOAD = {
   ai: () => import('./Ai'),
   bots: () => import('./Bots'),
   board: () => import('./Board'),
+  bird: () => import('./Bird'),
+  compare: () => import('./Compare'),
   schedules: () => import('./Schedules'),
   calendar: () => import('./Calendar'),
   glance: () => import('./Glance'),
@@ -124,6 +125,7 @@ const AddProject = lazyPart<Parameters<typeof Rare.AddProject>[0]>(() => rare().
 const ImportChats = lazyPart<Parameters<typeof Rare.ImportChats>[0]>(() => rare().then(m => m.ImportChats))
 const ImportWorktrees = lazyPart<Parameters<typeof Rare.ImportWorktrees>[0]>(() => rare().then(m => m.ImportWorktrees))
 const ArtifactsBar = lazyPart<Parameters<typeof ArtifactsBarOf>[0]>(() => import('./Artifacts').then(m => m.ArtifactsBar)) // loaded as it opens
+const CiLog = lazyPart(() => import('./CiLog').then(m => m.default)) // V109
 const ArtifactView = lazyPart<ArtifactProps>(() => import('./Artifacts').then(m => m.ArtifactView))
 const SettingsPage = lazyPage(() => PRELOAD.settings().then(m => m.SettingsPage), 'Settings')
 const WhatItSees = lazy(() => PRELOAD.settings().then(m => ({ default: m.WhatItSees }))) // F6's, from Info: with Settings' chunk
@@ -134,6 +136,8 @@ const ProjectPage = lazyPage(() => PRELOAD.project().then(m => m.ProjectPage), '
 const AiPage = lazyPage(() => PRELOAD.ai().then(m => m.AiPage), 'Laki AI')
 const BotsPage = lazyPage(() => PRELOAD.bots().then(m => m.BotsPage), 'Bots')
 const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board')
+const ComparePage = lazyPage(() => PRELOAD.compare().then(m => m.ComparePage), 'Compare')
+const BirdPage = lazyPage(() => PRELOAD.bird().then(m => m.BirdPage), 'Bird view')
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
 const CalendarPage = lazyPage(() => PRELOAD.calendar().then(m => m.CalendarPage), 'Calendar')
 const GlancePage = lazyPage(() => PRELOAD.glance().then(m => m.GlancePage), 'Glance')
@@ -714,6 +718,8 @@ export function Pages({ app }: { app: AppCtx }) {
             open: id => (setWsId(id), setDialog(null)),
             changes: id => api.call<Changes>('diff', { ws: id }),
             from: id => api.call<RaceFrom>('raceFrom', { race: id }),
+            ...(hasCap(view, 'ws.spend') && { spend: id => api.call<SpendView>('wsSpend', { ws: id }) }), // V110
+            ...(!api.answerOnly && { check: id => void call<{ skipped?: string }>('checkAgain', { ws: id }).then(r => r?.skipped && toast(r.skipped), () => {}) /* call's toast says why not */ }),
             keep: async (winner, losers) => {
               if (!(await ask(`Keep ${wsName(winner)}?`, { text: `${losers.map(wsName).join(', ')} ${losers.length === 1 ? 'is' : 'are'} archived: tabs stop and worktrees go (the branches stay).`, ok: 'Archive the others', danger: true }))) return
               const gone: string[] = []
@@ -745,6 +751,7 @@ export function Pages({ app }: { app: AppCtx }) {
             ...(flowsOn && { openRun: (id: string) => setDialog({ workflows: '', run: id }) }),
             ...(botsOn(settings) && { openBot: (id: string) => setDialog({ bots: id }) }),
             release: (run, drop) => api.call('scheduleRelease', { run, drop }),
+            owed: (run, post) => api.call('replyOwed', { run, post }),
             testOnlyIf: bridge && (s => api.call('scheduleTestOnlyIf', s)),
             ...(bridge && hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
             ...(bridge && hasCap(view, 'schedule.hooks') && { hooks: s => api.call('scheduleHooks', s) }),
@@ -1298,7 +1305,9 @@ export function Dialogs({ app }: { app: AppCtx }) {
           key={dialog.job}
           name={dialog.name}
           url={dialog.url}
-          load={() => api.call<string>('prLog', { ws: w.id, job: dialog.job }) /* its failure shows in it, not as a toast */}
+          load={() => api.call<string | { text: string; cut?: string }>('prLog', { ws: w.id, job: dialog.job, whole: true }) /* its failure shows in it, not as a toast */}
+          files={() => api.call<{ files: string[] }>('files', { ws: w.id }).then(r => r.files)}
+          onFile={(path, line) => (setDialog(null), panelApi(w).preview(path, line))}
           onSend={() => prFix(w, 'ci', dialog.job)}
           onOpen={openExternal}
           copy={copy}

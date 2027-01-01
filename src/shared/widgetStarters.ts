@@ -4,6 +4,7 @@
 // The UI kit's samples (widgetUi.ts) are the looks.
 import { LAKI_DTS, WIDGET_SCHEMA_URL } from './widgetSchema.ts'
 import { UI_SAMPLES, type UiType } from './widgetUi.ts'
+import { isObj } from './small.ts'
 
 type Files = Record<string, string>
 type Starter = { title: string; blurb: string; files: (id: string, name: string) => Files }
@@ -103,8 +104,14 @@ export const STARTERS: Record<StarterKind, Starter> = {
   },
   chart: {
     title: 'A chart',
-    blurb: 'Lines, areas, bars, stacked, horizontal, pie, donut or scatter',
-    files: kit({ spec: sample('chart').spec, data: sample('chart').data, empty: { days: [] }, more: { spike: { days: [{ day: 'Mon', ms: 310 }, { day: 'Tue', ms: 290 }, { day: 'Wed', ms: 1840 }, { day: 'Thu', ms: 420 }, { day: 'Fri', ms: 300 }] }, steady: { days: [{ day: 'Mon', ms: 250 }, { day: 'Tue', ms: 252 }, { day: 'Wed', ms: 248 }, { day: 'Thu', ms: 251 }, { day: 'Fri', ms: 249 }] }, week: { days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => ({ day, ms: [320, 280, 410, 300, 260, 120, 90][i] })) } }, real: `curl -fsS "https://api.example.com/latency?days=5" | jq '{days: [.[] | {day: .label, ms: .p95}]}'` }),
+    blurb: 'A number over time, from the history Laki keeps; lines, areas, bars, pie and more',
+    // F131: one number a fetch, the chart is the history Laki keeps of it
+    files: kit({
+      spec: { ...(sample('chart').spec as Record<string, unknown>), each: 'history', x: '{{ago at}}' },
+      data: { ms: 320 }, empty: {}, more: { spike: { ms: 1840 }, steady: { ms: 250 }, fast: { ms: 90 } },
+      extra: { history: { keep: 48, fields: ['ms'] } }, // no needs.laki: this Laki makes it, its version goes up only as it's released; the check says what to write
+      real: `curl -fsS "https://api.example.com/latency" | jq '{ms: .p95}'`,
+    }),
   },
   note: {
     title: 'A note',
@@ -589,7 +596,6 @@ printf '{"msg": "%s · %s"}' "$WIDGET_GREETING" "$(date +%H:%M)"
 
 // C1: an extension from a terminal's command (daemon/widgetDev.ts widgetFromTerm): its output as data (JSON as it is,
 // else its lines) and a ui by its shape
-const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 export const LINES_MAX = 500
 export const shapeOf = (out: string): unknown => {
   const t = out.trim()
@@ -602,13 +608,13 @@ export const shapeOf = (out: string): unknown => {
 const NAME = /^[A-Za-z_]\w*$/
 export function uiFor(data: unknown, label: string): unknown {
   if (typeof data === 'number') return { type: 'stat', value: '{{data}}', label }
-  if (Array.isArray(data) && data.length && data.every(obj)) {
+  if (Array.isArray(data) && data.length && data.every(isObj)) {
     const keys = [...new Set(data.slice(0, 20).flatMap(r => Object.keys(r as object)))].filter(k => NAME.test(k)).slice(0, 6)
     return { type: 'table', each: 'data', filter: true, columns: keys.map(k => ({ title: k, value: `{{${k}}}` })), empty: 'Nothing' }
   }
   if (Array.isArray(data)) return { type: 'list', each: 'data', title: '{{this}}', empty: 'Nothing' }
-  if (obj(data) && Array.isArray(data.lines)) return { type: 'list', each: 'lines', title: '{{this}}', filter: true, empty: 'It printed nothing' }
-  const nums = obj(data) ? Object.entries(data).filter(([k, v]) => typeof v === 'number' && NAME.test(k)) : []
-  if (obj(data) && nums.length === 1 && Object.keys(data).length === 1) return { type: 'stat', value: `{{${nums[0][0]}}}`, label: nums[0][0] }
+  if (isObj(data) && Array.isArray(data.lines)) return { type: 'list', each: 'lines', title: '{{this}}', filter: true, empty: 'It printed nothing' }
+  const nums = isObj(data) ? Object.entries(data).filter(([k, v]) => typeof v === 'number' && NAME.test(k)) : []
+  if (isObj(data) && nums.length === 1 && Object.keys(data).length === 1) return { type: 'stat', value: `{{${nums[0][0]}}}`, label: nums[0][0] }
   return { type: 'json', value: 'data' }
 }

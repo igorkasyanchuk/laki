@@ -261,7 +261,8 @@ export const readState = (p: string): State => {
 export function newestCopy(): { file: string; at: number; state: State } | undefined {
   for (const file of [...backups(), statePath + '.bak'])
     try {
-      return { file, state: readState(file), at: statSync(file).mtimeMs }
+      const { makingWs: _, ...state } = readState(file) // R191: one cut off then may be finished since, your work in its folder
+      return { file, state, at: statSync(file).mtimeMs }
     } catch (e) {
       if (existsSync(file)) log(`${basename(file)}: ${(e as Error).message}`)
     }

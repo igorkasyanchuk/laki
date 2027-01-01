@@ -27,6 +27,7 @@ import { redact } from './share.ts'
 import { botLine } from './botLines.ts'
 import { fitLines, quietFor, quietSaid, statusGroups, type StatusView, tabNamed, wsName } from './telegram.ts'
 import { heardWords } from './voiceNote.ts'
+import { reEsc } from '../shared/small.ts'
 
 // Slack's Web API, or tests' fake on this Mac (LAKI_SLACK_API, as LAKI_TELEGRAM_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/api$/.test(process.env.LAKI_SLACK_API ?? '') ? process.env.LAKI_SLACK_API! : 'https://slack.com/api')
@@ -300,9 +301,8 @@ async function tapped(p: { type?: string; message?: { ts?: string; text?: string
 // a bot by name, as Telegram's ("Reviewer: look at the PRs", "@Reviewer look…")
 // heard: a voice clip's ("Reviewer, look at the PRs": nobody says the colon)
 function botNamed(text: string, heard = false) {
-  const rx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   for (const b of [...(state.bots ?? [])].sort((x, y) => y.name.length - x.name.length)) {
-    const m = new RegExp(heard ? `^${rx(b.name)}(?![\\p{L}\\p{N}])[\\s,.:!]*([\\s\\S]+)$` : `^(?:@?${rx(b.name)}\\s*:|@${rx(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, heard ? 'iu' : 'i').exec(text)
+    const m = new RegExp(heard ? `^${reEsc(b.name)}(?![\\p{L}\\p{N}])[\\s,.:!]*([\\s\\S]+)$` : `^(?:@?${reEsc(b.name)}\\s*:|@${reEsc(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, heard ? 'iu' : 'i').exec(text)
     if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
   }
 }

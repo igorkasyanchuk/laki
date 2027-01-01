@@ -3,7 +3,10 @@
 .pdf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); } .pdf-bar > .muted { white-space: nowrap; }
 .pdf-mode button { height: var(--h-s); padding: 0 var(--sp-4); font-size: var(--fs-2); }
 .pdf-mode button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); }
-.pdf-scroll { flex: 1; min-height: 240px; max-height: 64vh; overflow: auto; display: flex; flex-direction: column; align-items: safe center; gap: var(--sp-4); padding: var(--sp-3); border-radius: var(--r-m); background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
+/* U151: in Artifacts' big view and Show you's window it takes the height there is: only its pages scroll */
+.art-big .pdf, .shown-modal .pdf { --pdf-max: none; } .art-big .pdf { height: 100%; }
+.pdf-body { flex: 1; min-height: 0; display: flex; gap: var(--sp-3); }
+.pdf-scroll { min-width: 0; flex: 1; min-height: 240px; max-height: var(--pdf-max, 64vh); overflow: auto; display: flex; flex-direction: column; align-items: safe center; gap: var(--sp-4); padding: var(--sp-3); border-radius: var(--r-m); background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
 .pdf-page { position: relative; flex: none; max-width: none; container-type: inline-size; background: #fff; box-shadow: var(--lift-1); line-height: 0; }
 .pdf-page > img { display: block; width: 100%; height: 100%; user-select: none; }
 .pdf-text { position: absolute; inset: 0; line-height: 1; }
@@ -23,3 +26,12 @@
 .pdf-quote .art-sel { max-width: none; min-width: 0; padding: 0; border: 0; background: none; text-align: start; font-size: inherit; }
 .pdf-quote.open { max-width: 60%; }
 .pdf-quote.open .art-sel { white-space: normal; overflow-wrap: anywhere; }
+/* U151: its pages beside it, and the page typed */
+.pdf-thumbs { flex: none; width: 72px; max-height: var(--pdf-max, 64vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--sp-3); scrollbar-width: none; }
+.pdf-thumbs button { position: relative; flex: none; display: grid; justify-items: center; gap: var(--sp-1); height: auto; padding: var(--sp-1); border: 1px solid transparent; border-radius: var(--r-s); background: none; color: var(--muted); content-visibility: auto; contain-intrinsic-size: 72px 100px; }
+.pdf-thumbs button img { width: 100%; height: auto; max-height: none; background: #fff; box-shadow: var(--lift-1); }
+.pdf-thumbs button:hover { border-color: var(--line); }
+.pdf-thumbs button[aria-current] { border-color: var(--accent); color: var(--fg); }
+.pdf-thumbs .art-n { position: absolute; right: var(--sp-1); top: var(--sp-1); display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-ink); font-size: var(--fs-1); }
+.pdf-page-no { width: 72px; height: var(--h-s); font-size: var(--fs-2); }
+.pdf-bar .link.on { color: var(--fg); }

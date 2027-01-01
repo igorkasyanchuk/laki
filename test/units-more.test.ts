@@ -3,6 +3,7 @@ import { suggestionOf } from '../src/renderer/src/text.ts'
 import { botsDailyOk, dailyDue, dailyText } from '../src/shared/botsDaily.ts'
 import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
+import { raceFacts, type RacerIn } from '../src/shared/race.ts'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
 import { checkKeys, checksView } from '../src/renderer/src/checksView.ts'
@@ -3037,7 +3038,7 @@ test("U347: an extension's words go to the Reader's draft while it's shown, else
 test('V70: the new sliding groups are in slide.ts and draw their capsule in Frosted', async () => {
   const { GROUP } = await import('../src/renderer/src/slide.ts')
   const { readFileSync } = await import('node:fs')
-  for (const [g, f] of [['.cf-files', 'conflicts.css'], ['.art-chips', 'artifacts.css'], ['.board-filter', 'board.css']]) {
+  for (const [g, f] of [['.cf-files', 'conflicts.css'], ['.art-chips', 'artifacts.css'], ['.board-filter', 'pageFilter.css']]) {
     assert.ok(GROUP.split(', ').includes(g), g)
     assert.ok(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8').includes(`[data-look='frosted'] ${g}.slid::before`), `${f}: its capsule`)
   }
@@ -3384,4 +3385,21 @@ test('F115: a PR as its commit: reviewers’ parts out, a plain body as it is, a
   const long = mergeText({ number: 1, title: 'T', body: Array.from({ length: 60 }, (_, i) => `Paragraph ${i} ${'x'.repeat(40)}`).join('\n\n') }).body
   assert.ok(long.length <= MERGE_BODY && /x{40}$/.test(long), 'whole paragraphs')
   assert.deepEqual([mergeTextOk({ subject: 'a\nb', body: 'c\r\nd' }), mergeTextOk({ subject: ' ' }), mergeTextOk('github'), mergeTextOk(null)], [{ subject: 'a b', body: 'c\nd' }, undefined, undefined, undefined])
+})
+
+test('V110: a race’s facts: the better one only where it’s fair, never by size; the files in one of them alone', () => {
+  const step = (state: 'pass' | 'fail') => ({ name: 'test' as const, state })
+  const a: RacerIn = { id: 'a', check: { status: 'passed', steps: [step('pass')] }, time: 60_000, cost: 0.4, files: [{ path: 'x.ts', add: 3, del: 1 }, { path: 'a.ts', add: 1 }] }
+  const b: RacerIn = { id: 'b', check: { status: 'over', steps: [step('fail'), step('pass')], review: { agent: 'codex', state: 'fail' } }, time: 90_000, cost: 0.2, files: [{ path: 'x.ts', add: 1 }] }
+  const two = raceFacts([a, b])
+  assert.deepEqual(two.best, { check: 'a', time: 'a', cost: 'b' })
+  assert.deepEqual(two.of.get('a'), { check: 'passed', failed: 0, time: 60_000, cost: 0.4, files: 2, add: 4, del: 1, onlyHere: ['a.ts'] })
+  assert.deepEqual([two.of.get('b')!.check, two.of.get('b')!.failed, two.of.get('b')!.onlyHere], ['failed', 2, []])
+  // a tie, no price, a check at work, an agent at work, one not read yet
+  assert.deepEqual(raceFacts([a, { ...b, check: a.check, time: 60_000, cost: undefined }]).best, {})
+  assert.deepEqual(raceFacts([a, { ...b, check: { status: 'checking', steps: [] } }]).best, { time: 'a', cost: 'b' })
+  assert.deepEqual(raceFacts([a, { ...b, busy: true }]).best, { check: 'a' })
+  assert.deepEqual(raceFacts([a, { ...b, files: undefined }]).of.get('a')!.onlyHere, [])
+  assert.deepEqual([raceFacts([a]).best, raceFacts([a]).of.get('a')!.onlyHere, raceFacts([]).best], [{}, [], {}])
+  assert.equal(raceFacts([{ id: 'c' }, a]).of.get('c')!.check, 'none')
 })

@@ -53,7 +53,7 @@ test('R189: a commit on no remote and an uncommitted file come back in a fresh c
   const got = JSON.parse((await rig2.cli('restore', '--work', '--json')).out)
   assert.deepEqual([got.entries.map((e: any) => e.kind), got.failed], [['files', 'branch'], []])
   assert.equal(git(clone, 'rev-parse', ws.branch), its, 'the branch here kept its commit')
-  assert.equal(git(clone, 'rev-parse', `refs/laki/restored/heads/${ws.branch}`), sha)
+  assert.equal(git(clone, 'rev-parse', `refs/laki/restored/1/heads/${ws.branch}`), sha)
   const made = JSON.parse((await rig2.cli('restore', '--work', got.entries[0].id, '--json')).out)
   assert.equal(git(made.path, 'rev-parse', 'HEAD'), sha)
   assert.equal(readFileSync(join(made.path, 'draft.txt'), 'utf8'), 'not committed\n')
@@ -159,4 +159,47 @@ test('R259: a clean detached commit, an archived workspace whose branch is gone 
   const stuck = await start('stuck')
   assert.equal(readFileSync(join(stuck, 'stranded.txt'), 'utf8'), 'not lost\n')
   assert.match(git(stuck, 'status', '--porcelain'), /\?\? stranded\.txt/)
+})
+
+test('R260: two clones of one repository: asked which one each set goes to; each choice opens its own commit, whatever the projects’ order; a project gone is named', async t => {
+  const rig = await fresh(t)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  const bare = join(rig.home, 'origin.git')
+  git(rig.home, 'clone', '-q', '--bare', rig.repo, bare)
+  const clone = (name: string) => (git(rig.home, 'clone', '-q', bare, join(rig.home, name)), join(rig.home, name))
+  const [a, b] = [await rig.rpc('projectAdd', { path: clone('one') }), await rig.rpc('projectAdd', { path: clone('two') })]
+  const shas: string[] = []
+  for (const p of [a, b]) {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+    writeFileSync(join(ws.path, 'cart.txt'), `of ${p.name}\n`)
+    git(ws.path, 'add', '-A'), git(ws.path, 'commit', '-qm', `cart of ${p.name}`)
+    shas.push(git(ws.path, 'rev-parse', 'HEAD'))
+  }
+  const file = join(rig.home, 'two.tgz')
+  await rig.cli('backup', file, '--work')
+  await rig.rpc('dataRestore', { file, force: true })
+  await until(() => !existsSync(join(rig.data, 'daemon.lock')), 'restored')
+  await rig.start()
+  const r = await rig.rpc('workRestore')
+  assert.deepEqual([r.entries, r.failed, r.ask.map((x: any) => [x.set, x.name, x.projects.map((p: any) => p.name)])], [[], [], [[1, 'one', ['one', 'two']], [2, 'two', ['two', 'one']]]], 'its old folder first, none picked')
+  const said = await rig.cli('restore', '--work')
+  assert.match(said.out, /one \(it was in .*one\) fits 2 projects: laki restore --work --to 1=<one of one: /)
+  await assert.rejects(rig.rpc('workStart', { id: '1.1' }), /laki restore --work first/)
+  await assert.rejects(rig.rpc('workRestore', { to: { 1: 'three' } }), /three doesn't have one's history/)
+  // crossed on purpose: the first one's work into the second clone
+  const done = await rig.cli('restore', '--work', '--to', `1=two,2=${join(rig.home, 'one')}`)
+  assert.match(done.out + done.err, /1\.1 +two {2}cart/)
+  await rig.rpc('reorder', { projects: [b.id, a.id] })
+  for (const [id, project, sha] of [['1.1', b.id, shas[0]], ['2.1', a.id, shas[1]]]) {
+    const w = await rig.rpc('workStart', { id })
+    assert.equal(git(w.path, 'rev-parse', 'HEAD'), sha, id)
+    assert.equal((await rig.rpc('state')).workspaces.find((x: any) => x.id === w.id).project, project, id)
+  }
+  // kept: no ask again; another commit under its ref is refused; its project gone: named
+  assert.equal((await rig.rpc('workRestore')).ask, undefined)
+  git(join(rig.home, 'two'), 'update-ref', git(join(rig.home, 'two'), 'for-each-ref', '--format=%(refname)', 'refs/laki/restored/1/heads').split('\n')[0], shas[0] + '^')
+  await assert.rejects(rig.rpc('workStart', { id: '1.1' }), /isn't the commit this backup was made from/)
+  for (const w of (await rig.rpc('state')).workspaces.filter((x: any) => x.project === b.id)) await rig.rpc('wsRm', { id: w.id, force: true })
+  await rig.rpc('projectRm', { id: b.id })
+  await assert.rejects(rig.rpc('workStart', { id: '1.1' }), /two, where it was put, isn't in Laki any more/)
 })

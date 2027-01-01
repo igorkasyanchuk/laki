@@ -9,10 +9,10 @@ import { Modal } from './panels'
 import { said } from './text'
 import { stepOf } from './mediaStep'
 import { BigPic, closeTo, copyImage, Icon, openFrom, zoomOn } from './ui'
+import { sizeText } from '../../shared/small'
 import './mediabig.css'
 
 type Media = { kind: 'image' | 'video'; name: string; size: number; path: string; src?: string }
-const sizeOf = (n: number) => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // some: the ones it may show, the rest left out (the pictures an answer names among its words: Ai.tsx); none: fallback
@@ -86,7 +86,7 @@ function VideoCard({ chat, m }: { chat: string; m: Media }) {
       )}
       <div className="ai-media-meta small">
         <span className="ai-media-name">{m.name}</span>
-        <span className="muted">{sizeOf(m.size)}</span>
+        <span className="muted">{sizeText(m.size)}</span>
         {src && (
           <button type="button" className="link small" onClick={e => openFrom(e.currentTarget, () => setBig(true))}>
             Big

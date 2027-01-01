@@ -116,7 +116,11 @@ line in the chat (`AiMsg.step`), so it is stored, sent and moved with the chat; 
 calls `botSteps.ts` at the same three moments. A step holds keys, ids, numbers and times only (2 KB at most, `fit`): its
 key (`other` for a tool not in the list: *Used another tool*), a hash of the call's id, how it ended (`ok`, `failed` with a
 reason from a closed list picked by the error's shape, `stopped`, `unknown`), facts from Laki's state (the workspace, its
-PR, the diff's numbers, a command's exit code) and how many arguments aren't shown. A step with no end is `unknown`, never
+PR, the diff's numbers, a command's exit code) and how many arguments aren't shown. One exception, on purpose (F284,
+`stepSay`): `say`, from Bash's `description` (never its `command`) and Read's, Write's and Edit's file name, one line of
+100 characters, paths cut to their last name, nothing where `redact` changes a thing; off with `ai.stepSay` false. A far
+client (`chatFar.ts`: `aiState`, `aiEarlier`, `botChats`, the `ai` event over remote access) gets a bot's tool lines by the tool's
+name alone, and no `say` or `trace`. A step with no end is `unknown`, never
 done: *no result reported* for an ACP agent that says none, *not known: Laki restarted* for one a restart cut (`stepsBack`).
 The work it gave (`to`): the ids in the result, kept only where the state says they're this bot's (a workspace's `fromBot`,
 a tab's `byBot` or `follows`, its batch, its run); none in the result: the one new workspace or tab of its own, else
