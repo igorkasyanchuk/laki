@@ -77,7 +77,7 @@ import * as canvasMod from './canvas.ts'
 import * as metersMod from './meters.ts'
 import { screenReply } from './reply.ts'
 import { hostScan, usageScan, usageScanStop } from './usageScan.ts'
-import * as phoneMod from './phone.ts'; import { asksStop } from './phoneAsks.ts'
+import * as phoneMod from './phone.ts'; import { asksStop } from './phoneAsks.ts'; import { farAnswer, farEvent } from './chatFar.ts'
 import * as tgMod from './telegram.ts'
 import * as slackMod from './slack.ts'
 import * as serversMod from './servers.ts'
@@ -2037,7 +2037,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   // and Laki AI's get them as the view has them
   if ((method === 'settingsSet' || method === 'presetSave') && r && !(c ? own.get(c)?.() : sock && !remote && !core.agentCaller(params?.from)))
     return method === 'settingsSet' ? maskSettings(r as Settings) : maskSettings({ presets: r as Settings['presets'] }).presets
-  return r
+  return remote ? farAnswer(method, params, r) : r // F284
 }
 
 // a request's body, up to max bytes. undefined: the client went away mid-body ('aborted', ECONNRESET), which would
@@ -2304,7 +2304,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
             msg = d.msg
           } else msg = needsMask ? { ev: 'state', view } : (m.json ??= JSON.stringify({ ev: 'state', view }))
         }
-        const text = typeof msg === 'string' ? msg : JSON.stringify(msg)
+        const text = typeof msg === 'string' ? msg : JSON.stringify(far ? farEvent(msg) : msg) // F284
         ws.send(ch ? ch.seal(text) : text) // S14: remote access's, sealed
       },
     }

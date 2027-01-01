@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DOING_TOOLS } from '../src/shared/botDoing.ts'
 import { type BotStep, delegateLine, fit, groupWork, idsIn, resultText, STEP_MAX, type StepState, type StepTo, stepEnd, stepLeft, stepMark, stepOf, stepRows, stepSays, type StepView, stepWords, TO_MAX, whyOf } from '../src/shared/botSteps.ts'
+import { farEvent } from '../src/daemon/chatFar.ts'
+import { redact } from '../src/daemon/share.ts'
 import { workWords } from '../src/renderer/src/readerTurns.ts'
 
 const key = `sk-${'a1B2'.repeat(8)}`
@@ -16,8 +18,8 @@ const line = (step?: BotStep, text = 'laki_pr {}') => ({ text, at: 1000, ...(ste
 const all = (m: ReturnType<typeof line>, v = view()) => [stepWords(m, v), stepSays(m.step), ...stepRows(m, v)].join('\n')
 
 test('U169: no tool, known or not, leaves a word of its arguments, result or error in its step or on the screen', () => {
-  for (const tool of [...DOING_TOOLS, 'laki_new_one', 'mcp__other__laki_diff', 'constructor', '__proto__']) {
-    const s = stepOf(tool, BAD, 'c1', none)
+  for (const clean of [undefined, redact]) for (const tool of [...DOING_TOOLS, 'laki_new_one', 'mcp__other__laki_diff', 'constructor', '__proto__']) {
+    const s = stepOf(tool, BAD, 'c1', { ...none, clean }) // F284: with what a step did on too: none of these is one it may say
     for (const end of [stepEnd(s, { failed: false, text: JSON.stringify({ ...BAD, exit: BAD.cmd }), at: 5 }, none), stepEnd(s, { failed: true, error: Object.values(BAD).join(' '), at: 5 }, none), stepLeft(s, true)]) {
       const said = `${JSON.stringify(end)}\n${all(line(end, `${tool} ${JSON.stringify(BAD)}`))}`
       for (const x of LEAKS) assert.ok(!said.includes(x), `${tool}: ${x} in ${said}`)
@@ -89,4 +91,30 @@ test('U169: who a step gave work to: live from the view, then as it ended; a bot
   const bots = [{ id: 'b2', name: 'Tester', state: 'working' as const, batches: [{ id: 'x1', title: 'Split it', status: 'running' as const }] }] as never as StepView['bots']
   assert.deepEqual([say({ kind: 'bot', bot: 'b2', at: 1 }, view({ bots })), say({ kind: 'batch', id: 'x1', at: 1 }, view({ bots })), say({ kind: 'flow', id: 'r1', ws: 'w1', at: 1 }, view({ flows: [{ id: 'r1', status: 'running' }] }))].map(x => x.slice(0, 3)), [['Tester', 'work', 'working'], ['Split it', 'work', 'working'], ['A workflow in fix-cart', 'work', 'working']])
   assert.deepEqual(say({ kind: 'bot', bot: 'gone', at: 1 }).slice(0, 3), ['Another bot', 'unknown', 'not known'])
+})
+
+test('F284: what a step did: a command by its description, a file by its name, never a path, an address, a secret or the command; nothing for any other tool, nor with the setting off', () => {
+  const on: StepState = { ...none, clean: redact }
+  const rows = (name: string, args: object, st = on) => stepRows(line(stepOf(name, args, 'c', st)), view())
+  assert.deepEqual(rows('Bash', { command: 'npm test -- --token x', description: 'Run the tests\nof the PR' }), ['Ran: Run the tests of the PR', '1 more field isn’t shown'])
+  assert.deepEqual(rows('Read', { file_path: '/Users/ann/private/notes.md', limit: 5 }), ['Read: notes.md', '1 more field isn’t shown'])
+  assert.deepEqual(rows('Edit', { file_path: 'C:\\work\\a b.ts' }), ['Edited: a b.ts'])
+  assert.deepEqual(rows('Bash', { description: 'Copy /etc/hosts, then ~/.ssh/ and "src/app.ts" from https://evil.example/x?k=1' }), ['Ran: Copy hosts, then .ssh and app.ts" from …'])
+  assert.deepEqual(rows('Bash', { description: `Push with ${key}`, command: 'x' }), ['2 fields aren’t shown'], 'a secret: nothing of it')
+  assert.deepEqual(rows('Read', { file_path: `/tmp/${key}/a.txt` }), ['1 field isn’t shown'], 'in its folder: nothing either')
+  for (const [tool, args] of [['Grep', { pattern: 'x', description: 'Look' }], ['laki_bot_run', { command: 'ls', description: 'List' }], ['mcp__x__Bash', { description: 'Hm' }]] as const) assert.ok(!stepOf(tool, args, 'c', on).say, tool)
+  assert.deepEqual(rows('Bash', { command: 'x', description: 'Run the tests' }, none), ['2 fields aren’t shown'], 'the setting off')
+  const long = stepOf('Bash', { description: 'word '.repeat(60) }, 'c', on).say!
+  assert.deepEqual([long.length, long.at(-1)], [100, '…'])
+})
+
+test('F284: a bot’s chat as a far client gets it: a tool line is its tool’s name; its words, Laki’s own lines and Laki AI’s chat as they are', () => {
+  const step = stepOf('Bash', { command: 'ls', description: 'List' }, 'c', { ...none, clean: redact })
+  const chat = [{ role: 'user', text: 'go on', at: 1 }, { role: 'tool', text: 'Bash {"command":"ls"}', at: 2, step }, { role: 'tool', text: '[Laki] Tools\n- x', at: 3, laki: true }] as never
+  const far = farEvent({ ev: 'ai', of: 'bot:b1', chat, delta: { was: 1, drop: 0, from: 1, cut: 0, add: chat } }) as { chat: object[]; delta: { add: object[] } }
+  const { say: _, ...rest } = step
+  assert.deepEqual(far.chat, [chat[0], { role: 'tool', text: 'Bash', at: 2, step: rest }, chat[2]])
+  assert.deepEqual(far.delta.add, far.chat)
+  const own = { ev: 'ai', of: '', chat }
+  assert.equal(farEvent(own), own)
 })

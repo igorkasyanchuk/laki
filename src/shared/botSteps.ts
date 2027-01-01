@@ -1,6 +1,8 @@
 // U169: the history of a bot's steps in its chat: each tool call as a record on its own line (AiMsg.step): which action,
 // when it ended and how, facts from Laki's own state, and who it gave work to with how that went. Keys, ids, numbers and
-// times only: never a word of an argument, a result, a path, an address, an error or the model's text. Built on U167's
+// times only: never a word of an argument, a result, a path, an address, an error or the model's text. One exception, the
+// owner's own ask (F284): `say`, for the tools on SAYS_FROM alone, one line with its paths cut to their last name and
+// nothing at all where redact() finds a secret (stepSay); your own windows' only (chatFar). Built on U167's
 // closed list (botDoing.ts); the daemon keeps the records (daemon/botSteps.ts). Pure: test/bot-steps.test.ts
 import { doingKey, doingLine, doingSays, type DoingView, nameOfWs, short } from './botDoing.ts'
 import type { AiMsg, BotView } from './types.ts'
@@ -13,7 +15,7 @@ export type StepOut = { how: 'done' | 'failed' | 'stopped' | 'gone' | 'unknown';
 export type StepTo = { kind: 'tab' | 'bot' | 'batch' | 'flow'; ws?: string; tab?: string; bot?: string; id?: string; at: number; out?: StepOut }
 // call: a short hash of the backend's id; hid: how many arguments aren't shown; more: delegates left out (STEP_MAX, TO_MAX);
 // lost: it gave work, to whom isn't known
-export type BotStep = { key: string; call: string; end?: number; how?: StepHow; why?: StepWhy; hid?: number; f?: StepFacts; to?: StepTo[]; more?: number; lost?: true }
+export type BotStep = { say?: string /* F284 */; key: string; call: string; end?: number; how?: StepHow; why?: StepWhy; hid?: number; f?: StepFacts; to?: StepTo[]; more?: number; lost?: true }
 
 export const STEP_MAX = 2048 // a step's JSON
 export const TO_MAX = 8
@@ -21,11 +23,29 @@ const OPS = ['add', 'set', 'done', 'give', 'list']
 // the keys that give work to another
 export const GIVES: Record<string, StepTo['kind']> = { start: 'tab', tab: 'tab', message: 'tab', ask: 'tab', bot: 'bot', flow: 'flow', plan: 'batch' }
 // what Laki's state says of an argument (the daemon's: only what this bot may see)
-export type StepState = { ws(args: unknown): string | undefined; project(ref: unknown): string | undefined; preset(name: unknown): string | undefined; facts(ws: string): Pick<StepFacts, 'pr' | 'prState' | 'checks' | 'files' | 'add' | 'del'> }
+export type StepState = { ws(args: unknown): string | undefined; project(ref: unknown): string | undefined; preset(name: unknown): string | undefined; clean?: (text: string) => string /* F284: the daemon's redact; none: no say (the setting off) */; facts(ws: string): Pick<StepFacts, 'pr' | 'prState' | 'checks' | 'files' | 'add' | 'del'> }
 const has = <T extends string>(all: readonly T[], x: unknown): x is T => typeof x === 'string' && (all as readonly string[]).includes(x)
 const objOf = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
 const PR_KEYS = ['pr', 'rerun', 'comment', 'merge', 'ship']
 
+// F284: what a call did in one line, only for these, from the one field named: Bash's own description (never its command),
+// a file's name (never where it is)
+const SAYS_FROM: Record<string, string> = { Bash: 'description', Read: 'file_path', Write: 'file_path', Edit: 'file_path' }
+export const SAY_MAX = 100
+export function stepSay(name: unknown, args: unknown, clean: StepState['clean']): { from: string; say: string } | undefined {
+  const from = typeof name === 'string' && Object.hasOwn(SAYS_FROM, name) ? SAYS_FROM[name] : undefined
+  const raw = from && objOf(args)[from]
+  if (!clean || typeof raw !== 'string' || clean(raw) !== raw) return // a secret's shape anywhere in it: nothing
+  const last = (w: string) => (/:\/\//.test(w) ? '…' : w.replace(/[\\/]+(?=["'`).,;:!?\]]*$)/, '').replace(/^.*[\\/]/, '')) // a web address: not even its end
+  const line = raw.replace(/[\p{C}\s]+/gu, ' ').trim()
+  const say = (from === 'file_path' ? last(line) : line.split(' ').map(w => (/[\\/]/.test(w) ? last(w) : w)).join(' ')).trim()
+  if (!say || clean(say) !== say) return
+  return { from: from!, say: say.length > SAY_MAX ? `${say.slice(0, SAY_MAX - 1)}…` : say }
+}
+// F284: a chat as a far client gets it (remote access, a phone): a tool line by its tool's name alone, an answer without
+// its trace (each call's arguments and result)
+export const farLine = (m: AiMsg): AiMsg =>
+  m.trace ? (({ trace: _, ...rest }) => rest)(m) : m.role !== 'tool' || m.laki ? m : { ...m, text: m.text.split(' ', 1)[0], ...(m.step && { step: (({ say: _, ...rest }) => rest)(m.step) }) }
 export function stepOf(name: unknown, args: unknown, call: string, state: StepState): BotStep {
   const key = doingKey(name, args) ?? 'other'
   if (key === 'other') return { key, call, ...(n => n && { hid: n })(Object.keys(objOf(args)).length) }
@@ -38,8 +58,10 @@ export function stepOf(name: unknown, args: unknown, call: string, state: StepSt
   take('preset', state.preset(a.preset), 'preset')
   if (key.startsWith('task') || key === 'give') take('op', has(OPS, a.op) ? a.op : undefined, 'op')
   if (key === 'rerun') seen.add(key) // its words say it
+  const does = stepSay(name, args, state.clean)
+  if (does) seen.add(does.from)
   const hid = Object.keys(a).filter(k => a[k] !== undefined && !seen.has(k)).length
-  return { key, call, ...(hid && { hid }), ...(Object.keys(f).length && { f }) }
+  return { key, call, ...(does && { say: does.say }), ...(hid && { hid }), ...(Object.keys(f).length && { f }) }
 }
 // why a call failed, by its error's shape: the text itself is never kept
 export function whyOf(error: unknown): StepWhy {
@@ -110,6 +132,7 @@ const lines = (o: { files?: number; add?: number; del?: number }) => (o.files ? 
 const nameOf = (list: { id: string; name?: string }[] | undefined, id?: string) => short(list?.find(x => x.id === id)?.name)
 const PR_SAYS: Record<string, string> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' }
 const CHECK_SAYS: Record<string, string> = { pass: 'its checks pass', fail: 'its checks fail', pending: 'its checks run', cancelled: 'its checks were cancelled' }
+const DID: Record<string, string> = { run: 'Ran', files: 'Read', edit: 'Edited' }
 // an opened step's lines. What's left out is counted, never shown
 export function stepRows(m: Pick<AiMsg, 'step'>, view: StepView): string[] {
   const s = m.step
@@ -118,6 +141,7 @@ export function stepRows(m: Pick<AiMsg, 'step'>, view: StepView): string[] {
   const ws = nameOfWs(view.workspaces.find(x => x.id === f.ws))
   const project = nameOf(view.projects, f.project)
   return [
+    s.say && `${DID[s.key] ?? 'Did'}: ${s.say}`,
     s.why && s.how === 'failed' && `Why: ${WHY_SAYS[s.why]}`,
     ws && `Workspace: ${ws}`,
     project && `Project: ${project}`,
@@ -128,7 +152,7 @@ export function stepRows(m: Pick<AiMsg, 'step'>, view: StepView): string[] {
     s.lost && 'Started, not linked: Laki doesn’t know which one it was',
     s.more && `${s.more} more not listed`,
     s.how === 'unknown' && s.why !== 'restart' && 'No result reported',
-    s.hid && `${s.hid} ${Object.keys(f).length ? 'more ' : ''}${s.hid === 1 ? 'field isn’t' : 'fields aren’t'} shown`,
+    s.hid && `${s.hid} ${s.say || Object.keys(f).length ? 'more ' : ''}${s.hid === 1 ? 'field isn’t' : 'fields aren’t'} shown`,
   ].filter((x): x is string => !!x)
 }
 // a finished run of steps: how long from its first start to its last known end, how many, how many failed (workWords)

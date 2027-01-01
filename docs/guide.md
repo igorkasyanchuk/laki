@@ -3675,6 +3675,8 @@ told once as either gets near.
 **What it does now**: a bot's row, its Board card and its chat say its step in one line, *Checking PR #26 · 12s*; between
 steps, *Working · last: updated its tasks · 3s ago*; with its turn over, what it waits for (*Waiting for fix-cart / claude
 · 4m*). A hover shows its last three steps, each with ✓ or that it didn't work. Only the kind of step is said, never what's in it.
+A step opened in your own window also says what it did, in a line: a command by the bot's own words for it (*Ran: run the tests*),
+a file by its name. Never the command, a path or anything shaped like a secret, and never on a phone (Settings › AI › *What a bot's step did*).
 
 **Its steps**: in its chat, each turn's steps stand in order: the one under way last, with since when, then, once the turn
 is over, one line, *Worked 4 min · 12 steps · 1 failed*, that a click or ⏎ opens. A step opens to what Laki knows of it

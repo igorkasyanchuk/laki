@@ -862,6 +862,9 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
           <Switch className="switch-row" on={ai.show !== false} onChange={v => onChange({ ...ai, show: v ? undefined : false })}>
             <Says title="Show its work" hint="Its window opens when you talk to it (the talk key, Say it), so you see what it does and its Yes / No; and a command it runs at your Yes shows its tab, with what it printed in the chat" />
           </Switch>
+          <Switch className="switch-row" on={ai.stepSay !== false} onChange={v => onChange({ ...ai, stepSay: v ? undefined : false })}>
+            <Says title="What a bot's step did" hint="An opened step in a bot's chat says it in a line: the words the bot gave a command, the name of a file. Never the command, a path or anything shaped like a secret, and never on a phone" />
+          </Switch>
           <Switch className="switch-row" on={!!ai.alerts} onChange={v => onChange({ ...ai, alerts: v || undefined })}>
             <Says title="Important alerts on its own" hint="Off: Laki AI puts an important alert on your screen only when you ask for one in the chat, or Your instructions say when. On: also when it thinks you should know" />
           </Switch>
