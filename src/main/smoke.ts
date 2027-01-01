@@ -779,7 +779,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.pdf-bar', 'page 2 / 2'), 'the second page')
       await click('.pdf .art-note .pdf-goto')()
     }, () => js<boolean>("(() => { const m = document.querySelector('.pdf-mark.lit')?.getBoundingClientRect(), s = document.querySelector('.pdf-scroll').getBoundingClientRect(); return !!m && m.top >= s.top && m.bottom <= s.bottom })()")],
-    ['pdf-off', async () => (await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
+    // U151: the view fills its window, its pages beside it; 9: a whole page in view; G, a page typed past the end: the last
+    ['pdf-pages', async () => {
+      await pdfKey('9')
+      await waitFor(() => js<boolean>("(() => { const s = document.querySelector('.pdf-scroll').getBoundingClientRect(), p = document.querySelector('.pdf-page').getBoundingClientRect(), m = document.querySelector('.art-big').getBoundingClientRect(); return p.height <= s.height && p.height > s.height * 0.85 && document.querySelector('.pdf').getBoundingClientRect().height > m.height * 0.97 })()"), 'a whole page, the view as tall as its window')
+      if (!(await js<boolean>("document.querySelectorAll('.pdf-thumbs button').length === 2 && document.querySelector('.pdf-thumbs [data-page=\"1\"] .art-n')?.textContent === '1'"))) throw new Error('no two pages beside it, the first with its note')
+      await pdfKey('g')
+      await waitFor(() => has('.pdf-page-no'), 'the field')
+      await typeIn('.pdf-page-no', '40')
+      await pdfKey('Enter', '.pdf-page-no')
+    }, async () => (await hasText('.pdf-bar', 'page 2 / 2')) && (await has('.pdf-thumbs [data-page="2"][aria-current="page"]')) && !(await has('.pdf-page-no'))],
+    ['pdf-off', async () => (await pdfKey('0'), await js("document.querySelector('.pdf-scroll').scrollTo(0, 0)"), await nap(100), await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
     // C24, E29: a Word document's text: its heading, its items, its table
     ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table th').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 2"))],
     // U134: words of it selected, Comment, a note: its words lit with a number, Send ready, not sent; Esc keeps what's typed

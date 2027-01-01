@@ -1861,12 +1861,13 @@ say what to change there; the words stay marked with a number, and *Send to the 
 each with the words it's on (marked as the file's text, not yours). ⏎ adds a note, Esc leaves its field with what you
 typed kept, and notes not sent yet are still there when you come back to the file, or after the window reloads.
 
-A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom. To comment:
+A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom, *Fit page* for a whole page at a time, its pages in a column at the side (a
+number there counts a page's notes; the list button hides it) and *page 2 / 9*, a click to type another. To comment:
 *Text* (select words on a page) or *Box* (drag one on a page), then say what to change; each note is numbered on its
 page, and *Send n notes* gives them to the agent in one message, each with its page and place, then the words quoted (a
 box's are the words in it) apart, marked as the PDF's text and not yours. A page with a box on no words (a chart, a scan)
 goes along as a picture with its boxes drawn on. A note shows its quote: click it to read it all,
-the x beside it leaves it out, and its number leads back to its place on the page. Keys, once you're in the PDF: *t* and
+the x beside it leaves it out, and its number leads back to its place on the page. Keys, once you're in the PDF: − + zoom, 0 fits the width, 9 the page, G goes to a page, *t* and
 *b* pick Text and Box, *+* *−* and *0* zoom, ⌘⏎ sends the notes; Esc leaves the note you're writing with its words kept,
 Esc again takes it out. Artifacts show a PDF the same way, its first page as its card's picture; a locked or
 broken one says so on its file card.
