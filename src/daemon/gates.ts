@@ -164,6 +164,7 @@ export const GATES: Record<string, Gate> = {
   botToolTest: { who: 'from', agent: { no: "start a bot's tool (the user's Test in its Settings)" }, remote: 'no' },
   botProcOut: { who: 'from', agent: { no: "read a bot's command's output (the user's Log in its Activity)" }, remote: 'no' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
+  botVaultLog: { who: 'from', agent: { no: "read what a bot's secrets were sent to (Laki's window alone)" }, remote: 'no' }, // S112
   botVaultSet: { who: 'from', agent: { no: "write a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
   leftoverRm: { who: 'from', agent: { no: 'remove a leftover row: the user does' }, remote: 'no' }, // U168
   leftoverBack: { who: 'from', agent: { no: 'bring a leftover row back: the user does' }, remote: 'no' },

@@ -22,6 +22,7 @@ BotTabs.tsx botVaultRm: the button only with the bridge
 BotTabs.tsx botVaultSet: the button only with the bridge
 BotTabs.tsx planCopy: the button only with the bridge
 BotTabs.tsx scheduleSet: New routine, Edit and the switch only with the bridge
+BotTabs.tsx botVaultLog: a secret's requests open from a button only Laki's window draws (bridge)
 Bots.tsx botProcOut: asked only with the bridge
 Conflicts.tsx conflictApply: the window opens only with the bridge
 Conflicts.tsx conflictAsk: the window opens only with the bridge

@@ -72,12 +72,7 @@ export function helperClose(id: string, t: Tab, origin: string) {
   return true
 }
 
-// S14: each secret's last use (a request that went, not one refused): when and to which host, Settings › Vault's line
-export function vaultLast(id: string) {
-  const out: Record<string, { at: number; host: string }> = {}
-  for (const a of read(id)) if (a.kind === 'vault-http' && a.http && a.http.status !== 'refused') for (const n of a.http.names) out[n] = { at: a.at, host: a.http.host }
-  return out
-}
+export const actsOf = read // vaultLog.ts: an older bot's requests with a secret
 // a row Recording mode (a private project's) or a hidden workspace keeps off the page
 const veiled = (a: BotAct) => (ws => hidden(ws) || (!!state.settings?.recording && !!state.projects.find(x => x.id === (a.project ?? ws?.project))?.private))(state.workspaces.find(w => w.id === a.ws))
 // U12: a bot's acts since a time, oldest first (the digest's)

@@ -11,9 +11,10 @@ import { join } from 'node:path'
 import { now } from '../shared/clock.ts'
 import type { Bot, HealthRow } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
-import { botAct, vaultLast } from './botActs.ts'
+import { botAct } from './botActs.ts'
 import { botDir, findBot, turnChat } from './bots.ts'
 import { changed, log, save, state } from './core.ts'
+import { botVaultLog, vaultUsed, vaultUses } from './vaultLog.ts'
 import { keyFiles, keyRead, keyState, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
 import { fetchPublic, loopHost, ownPorts } from './netAddr.ts'
@@ -110,9 +111,9 @@ export function vaultDrop(b: Bot) {
 // laki_bot_vault (its own) and Settings › Vault (the window's): names, notes, sites and May go in the body; never a value
 export function botVault(o: { id?: string; bot?: string }) {
   const b = findBot(o.bot ?? o.id)
-  const last = vaultLast(b.id) // S14: Settings › Vault's last use
+  const used = vaultUses(b.id) // S14, S112: Settings › Vault's last use and count
   const no = (name: string) => (s => s !== 'ok' && { state: s, ...(o.bot && { why: NO_VALUE[s] }) })(stateOf(b, name)) // R365
-  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body, ends, refused }) => ({ name, ...no(name), ...(note && { note }), sites, at, ...(body && { body }), ...(ends && { ends }), ...(refused && { refused }), ...(last[name] && { last: last[name] }) })), where: keysWhere() }
+  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body, ends, refused }) => ({ name, ...no(name), ...(note && { note }), sites, at, ...(body && { body }), ...(ends && { ends }), ...(refused && { refused }), ...used[name] })), where: keysWhere() }
 }
 
 // laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's, with
@@ -187,6 +188,11 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     const u = URL.canParse(at) ? new URL(at) : undefined
     const http = { method, host: all(u?.host ?? ''), path: all(u?.pathname ?? ''), names: named, status, ...(why && { why: all(why).slice(0, 200) }), redirects: hops }
     botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: own ? 'your message' : 'on its own', http })
+    try {
+      vaultUsed(b.id, http, own ? 'your message' : 'on its own') // S112: kept apart from its Activity
+    } catch (e) {
+      log(`bot ${b.id}: a vault request not in its vault's log: ${all((e as Error).message)}`) // as its Activity's: never the request's error
+    }
   }
   const began = now()
   let last = String(o.url ?? '')
@@ -281,4 +287,4 @@ export function scrubOne(name: string, val: string | undefined, text: string) {
 
 // main.ts' api: botVault (its own, or the window's), botVaultSet and botVaultRm (the window's alone: call()), botVaultAsk
 // and botHttp (its own)
-export const vaultApi = { botVault, botVaultSet, botVaultRm, botVaultAsk, botHttp }
+export const vaultApi = { botVault, botVaultLog, botVaultSet, botVaultRm, botVaultAsk, botHttp }

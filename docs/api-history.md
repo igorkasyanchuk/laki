@@ -552,3 +552,4 @@ needs no bump: `settingsSet` keeps any field.
 541: `Project.slow`: its folder hasn't answered since; what the view says of it is from before (R363)
 542: `botVault`'s `state` of a secret with no value now: `missing`, `locked`, `unknown` (R365)
 543: `View.unfinished`, `makingDo`: workspaces cut off while they were made, finished or removed (R191)
+544: `botVaultLog`: what a bot's vault secret was sent to, 100 rows a page, the window's alone; `botVault`'s `uses` and `since` (S112)

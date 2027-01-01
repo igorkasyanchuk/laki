@@ -31,6 +31,11 @@ test("bot tools: `bot` only from its own turn (in the daemon, or its laki mcp's 
     await assert.rejects(rig.rpc(m, { ...p, bot: a.id, botKey: 'not-its-key' }), /only in a bot's chat/, `${m}: a wrong key`)
   }
 
+  // S112: its vault's log is the window's: no CLI, no agent, no bot, no phone (below)
+  const ownCli = (params: object) => fetch(`${at}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.info().token}` }, body: JSON.stringify({ method: 'botVaultLog', params }) }).then(r => r.json())
+  for (const p of [{ id: a.id }, { id: a.id, bot: a.id }, { id: a.id, from: { ws: 'x', tab: 'y' } }]) assert.match((await ownCli(p)).error ?? '', /only Laki's window/)
+  assert.deepEqual((await rig.rpc('botVaultLog', { id: a.id })).rows, [])
+
   // a phone at Answer only: refused, whatever it says
   symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
   await rig.rpc('settingsSet', { remoteMail: 'me@x.dev', remoteLevel: 'answer' })
@@ -40,6 +45,7 @@ test("bot tools: `bot` only from its own turn (in the daemon, or its laki mcp's 
   const far = (method: string, params = {}) => farFetch(`${at}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, origin: url }, body: JSON.stringify({ method, params }) }).then(r => r.json())
   for (const [m, p] of OWN) assert.match((await far(m, { ...p, bot: a.id, botKey: 'x' })).error ?? '', /only in a bot's chat/, `${m} from the phone`)
   assert.match((await far('botTasks', { op: 'add', text: 'from the phone', bot: a.id })).error ?? '', /only in a bot's chat/)
+  assert.match((await far('botVaultLog', { id: a.id })).error ?? '', /remote access/)
 
   // while its turn works, still no call of yours without its key
   or.answers.push({ slow: true })

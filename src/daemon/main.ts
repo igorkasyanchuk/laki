@@ -1962,7 +1962,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if ((method === 'botProcOut' || method === 'botToolTest') && !app) throw new Error(`only Laki's window ${method === 'botProcOut' ? "reads a bot's command's output: its Activity" : "tests a bot's tools: its Settings › Tools"}`)
   if (method === 'preShip' && !app) throw new Error("only Laki's window runs Ship's Quick check")
   if (!app && params && typeof params === 'object' && agentWaits.permWrites(method, params)) throw new Error("only Laki's window sets the permission ceiling or a stored mode (a bot's, a scheduled task's, an action's, a group's) and a project's MCP tool rules") // A85, S81
-  if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
+  if (/^botVault(Set|Rm|Log)$/.test(method) && !app) throw new Error("only Laki's window changes a bot's vault or reads its log: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
   await core.foldersLook(); let r // R363: a far project's facts, 1 s at most

@@ -2456,3 +2456,43 @@ test('A186: a given task keeps what comes after it blocked till it is done there
   assert.deepEqual([(await tasks(a)).filter(x => x.text === 'API three').length, (await row(a, 'API three')).id, (await row(a, 'API three')).gave, await row(b, 'API three')], [1, three.api.id, undefined, undefined])
   assert.deepEqual((await row(a, 'Client three')).after, [three.api.id])
 })
+
+test("S112: what a vault secret was sent to outlives the bot's other activity: its own log, no value and no query, refused ones too; trimmed by rows and days; a page's worth", async t => {
+  const SECRET = 'fake-vault-value-0123456789'
+  const srv = createServer((_, r) => r.end('ok'))
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => (srv.closeAllConnections(), srv.close()))
+  const site = `127.0.0.1:${(srv.address() as AddressInfo).port}`
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Keeper' })
+  await rig.rpc('botVaultSet', { id: b.id, name: 'WEB_TOKEN', sites: site, value: SECRET })
+  const http = (url: string) => (or.answers.push(call('laki_bot_http', { url, headers: { 'x-key': '{{vault:WEB_TOKEN}}' } }), reply({ content: 'Done.' })), rig.rpc('botAsk', { id: b.id, text: 'go' }))
+  await http(`http://${site}/v1/items?q=private-words`)
+  await http('https://example.com/other')
+  const dir = join(rig.data, 'bots', b.id)
+  const file = join(dir, 'vault-log.jsonl')
+  const text = readFileSync(file, 'utf8')
+  assert.equal(text.trim().split('\n').length, 2)
+  assert.ok(!text.includes(SECRET) && !text.includes('private-words'))
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  // 600 other things since: gone from its Activity, not from here
+  writeFileSync(join(dir, 'acts.jsonl'), Array.from({ length: 500 }, (_, n) => `${JSON.stringify({ at: Date.now() + n, kind: 'send', label: `act ${n}` })}\n`).join(''))
+  const s = (await rig.rpc('botVault', { id: b.id })).secrets[0]
+  assert.deepEqual([s.last.host, s.uses], [site, 2])
+  const { rows, more } = await rig.rpc('botVaultLog', { id: b.id, name: 'WEB_TOKEN' })
+  assert.deepEqual([rows.map((r: any) => [r.http.status, r.http.path, r.origin]), more], [[['refused', '/other', 'your message'], [200, '/v1/items', 'your message']], false])
+  assert.deepEqual((await rig.rpc('botVaultLog', { id: b.id, name: 'OTHER' })).rows, [])
+  // old ones and a torn line: gone once 200 are past it, a page is 100
+  const row = (at: number) => `${JSON.stringify({ at, origin: 'on its own', http: { method: 'GET', host: site, path: '/', names: ['WEB_TOKEN'], status: 200, redirects: 0 } })}\n`
+  await rig.stop()
+  writeFileSync(file, `{"at":1\n${Array.from({ length: 250 }, () => row(Date.now() - 200 * 86400e3)).join('')}${Array.from({ length: 1950 }, (_, n) => row(Date.now() - 1e6 + n)).join('')}`)
+  await rig.start()
+  await http(`http://${site}/v2`)
+  assert.equal(readFileSync(file, 'utf8').trim().split('\n').length, 1951)
+  const page = await rig.rpc('botVaultLog', { id: b.id })
+  assert.deepEqual([page.rows.length, page.more, page.rows[0].http.path], [100, true, '/v2'])
+  assert.ok((await rig.rpc('botVaultLog', { id: b.id, before: page.rows.at(-1).at })).rows[0].at < page.rows.at(-1).at)
+})
