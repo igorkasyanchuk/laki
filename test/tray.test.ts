@@ -455,3 +455,16 @@ test('B23: a waiting window in the Inbox: its choices answer it, a form opens; t
   assert.deepEqual([form.tab, form.actions], ['@popup:p2', []], 'a form: no buttons, its click opens it')
   assert.equal(inboxCards([{ ...l[1], tab: '@popup:other' }]).length, 0, "a popup item whose tab isn't its own: none")
 })
+
+test('B38: the Inbox has one row a bot that asks, with its options; a click answers its question, by its id and in its chat; none of its own: its chat opens', () => {
+  const bots = [{ id: 'b1', name: 'Helper', state: 'asks', at: 2, ask: { id: 'q1', text: 'Merge it?', options: ['Yes', 'No'], thread: { id: 't1', title: 'Docs' } } }, { id: 'b2', name: 'Keeper', state: 'asks', at: 1, ask: { id: 'q2', text: 'Type the key', options: [], vault: true } }, { id: 'b3', name: 'Off', off: true, state: 'asks', ask: { id: 'q3', text: 'x', options: ['a'] } }]
+  const v = { ...view([tab({ id: 'w', status: 'waiting' })]), bots } as never
+  const cards = inboxCards(inboxOf(v))
+  assert.deepEqual(cards.slice(1).map(c => [c.key, c.to, c.title, c.body, c.actions.map(a => a.text)]), [
+    ['inbox:bot:q2', 'laki://bots/b2', 'Keeper asks you', 'Type the key', []],
+    ['inbox:bot:q1', 'laki://bots/b1?thread=t1', 'Helper asks you', 'Merge it?', ['Yes', 'No']],
+  ])
+  assert.deepEqual(cards[2].actions[1], { text: 'No', bot: { chat: 'bot:b1:t1', id: 'q1', n: 1 } })
+  assert.equal(stateOf(v).state, 'waiting')
+  assert.deepEqual(inboxCards([{ tab: '', kind: 'ask', title: 'x', body: 'y', bot: { id: '../x', card: 'c', options: [{ n: 0, label: 'a' }] } }]), [], 'not an id')
+})

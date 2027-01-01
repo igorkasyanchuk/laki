@@ -2155,7 +2155,7 @@ notification; click it to jump there. Settings › General picks which (waiting,
 sound, or turns them off; a workspace's or tab's menu mutes just it, and a project's ⋯ › *Mute project* mutes all its
 workspaces (ones made later too: no notifications, sounds, cards, phone pushes, floating bubbles, island cards or Needs you
 count, and the talk pill doesn't offer them; a muted mark by its name). A window an agent there opened still waits for its answer. A workspace a bot starts is muted for you while the bot follows it, but for what the bot can't answer (Bots, below). The Dock icon counts the tabs that wait
-for you or finished while you looked away (muted ones aside); so does Laki's mark in the menu bar, whose menu lists
+for you or finished while you looked away, and each bot that asks you (muted ones aside); so does Laki's mark in the menu bar, whose menu lists
 those tabs (waiting first, with what they ask): a click opens one. Its *New Workspace…* opens the new-workspace page in a
 small window of its own over the app you're in, as the bubbles' + does; *Open Laki* shows the global hotkey beside it,
 and *Screenshot to Laki AI* (on by default) has its item there with its keys.
@@ -2166,7 +2166,7 @@ brought up. It works with *Menu bar click* at *Menu* too; with the icon hidden o
 Settings › General › *Menu bar click* (macOS): *Menu* (the menu above) or *Inbox*: a click opens a panel under the icon
 with every agent waiting on you, oldest first, its question and its choices (1–9 picks one, *Open tab* goes there; an
 edit's diff, a *don't ask again* choice's rule, in the warning color when it's broad, and a command's *?* as on the
-cards on screen),
+cards on screen), each bot that asks you (one row, its choices; *Open its chat* for the rest),
 then the workflow runs that ask you (a confirm by a click only), what's at work and what just finished, each with *Reply* (a line to that agent, sent without bringing up Laki's
 window; a mic too with Settings › Voice › Cloud or Local Whisper) and *Peek* (its last answer in a line, 240 characters
 at most with anything shaped like a secret masked, and the five files it changed most, there in the card; the island's

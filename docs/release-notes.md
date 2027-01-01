@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A PDF, a video or a sound put in a spec is a row with its name and size, and a click opens it in Laki; other files open in Quick Look.
 - In Telegram you can ask several bots at once: a message to one that is busy waits in its line, with *Take back*.
 - A button on a pushed question still works after Laki restarts, as long as the agent still asks the same; one that moved on says so.
+- A bot that asks you counts and shows where an agent does: the Dock, the menu bar and its Inbox (its options answer there), and a bubble.
 
 ## 0.121.0 · Jan 1, 2027
 

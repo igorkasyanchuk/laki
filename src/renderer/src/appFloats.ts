@@ -4,7 +4,7 @@ import { aiOn, botsOn, earconsOn, liveEngineOf, liveOn, type Project, type TabVi
 import { hasCap } from '../../shared/caps'
 import { emojiOf } from '../../shared/icons'
 import { atWorkOf, capFloats, extraName, floatChip, flowChip } from '../../shared/island'
-import { flowWaits, popupWaits } from '../../shared/nextStep'
+import { botWaits, flowWaits, popupWaits } from '../../shared/nextStep'
 import { agentShown, peekOf, plainCards, type TurnThought, turnThought } from '../../shared/tray'
 import { planPair } from '../../shared/todos'
 import { api } from './api'
@@ -98,8 +98,12 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
       .sort((a, b) => Number(freshDone(b.t)) - Number(freshDone(a.t)) || b.at - a.at)
       .filter((x, i) => i < recentN || (doneAlert && freshDone(x.t)))
       .map(({ t, w }) => ({ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: (freshDone(t) ? 'done' : 'idle') as 'idle' | 'done', color: tint(w), last: t.last && `Its last answer: ${t.last.replace(/\s+/g, ' ').trim().slice(0, 300)}`, ...(t.done && { unseen: true }), ...islandOf(t), ...floatMore(w) }))
-    const pool = capFloats([...atWork, ...recent], Math.max(1, fs?.floaterMax ?? 12))
-    const floats = fs?.floater === false ? [] : pool // the talk pill's are the same, with the bubbles off too
+    const max = Math.max(1, fs?.floaterMax ?? 12)
+    const pool = capFloats([...atWork, ...recent], max)
+    // B38: a bot that asks: a circle after the agents that do (edge only: the island's cards answer agents). ponytail: its icon, not its face
+    const bots = !view || fs?.floater === false || fs?.floaterAt === 'notch' ? [] : botWaits(view).map(b => ({ tab: b.tab, name: b.name, project: 'Bot', status: 'waiting' as const, at: b.at, last: b.text || 'asks you', ...((i => i && { face: i })(emojiOf(b.icon))) }))
+    const nAsk = atWork.filter(f => f.status === 'waiting').length
+    const floats = fs?.floater === false ? [] : bots.length ? capFloats([...atWork.slice(0, nAsk), ...bots, ...atWork.slice(nAsk), ...recent], max) : pool // the talk pill's are the same, with the bubbles off too
     const quietNow = (view?.dnd?.until ?? 0) > Date.now()
     const optsBase = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
       menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(voiceRecords(fs?.voice) && { cloudVoice: true }), ...(talkOn && liveOn(fs?.voice, false) && liveEngineOf(fs?.voice) === 'cloud' && { talkLive: { ...(fs?.voice?.maxUtteranceUsd !== undefined && { cap: fs.voice.maxUtteranceUsd }) } }),
@@ -114,7 +118,7 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
     // B23: every window that waits for the pill's spoken pick, bubble or not (Needs you's list), newest first
     const popups = asks.filter(p => p.choices?.length || p.pick).sort((a, b) => b.at - a.at).slice(0, 12).map(p => ({ id: p.id, title: p.title, ...(p.choices && { choices: p.choices }), ...(p.compare && { compare: true }), ...(p.pick && { pick: p.pick }) }))
     const floatOpts = talkOn ? { ...optsBase, talk: pool, ...(popups.length && { popups }) } : optsBase
-    return { floats, floatOpts, floatKey: JSON.stringify([pool, fs?.floater === false, floatColors, optsBase, talkOn, talkOn && popups]) } // B23: a window's coming or going is sent too
+    return { floats, floatOpts, floatKey: JSON.stringify([pool, bots, fs?.floater === false, floatColors, optsBase, talkOn, talkOn && popups]) } // B23: a window's coming or going is sent too
   }, [view, live, tabsByWs, tabById, floatColors, minTick])
   const asking = view?.tabs.filter(t => t.status === 'waiting').map(t => t.id).join(' ') // none: not connected, nothing known
   useEffect(() => void (asking !== undefined && bridge?.asking?.(asking ? asking.split(' ') : [])), [asking]) // asks on screen: an answered one's card goes

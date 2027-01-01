@@ -37,3 +37,12 @@ turned on, `sure` once the badge shows it, `paused` by Pause Once or one you tur
 { recording }`, `settingsSet { broadcast }` (B32: by the same rules) and `dndSet { on | off }`. The tray menu shows *Screen
 shared: … on* (`shareSays`) and *Pause Once* while it holds, the Inbox a *Screen shared* row with *Pause once* (its sum's `share`; `inbox-share`).
 guards.ts `SHARE_PROCS` (CptHost, ScreenSharingAgent, screencapture); a browser's share and mirroring aren't seen.
+
+**Bots that ask** (B38, nextStep.ts `botWaits`): one row a bot, whatever it asks with (botRows.ts: its kept card, A130, or its
+question, *And n more*), the longest waiting first; none for one off or with Notifications: Off; in Recording mode its name
+alone, and none when all it asks is about a private workspace (`veiled`). The one list behind `badgeOf`, the title bar's
+count, `stateOf`, the Dock's count and menu, `inboxOf` and the bubbles. Its tab is `@bot:<id>` (island.ts `BOT_TO`):
+main's `show` opens its chat. The Inbox's options are botRows.ts `askPress`'s (none: a kept card, a secret, one to read in
+full): `ask-act` calls `aiAnswer` and waits 1.5 s at most, which is when a refusal (answered meanwhile) comes; the call itself
+ends with the bot's turn. A bubble (the edge only, after the agents that ask, inside `floaterMax`) opens the chat; it isn't
+in the talk pill's list, and takes no drop or reply.

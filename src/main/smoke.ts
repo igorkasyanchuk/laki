@@ -10,7 +10,7 @@ import { frameNew, SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '..
 import { daemonInfo, dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
-import { addCard, cards, cardWin, dropCards } from './cards.ts'
+import { addCard, cards, cardWin, dropCards, inboxOpen, inboxWin } from './cards.ts'
 import { botWins } from './botWindow.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
 import { PREVIEW } from './guards.ts'
@@ -3356,6 +3356,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("[...document.querySelectorAll('.need-bot .need-acts button')].map(b => b.textContent.trim()).join() === 'Redis,Postgres,Open chat'"), 'its options in Needs you')
       await clickText('.need-bot .need-acts button', 'Postgres')
     }, async () => !(await has('.need-bot')) && (await has('.bots-page')) && (await rpc<{ chat: { ask?: { picked?: string } }[] }>('aiState', { chat: `bot:${(await rpc<View>('state')).bots![0].id}` })).chat.some(m => m.ask?.picked === 'Postgres')],
+    // B38: the same from the menu bar's Inbox: one card for the bot, its option answers it
+    ['bot-inbox', async () => {
+      await rpc('settingsSet', { menuBarClick: 'inbox' })
+      await rpc('botAsk', { id: (await rpc<View>('state')).bots![0].id, text: 'Which database do we take?' })
+      inboxOpen()
+      const k = <T>(code: string) => (inboxWin && !inboxWin.isDestroyed() ? (inboxWin.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
+      await waitFor(async () => (await k<number>("[...document.querySelectorAll('.card')].filter(c => /asks you/.test(c.textContent) && /Redis/.test(c.textContent)).length")) === 1, 'its card in the Inbox, once')
+      writeFileSync(join(dir, 'inbox-window.png'), (await inboxWin!.webContents.capturePage()).toPNG())
+      await k("[...document.querySelectorAll('.card button')].find(b => /Redis/.test(b.textContent)).click()")
+      await waitFor(async () => !(await has('.need-bot')), 'answered')
+      await rpc('settingsSet', { menuBarClick: 'menu' })
+    }, async () => (await rpc<{ chat: { ask?: { picked?: string } }[] }>('aiState', { chat: `bot:${(await rpc<View>('state')).bots![0].id}` })).chat.some(m => m.ask?.picked === 'Redis')],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     // A187, A186: its Tasks: the queue's switch and its line, a task moved up by its grip's arrow
     ['bot-tasks', async () => {

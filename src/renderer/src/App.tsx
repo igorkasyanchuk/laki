@@ -33,7 +33,7 @@ import type { WorkflowItem } from '../../shared/workflow'
 import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
-import { badgeOf, counted, flowWaits, heard, hiddenNow, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
+import { badgeOf, botWaits, counted, flowWaits, heard, hiddenNow, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
 import { POPUP } from '../../shared/island'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
 import { RunCode, type RunIn } from './MarkdownView'
@@ -747,7 +747,9 @@ export function App() {
     const asks = t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') || 'waiting for you' : 'finished'
     return { tab: t.id, label: `${w ? wsName(w) : t.workspace} · ${t.name}: ${asks.replace(/\s+/g, ' ').slice(0, 60)}` }
   })
-  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}${view.burn.of ? `${view.burn.of}'s` : 'all'} agents spent $${view.burn.usd.toFixed(2)} in 10 minutes, cap $${view.burn.cap}${view.burn.top?.[0] ? ` (most: ${view.burn.top[0].name} $${view.burn.top[0].usd.toFixed(2)})` : ''}${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting')), ...(view?.settings.reviewsCount ? view.reviews ?? [] : []).map(r => ({ tab: '', label: `Review #${r.number}: ${r.title.replace(/\s+/g, ' ').slice(0, 60)}` }))]
+  const bots = view ? botWaits(view) : [] // B38
+  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}${view.burn.of ? `${view.burn.of}'s` : 'all'} agents spent $${view.burn.usd.toFixed(2)} in 10 minutes, cap $${view.burn.cap}${view.burn.top?.[0] ? ` (most: ${view.burn.top[0].name} $${view.burn.top[0].usd.toFixed(2)})` : ''}${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })),
+    ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...bots.map(b => ({ tab: b.tab, label: `${b.name} asks: ${b.text.replace(/\s+/g, ' ').slice(0, 60) || 'open its chat'}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting')), ...(view?.settings.reviewsCount ? view.reviews ?? [] : []).map(r => ({ tab: '', label: `Review #${r.number}: ${r.title.replace(/\s+/g, ' ').slice(0, 60)}` }))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
   const trayInfo = view && view.settings.trayState !== false ? (i => (view.settings.recording ? { ...i, who: undefined } : i))(stateOf(view)) : undefined // B19: Recording mode: no tab's name beside the icon
@@ -772,7 +774,7 @@ export function App() {
   const rem = view?.remote
   useEffect(() => bridge?.handoff?.(view?.settings.remoteHandoff && rem?.url ? { url: rem.url, via: rem.via, host: rem.host } : null), [view?.settings.remoteHandoff, rem?.url, rem?.via, rem?.host])
   // the Dock's menu: up to five agents waiting, names only, as the view is drawn (Recording mode's private ones out)
-  const dockList = view ? recorded(view).tabs.filter(t => t.status === 'waiting' && needsYou(t)).slice(0, 5).map(t => ({ ws: t.workspace, tab: t.id, name: (w => (w ? wsName(w) : t.name))(view.workspaces.find(w => w.id === t.workspace)) })) : []
+  const dockList = view ? recorded(view).tabs.filter(t => t.status === 'waiting' && needsYou(t)).slice(0, 5).map(t => ({ ws: t.workspace, tab: t.id, name: (w => (w ? wsName(w) : t.name))(view.workspaces.find(w => w.id === t.workspace)) })).concat(bots.map(b => ({ ws: '', tab: b.tab, name: b.name }))).slice(0, 5) : []
   const dockKey = JSON.stringify(dockList)
   useEffect(() => bridge?.dockMenu?.(dockList), [dockKey])
   // Start Laki at login, offered once as a scheduled task is on (its runs need the daemon, which nothing starts after a

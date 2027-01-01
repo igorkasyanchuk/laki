@@ -24,7 +24,7 @@ import { shareLook, shareOn, tray } from './menu.ts'
 // B11: the held turns' cards up (Risk Hold), the newest last: what the talk pill's keep or undo answers
 export const heldAlerts = new Set<string>()
 export const heldTell = () => talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-held', [...heldAlerts].at(-1) ?? '')
-type NoteAction = { text: string; scope?: string /* a standing permission's choice in full: the card draws its rule */; reply?: boolean; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; flow?: { id: string; n: number; q: string } /* B8: a workflow run's choice */; tool?: { req: string; allow: string }; alert?: { id: string; choice: string } } // tool: an extension's tool call, answered (widgetToolAnswer); alert: laki alert's choice (alertAnswer)
+type NoteAction = { text: string; scope?: string /* a standing permission's choice in full: the card draws its rule */; reply?: boolean; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; bot?: { chat: string; id: string; n: number } /* B38: a bot's question's option */; flow?: { id: string; n: number; q: string } /* B8: a workflow run's choice */; tool?: { req: string; allow: string }; alert?: { id: string; choice: string } } // tool: an extension's tool call, answered (widgetToolAnswer); alert: laki alert's choice (alertAnswer)
 const notes = new Set<Notification>()
 // U176: the ones that go by themselves (guards.ts noteStep), each by its number
 let noteN = 0
@@ -291,6 +291,7 @@ ipcMain.handle('ask-act', async (e, key: unknown, i: unknown, say: unknown) => {
       if (c.tab && a.alert.choice === OPEN_TAB) app.focus({ steal: true }), show(c.tab) // the daemon only selects it: Laki forward too
     }
     else if (a.flow) await rpc('flowAnswer', a.flow)
+    else if (a.bot) await Promise.race([rpc('aiAnswer', a.bot), new Promise(r => setTimeout(r, 1500))]) // B38: it ends with the bot's whole turn; a refusal (answered meanwhile) comes at once
     else await rpc('answer', answerCall(c.tab, a, say))
     if (inboxSender(e)) (inboxList = inboxList.filter(x => x !== c)), sendInbox()
     else dropCards(x => x !== c)

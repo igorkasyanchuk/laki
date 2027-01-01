@@ -2,6 +2,7 @@
 // IPC message (fromApp, from), and the URLs main lets through (open-external, the webviews, the agent browser)
 import { isDevUrl } from '../shared/cert.ts'
 import { realpathSync, statSync } from 'node:fs'
+import { BOT_TO } from '../shared/island.ts'
 import { confirmKnown } from '../shared/confirm.ts'
 export { titleOf } from '../shared/title.ts' // a window's title, cleaned (the bridge's title)
 export { certAsk } from '../shared/cert.ts' // a refused certificate you may trust
@@ -235,10 +236,11 @@ const idOk = (x: unknown) => (typeof x === 'string' && /^[\w-]{1,64}$/.test(x) ?
 export function dockAgents(v: unknown): DockAgent[] {
   if (!Array.isArray(v)) return []
   return v.slice(0, 5).flatMap((a: { ws?: unknown; tab?: unknown; name?: unknown } | null) => {
-    const ws = idOk(a?.ws)
-    const tab = idOk(a?.tab)
+    const bot = typeof a?.tab === 'string' && a.tab.startsWith(BOT_TO) && idOk(a.tab.slice(BOT_TO.length)) ? a.tab : undefined // B38: a bot that asks: its chat (index.ts show)
+    const ws = bot ? '' : idOk(a?.ws)
+    const tab = bot ?? idOk(a?.tab)
     const name = typeof a?.name === 'string' ? a.name.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
-    return ws && tab && name ? [{ ws, tab, name }] : []
+    return ws !== undefined && tab && name ? [{ ws, tab, name }] : []
   })
 }
 // its items by id (main gives each its click): New Task…, the agents waiting, Quiet for an Hour or End Quiet

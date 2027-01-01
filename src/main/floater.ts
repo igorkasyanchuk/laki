@@ -552,6 +552,7 @@ ipcMain.on('floater-menu-tab', (e, tab: unknown) => {
   if (!floater || e.sender !== floater.webContents || typeof tab !== 'string') return
   const f = floats.items.find(x => x.tab === tab)
   if (!f) return
+  if (tab.startsWith(BOT_TO)) return openTab(tab) // B38
   Menu.buildFromTemplate([
     { label: 'Reply…', toolTip: '⌥-click', click: () => replyTo(tab) },
     { label: 'Open tab', click: () => (app.focus({ steal: true }), show(tab)) },
@@ -580,7 +581,7 @@ function replyTo(tab: string) {
   if (voice && !voice.isDestroyed()) return void (sendVoice(voice), voice.focus())
   floater?.webContents.send('floater-voice')
 }
-ipcMain.on('floater-reply', (e, tab: unknown) => floater && e.sender === floater.webContents && typeof tab === 'string' && floats.items.some(x => x.tab === tab) && replyTo(tab))
+ipcMain.on('floater-reply', (e, tab: unknown) => floater && e.sender === floater.webContents && typeof tab === 'string' && floats.items.some(x => x.tab === tab) && (tab.startsWith(BOT_TO) ? openTab(tab) : replyTo(tab)))
 
 // what each of the app's processes holds, for Settings › Resources (by pid; ps has the memory): the window, the frames
 // in it of their own (a JS widget, the video), the preview's page, an agent browser's, the bubbles, the editor. stop:
@@ -696,7 +697,7 @@ ipcMain.on('floater-drop', (e, to: unknown, d: unknown) => {
   if (!drop) return
   if (to === '+') return void quickWin([drop.text?.trim(), ...drop.paths.map(p => (/[\s"'\\]/.test(p) ? JSON.stringify(p) : p))].filter(Boolean).join('\n')) // as withPaths: a quoted one when it has a space
   const f = floats.items.find(x => x.tab === to)
-  if (!f) return
+  if (!f || to.startsWith(BOT_TO)) return // B38: a bot's circle takes none
   dropFor = { tab: to, drop }
   pinTop = hover?.tab === to ? hover.top : pinTop
   pinned = { tab: to }
@@ -723,7 +724,7 @@ ipcMain.handle('floater-drop-send', async (e, tab: unknown, text: unknown) => {
 ipcMain.on('floater-click', (e, tab: unknown) => {
   if (!floater || e.sender !== floater.webContents || typeof tab !== 'string' || floats.at === 'notch') return
   const f = floats.items.find(x => x.tab === tab)
-  if (f) pinGo({ kind: 'click', tab, waiting: f.status === 'waiting' })
+  if (f) pinGo({ kind: 'click', tab, waiting: f.status === 'waiting' && !tab.startsWith(BOT_TO) }) // B38: a bot's opens its chat
 })
 ipcMain.on('floater-pin', (e, ev: unknown) => card && e.sender === card.webContents && pinned.tab && (ev === 'esc' ? pinGo({ kind: 'esc' }) : (to => to && pinGo({ kind: 'to', tab: to.tab }))(askersOf(floats.items, pinWs).find(x => x.tab === ev)))) // B35: another of its askers
 // the pinned card's one-line reply to an agent that asks in words (no menu): typed in now, as your answer. Not send's

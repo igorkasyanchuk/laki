@@ -2,7 +2,8 @@
 // the single thing a workspace needs from you now, from its tabs, its Done check and its PR:
 // the toolbar's button (⌘G) and a chip on its sidebar row. busy: nothing for you yet (an agent works, CI runs), the
 // button says so and the row shows no chip. The palette's *For <workspace>* lists every one that applies; this picks one.
-import { FLOW_ASKS } from './island.ts'
+import { askPress, botRows } from './botRows.ts'
+import { BOT_TO, FLOW_ASKS } from './island.ts'
 import { planNow } from './todos.ts'
 import { type GitOp, type PopupView, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 import type { FlowView } from './workflow.ts'
@@ -127,9 +128,25 @@ export function waitsElsewhere(v: Pick<View, 'workspaces' | 'tabs' | 'projects' 
 export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows' | 'popups' | 'bots'>) {
   const w = veiled(v as View)
   const live = new Set(w.workspaces.filter(heard).map(x => x.id))
-  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length + botCards(w).length
+  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length + botWaits(w).length
 }
-// A130: a bot's cards that wait for your Yes (daemon/ownerAsk.ts), the oldest first: counted, in the Inbox; Needs you has its bot's row
+// B38: the bots that ask you, one each (its kept card, A130, or its question; n: how many more), the longest waiting first:
+// every count, the menu bar's list and Inbox, the Dock's menu, a bubble. One off or with Notifications: Off: none. Recording
+// mode: its name alone (a question may be about a private project). opts: what's pressed there (botRows.ts askPress)
+export type BotWait = { id: string; tab: string /* BOT_TO and its id: a click opens its chat */; name: string; icon?: string; at: number; text: string; thread?: string; ask: string; opts: { n: number; label: string }[] }
+export const botWaits = (v: Pick<View, 'bots'> & { settings?: View['settings'] }): BotWait[] =>
+  (v.bots ?? [])
+    .filter(b => !b.off && b.notify !== 'off')
+    .flatMap(b => {
+      const [r, ...more] = botRows(b)
+      if (!r) return []
+      const bare = !!v.settings?.recording
+      const q = (b.asks ?? (b.ask ? [b.ask] : [])).find(x => x.id === r.id)
+      const opts = bare || b.cards?.some(c => c.id === r.id) ? [] : askPress(q, true, false).options // a kept card: in its chat
+      return [{ id: b.id, tab: BOT_TO + b.id, name: b.name, ...(b.icon && { icon: b.icon }), at: b.cards?.[0]?.at ?? b.at ?? 0, text: bare ? '' : `${r.text ?? ''}${more.length ? ` And ${more.length} more.` : ''}`.trim(), ...(r.thread && { thread: r.thread }), ask: r.id, opts }]
+    })
+    .sort((a, b) => a.at - b.at)
+// A130: a bot's cards that wait for your Yes (daemon/ownerAsk.ts), the oldest first; counted and listed by its bot (botWaits)
 export const botCards = (v: Pick<View, 'bots'>) => (v.bots ?? []).flatMap(b => (b.cards ?? []).map(c => ({ ...c, bot: b.id, name: b.name }))).sort((a, b) => a.at - b.at)
 // M9: the workflow runs that ask you something themselves (an agent's ask in one is its tab's card), the oldest first:
 // Needs you's rows over the rest, and in every count; a muted, archived or Waiting on… workspace's aside. v: veiled

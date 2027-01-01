@@ -2602,7 +2602,12 @@ export function veiled(all: View): View {
     todos: v.todos?.filter(ok),
     reminders: v.reminders?.filter(ok),
     flows: v.flows?.filter(f => ok({ ws: f.ws, project: f.project })),
-    bots: v.bots?.map(b => (b.cards ? { ...b, cards: b.cards.filter(c => !c.ws?.some(x => ws.has(x))) } : b)),
+    bots: v.bots?.map(b => {
+      const out = new Set(b.cards?.filter(c => c.ws?.some(x => ws.has(x))).map(c => c.id))
+      if (!out.size) return b
+      const [cards, asks, ask] = [b.cards!.filter(c => !out.has(c.id)), b.asks?.filter(q => !out.has(q.id)), b.ask && out.has(b.ask.id) ? undefined : b.ask]
+      return { ...b, cards, asks, ask, ...(b.state === 'asks' && !cards.length && !asks?.length && !ask && { state: 'idle' as const }) } // B38: its one question hidden: it asks nothing here
+    }),
     today: v.today && { ...v.today, ws: v.today.ws.filter(x => !ws.has(x.ws)) },
     digest: v.digest && { ...v.digest, rows: v.digest.rows.filter(ok) },
   }

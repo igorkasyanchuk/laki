@@ -183,6 +183,7 @@ test("the Dock's menu: five agents at most, ids and names checked; New Task…, 
   const list = [...Array(7)].map((_, i) => ({ ws: `w${i}`, tab: `t${i}`, name: `  agent\n${i} `.repeat(i === 6 ? 20 : 1) }))
   assert.deepEqual(dockAgents(list).map(a => a.tab), ['t0', 't1', 't2', 't3', 't4'])
   assert.equal(dockAgents(list)[0].name, 'agent 0')
+  assert.deepEqual(dockAgents([{ ws: '', tab: '@bot:b1', name: 'Helper' }, { ws: '', tab: '@bot:../x', name: 'n' }, { ws: '', tab: 't', name: 'n' }]), [{ ws: '', tab: '@bot:b1', name: 'Helper' }], 'B38: a bot by its id')
   assert.deepEqual(dockAgents([{ ws: 'w', tab: 'x y', name: 'n' }, { ws: 'w', tab: 't', name: '' }, { ws: 1, tab: 't', name: 'n' }, null, 'x']), [])
   assert.deepEqual(dockAgents('nope'), [])
   assert.equal(dockAgents([{ ws: 'w', tab: 't', name: 'x'.repeat(200) }])[0].name.length, 60)
