@@ -2534,7 +2534,7 @@ export function SignInStrip({ tab, onAct }: { tab: TabView; onAct: (act: 'open' 
 
 // an MCP server its agent uses that needs a sign-in (the daemon's mcpAuth.ts): a band each. Sign in runs the agent's
 // own login (codex: codex mcp login in a terminal tab, the tab restarted once it's in; claude: /mcp at its prompt)
-export function McpStrip({ tab, onAct }: { tab: TabView; onAct: (name: string, act: 'open' | 'dismiss') => void }) {
+export function McpStrip({ tab, onAct }: { tab: TabView; onAct: (name: string, act: 'open' | 'out' | 'dismiss') => void }) {
   const a = tab.mcpAuth
   if (!a?.names.length) return null
   return (
@@ -2552,6 +2552,9 @@ export function McpStrip({ tab, onAct }: { tab: TabView; onAct: (name: string, a
             </span>
             <button type="button" className={a.login === name ? '' : 'primary'} onClick={() => onAct(name, 'open')} data-tip={tab.preset === 'claude' ? "Claude's own /mcp, at its prompt: pick the server, then sign in" : `codex mcp login ${name}, in a terminal tab`}>
               {a.login === name ? 'Open again' : 'Sign in'}
+            </button>
+            <button type="button" onClick={() => onAct(name, 'out')} data-tip={`Its stored sign-in goes: ${tab.preset} mcp logout ${name}, in a terminal tab`}>
+              Sign out…
             </button>
             <button type="button" className="ib" aria-label="Dismiss" data-tip="Hide this until the agent starts again" onClick={() => onAct(name, 'dismiss')}>
               <Icon name="x" size={12} />

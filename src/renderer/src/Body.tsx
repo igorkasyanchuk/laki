@@ -1,5 +1,6 @@
 // the main area's body (App's .body): the workspace's panes, the file preview, the side panel and Review tab, the
 // empty page, a Browsers page; App's, read from AppCtx
+import { mcpOut } from './mcpOut'
 import { ElicitStrip } from './Elicit'
 import { localUrl } from './termLinks'
 import type { AppCtx } from './appCtx'
@@ -285,7 +286,7 @@ export function bodyOf(app: AppCtx) {
                           onDismiss={() => void call('wsSet', { id: t.workspace, setupFail: null }).catch(fail)}
                         />}
                         <SignInStrip tab={t} onAct={act => void call('signIn', { tab: t.id, act }).catch(fail)} />
-                        <McpStrip tab={t} onAct={(name, act) => void call<{ ws?: string; tab?: string }>('mcpSignIn', { tab: t.id, name, act }).then(r => r.ws && r.tab && (setReveal(x => [...x, r.ws!]), selectTab({ id: r.tab, workspace: r.ws })), fail)} />
+                        <McpStrip tab={t} onAct={(name, act) => void (act === 'out' ? mcpOut(name, t.preset ?? 'claude', t.id) : call<{ ws?: string; tab?: string; none?: string }>('mcpSignIn', { tab: t.id, name, act })).then(r => (r?.none && toast(r.none), r?.ws && r.tab && (setReveal(x => [...x, r.ws!]), selectTab({ id: r.tab, workspace: r.ws }))), fail)} />
                         <WakeStrip tab={t} at={wakeAt(t)} onOff={() => void call('wakeOn', { tab: t.id, off: true }).catch(fail)} onStart={() => void call('wakeOn', { tab: t.id, start: true }).catch(fail)} />
                         <GoalStrip tab={t} onCmd={cmd => void call('send', { target: t.id, text: cmd }).catch(fail)} onOwn={() => void call('goalClear', { tab: t.id }).catch(fail)} onResume={bridge && (() => void call('goalSet', { tab: t.id, resume: true }).catch(fail))} />
                         {!hookHid.includes(t.id) && <HookStrip tab={t} onCopy={copy} onHide={() => setHookHid(h => [...h, t.id])} />}

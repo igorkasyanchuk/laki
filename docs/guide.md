@@ -4401,6 +4401,8 @@ title large at the top and small in the glass head once you scroll.
   without its tools. *Sign in* runs Codex's own `codex mcp login planetscale` for that tab's account in a terminal tab,
   and once it's in, the tab restarts with its chat to reconnect it; on Claude Code it types `/mcp` at its prompt, where
   you pick the server and sign in. × hides it until the agent starts again. *What it sees* marks such a server too.
+  *Sign out…*, there and beside each remote server in *What it sees*, has the agent's own CLI forget its sign-in (`codex mcp
+  logout`, `claude mcp logout`) in a terminal tab, after a confirm; a CLI whose help lists no logout: it says so and does nothing.
 - **Cursor**: an agent like Claude Code and Codex (there already when `cursor-agent` is installed): `cursor-agent` in its
   own terminal tab, started with `--trust` (the worktree is Laki's) and Laki's plugin (`--plugin-dir <data>/cursor-plugin`:
   its hooks tell Laki when a turn starts and ends, its last answer and its chat's id; `~/.cursor` is never written). Its

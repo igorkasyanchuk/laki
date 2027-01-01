@@ -10,6 +10,7 @@ import { older, TESTED } from '../../shared/agentTested'
 import { api, api as daemon, bridge } from './api'
 import { AskDiff } from './Diff'
 import { Group, Says } from './SettingsKit'
+import { mcpOut } from './mcpOut'
 import { acctStyle, Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { ModelPicker, useAgentModels } from './ModelPicker'
 import { BACKENDS, money, tokens } from './Ai'
@@ -1242,6 +1243,7 @@ export function WhatItSees({ agent, projects, project: first, onType, onAsk }: {
   const [c, setC] = useState<AgentContext | null>(null)
   const [cmp, setCmp] = useState<{ of: string; a: { at: string }; b: { at: string }; diff: string }>() // F296: a skill's copies compared
   const [err, setErr] = useState('')
+  const [said, setSaid] = useState('') // C37: how Sign out went
   useEffect(() => {
     let live = true // another project picked meanwhile: this answer is that one's no more
     setC(null)
@@ -1361,6 +1363,7 @@ export function WhatItSees({ agent, projects, project: first, onType, onAsk }: {
             </details>
           )}
           <h4>MCP servers</h4>
+          {said && <p className="muted small" role="status">{said}</p>}
           {agent === 'pi' ? (
             <p className="muted small">None: Pi has no MCP (its own choice: CLI tools and skills instead). Laki reaches it through the laki CLI and its skills.</p>
           ) : c.servers.length ? (
@@ -1379,6 +1382,11 @@ export function WhatItSees({ agent, projects, project: first, onType, onAsk }: {
                     {s.env && ` · env ${s.env.join(', ')}`}
                     {s.headers && ` · headers ${s.headers.join(', ')}`}
                   </span>
+                  {s.url && s.scope !== 'laki' && (agent === 'claude' || agent === 'codex') && (
+                    <button className="ghost sm" onClick={() => void mcpOut(s.name, agent).then(r => r && setSaid(r.none ?? `${s.name}: signing out in the sign in terminal`), (e: Error) => setErr(e.message))}>
+                      Sign out…
+                    </button>
+                  )}
                   {s.scope === 'laki' ? (
                     <span className="muted small"> · in the project's settings: MCP servers</span>
                   ) : agent === 'claude' || s.scope === 'user' ? (

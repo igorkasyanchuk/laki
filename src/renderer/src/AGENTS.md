@@ -190,6 +190,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/BgTasks.tsx` | the status bar's Background chip: what the workspace's claude tabs left running in the background (Bash run_in_background shells, background subagents: meters.ts reads them from each chat), and a card listing them |
 | `src/renderer/src/Bird.tsx` | Bird view (settings.birdView, on unless false; the eye beside Help, ⌘K): every live session at once, grouped by workspace (tiles in masonry columns), each a card with its screen as it is now (the daemon's `screen` |
 | `src/renderer/src/Board.tsx` | The board (the sidebar's ▥, ⌘K, laki://board): every workspace as a card in a column by what it needs next (nextStep.ts boardCol, the row chip's and ⌘G's rules: Working, Answer, Review, Fix, Merge, Done), and Backlog: prompts waiting for a workspace. Start |
+| `src/renderer/src/mcpOut.ts` | C37: Sign out… of one MCP server: asked first, the agent's own logout in a terminal tab |
 | `src/renderer/src/CiLog.tsx`, `ciLog.css`, `logPaths.ts` | V109: a failing check's log: at its first error, F8 to the next, the files it names |
 | `src/renderer/src/PageFilter.tsx`, `pageFilter.css`, `pageScroll.ts` | U159: the Board's and Bird view's filter, and where a page's boxes stood, put back by Back or Forward |
 | `src/renderer/src/TodoCard.tsx` | U186: a Backlog to-do's card on the Board: edited in place (`todoSet`, both texts shown when it changed meanwhile), its menu |
