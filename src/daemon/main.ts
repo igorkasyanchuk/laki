@@ -1107,7 +1107,7 @@ const api = {
   wsTrashTidy: (p: { now?: number }) => wsTrashTidy(p.now), // tests move the clock
   // test/helpers.ts shared(): one daemon for a test file, each test's world as it started (state.json's: no projects,
   // workspaces, tabs, schedules; its settings). ponytail: what modules keep in memory (alerts, scans' caches) stays
-  testReset: async () => {
+  prScans: (p: In<typeof prMod.scansEnded>) => prMod.scansEnded(p), testReset: async () => {
     if (!BORN) throw new Error("a test's daemon only")
     for (const t of [...core.state.tabs])
       try {

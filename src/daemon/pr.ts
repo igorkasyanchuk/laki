@@ -422,6 +422,11 @@ export async function quotaLow(now: number) {
   return true
 }
 // why: its gh calls' reason (ghCount): the timer's, else an event's unless the caller says (refresh, ship, start)
+// E146: a test's (main.ts prScans, a rig's daemon only): scans that ended, the timer's and the others', and how far ahead
+// the timer's clock is for UNPUSHED_EVERY
+const ended = { timer: 0, other: 0 }
+let ahead = 0
+export const scansEnded = (o: { ahead?: number } = {}) => (o.ahead !== undefined && (ahead = o.ahead), { ...ended })
 export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'event'): Promise<void> {
   if (safeOn()) return Promise.resolve() // safe mode: no PR scan (safe.ts)
   if (prScan) {
@@ -434,10 +439,10 @@ export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'ev
   for (const m of [scanFails, requiredAt, scannedAt, unpushedAt, remoteSaid, prNone]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !ws.prNever && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id)?.at ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
-  if (!scanned.length) return Promise.resolve()
+  if (!scanned.length) return bg || ended.other++, Promise.resolve()
   if (quietAt.size > 500) quietAt.clear() // ponytail: archived ones' too; a clear costs each one scan
   const scan = async () => {
-    const looks = bg ? await Promise.all(scanned.map(ws => spare(ws, now).catch(() => ({ spared: false, head: undefined })))) : []
+    const looks = bg ? await Promise.all(scanned.map(ws => spare(ws, now + ahead).catch(() => ({ spared: false, head: undefined })))) : []
     if (bg && prAgain === true) return // your Refresh meanwhile asks for every one, now (R137)
     const go = scanned.filter((_, i) => !looks[i]?.spared)
     const heads = new Map(scanned.map((ws, i) => [ws.id, looks[i]?.head]))
@@ -449,6 +454,7 @@ export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'ev
   }
   prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : scan())).then(() => {
     prScan = null
+    ended[bg ? 'timer' : 'other']++
     for (const q of state.mergeQueues ?? []) if (queueOn(q)) void queueStep(q.project) // each running queue's next step, on what this scan saw
     const again = prAgain
     prAgain = undefined
