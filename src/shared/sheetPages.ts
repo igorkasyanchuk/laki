@@ -44,3 +44,5 @@ const PHONE: Record<string, Partial<SheetSel>> = {
 }
 
 export const sheetSel = (page: string, phone = false): SheetSel | undefined => SEL[page] && { ...SEL[page], ...(phone ? PHONE[page] : {}) }
+// E144: test:ui's art-page: Reload showed the page's new version: there is a frame, another one than before, with its text
+export const frameNew = (now: { same: boolean; text: string } | undefined, want: string) => !!now && !now.same && now.text.includes(want)

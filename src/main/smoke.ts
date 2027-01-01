@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
+import { frameNew, SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
 import { daemonInfo, dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
@@ -165,6 +165,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const setUp = (id: string) => waitFor(async () => !(await named(id)).setup, 'its setup done', 15000)
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
+  let artNew = false // art-page: Reload showed the new version
   let quizTab = ''
   let setupWas: string | undefined // setup-failed's: the demo project's own
   let botAi: Server | undefined // Bots' flow: a fake OpenAI-compatible server on this Mac (Your endpoint), its one answer
@@ -796,20 +797,31 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['art-page', async () => {
       const c = await named('fix-cart-total')
       const f = join(c.storage!, 'reports/tools.html')
-      writeFileSync(f, '<h1>One</h1>')
-      await report('tools.html')
-      await waitFor(() => has('.modal .art-foot .seg'), 'its sizes')
-      await key('3')()
-      await waitFor(() => js<boolean>("document.querySelector('.modal .art-frame').getBoundingClientRect().width <= 390"), 'a phone wide')
-      await js("window.lakiArt = document.querySelector('.modal .art-frame'); 0")
-      await nap(1100) // another second: its time differs
-      writeFileSync(f, '<h1>Two, longer</h1>')
-      await waitFor(() => has('.modal .art-newer'), 'a newer version, said', 15000)
-      if (!(await js<boolean>("window.lakiArt === document.querySelector('.modal .art-frame')"))) throw new Error('it loaded again by itself')
-      await click('.modal .art-newer')()
-      await waitFor(async () => !(await has('.modal .art-newer')), 'reloaded')
-      rmSync(f, { force: true })
-    }, () => js<boolean>("window.lakiArt !== document.querySelector('.modal .art-frame') && delete window.lakiArt")],
+      writeFileSync(f, '<h1>One</h1>'), utimesSync(f, Date.now() / 1000 - 10, Date.now() / 1000 - 10) // the next one is newer, whatever second it lands in
+      artNew = false
+      try {
+        await report('tools.html')
+        await waitFor(() => has('.modal .art-foot .seg'), 'its sizes')
+        await key('3')()
+        await waitFor(() => js<boolean>("document.querySelector('.modal .art-frame').getBoundingClientRect().width <= 390"), 'a phone wide')
+        // E144: what the modal's own frame shows (not its card's still one), and whether it's the element kept before
+        const shown = async () => {
+          const text = await w.webContents.mainFrame.framesInSubtree.find(x => x.url.includes('/tools.html') && !x.url.includes('still=1'))?.executeJavaScript('document.body.innerText').catch(() => undefined) as string | undefined
+          return js<boolean | undefined>("(e => e ? e === window.lakiArt : undefined)(document.querySelector('.modal .art-frame'))").then(same => (same === undefined || text === undefined ? undefined : { same, text }))
+        }
+        await waitFor(async () => (await shown())?.text.includes('One') ?? false, 'the first version')
+        await js("window.lakiArt = document.querySelector('.modal .art-frame'); 0")
+        writeFileSync(f, '<h1>Two, longer</h1>')
+        await waitFor(() => has('.modal .art-newer'), 'a newer version, said', 15000)
+        if (!(await js<boolean>("window.lakiArt === document.querySelector('.modal .art-frame')"))) throw new Error('it loaded again by itself')
+        await click('.modal .art-newer')()
+        await waitFor(async () => frameNew(await shown(), 'Two'), 'another frame, with the new version')
+        artNew = !(await has('.modal .art-newer'))
+      } finally {
+        rmSync(f, { force: true })
+        await js('delete window.lakiArt')
+      }
+    }, async () => artNew],
     // R158: its card's own live page is a picture 3 s after it loaded (no animation, frame or timer goes on)
     ['art-still', async () => {
       await key('Escape')()
