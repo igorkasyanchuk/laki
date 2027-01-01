@@ -1,0 +1,55 @@
+// R363: a project's folder on a disk that stopped answering never holds the daemon's one thread (folderFacts.ts). The rig:
+// LAKI_TEST_FAR makes every project's disk a far one, <data>/test-slow-folder names the folders that don't answer (a read
+// on the thread there takes 5 s)
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fresh, sleep, until } from './helpers.ts'
+
+test('R363: a far folder that stops answering: its last facts stand and say so, other RPCs and the other project go on; trust and a new workspace wait for what it says now', async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_FAR: '1', LAKI_VIEW_FRESH_MS: '0' } })
+  const other = join(rig.home, 'other')
+  execFileSync('git', ['clone', '-q', rig.repo, other], { env: rig.env })
+  const [p, o] = [await rig.rpc('projectAdd', { path: rig.repo }), await rig.rpc('projectAdd', { path: other })]
+  const proj = async (id = p.id) => (await rig.rpc('state')).projects.find((x: any) => x.id === id)
+  assert.equal((await proj()).cfgWait, undefined)
+  writeFileSync(join(rig.repo, '.laki.json'), JSON.stringify({ setup: 'echo one' }))
+  await until(async () => (await proj()).cfgWait, 'its .laki.json waits for a yes')
+  const hash = (await rig.rpc('projectTrust', { id: p.id })).hash
+  // changed on the disk: what's asked next is as it is now, never the kept one
+  writeFileSync(join(rig.repo, '.laki.json'), JSON.stringify({ setup: 'echo two' }))
+  await assert.rejects(rig.rpc('projectTrust', { id: p.id, hash }), /changed since you looked/)
+  await rig.rpc('projectTrust', { id: p.id, hash: (await rig.rpc('projectTrust', { id: p.id })).hash })
+  assert.equal((await proj()).hasSetup, true)
+
+  const slow = join(rig.data, 'test-slow-folder')
+  writeFileSync(slow, p.path)
+  await sleep(50)
+  const t0 = Date.now()
+  await Promise.all([rig.rpc('state'), rig.rpc('ping'), rig.rpc('state')])
+  assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms: the thread was held`)
+  const s = await proj()
+  assert.deepEqual([typeof s.slow, s.hasSetup, s.gone, s.cfgWait], ['number', true, undefined, undefined], 'as it was, since when')
+  const t1 = Date.now()
+  for (let n = 0; n < 5; n++) await rig.rpc('state')
+  assert.ok(Date.now() - t1 < 1000, 'asked once, not at each look')
+  await assert.rejects(rig.rpc('wsNew', { project: p.id, preset: 'none' }), /isn't answering \(since /)
+  await assert.rejects(rig.rpc('projectTrust', { id: p.id }), /isn't answering/)
+  // the other one: as ever
+  writeFileSync(join(other, '.laki.json'), JSON.stringify({ run: 'true' }))
+  await until(async () => (await proj(o.id)).cfgWait, 'its change seen')
+  assert.equal((await proj(o.id)).slow, undefined)
+  assert.ok((await rig.rpc('wsNew', { project: o.id, preset: 'none' })).id)
+  // the disk is gone as Laki starts: up all the same, nothing of it trusted
+  await rig.stop()
+  const t2 = Date.now()
+  await rig.start()
+  assert.ok(Date.now() - t2 < 10_000, 'up')
+  assert.deepEqual((({ slow, gone, hasSetup }) => [typeof slow, gone, hasSetup])(await proj()), ['number', undefined, undefined])
+  // back: read at once
+  rmSync(slow)
+  await until(async () => (x => x.slow === undefined && x.hasSetup)(await proj()), 'back')
+  assert.ok((await rig.rpc('wsNew', { project: p.id, preset: 'none' })).id)
+})

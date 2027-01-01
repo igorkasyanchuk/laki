@@ -348,6 +348,7 @@ export type Project = { chatHistory?: true /* F110: its agents may search its pa
   prHeads?: { shas: Record<string, string>; etag?: string } // #3 pr.new_commits' (inbound.ts): each open PR's head as last read
   root?: string // its repo's first commit, recorded once (folderMove.ts projectRoots): Change folder takes only the same repo
   bare?: true // R5, the view's: its repo's config says core.bare=true (every worktree breaks): the card's Repair (folderMove fixBare)
+  slow?: number // the view's (R363): its folder hasn't answered since; what's shown of it is from before
   gone?: boolean // the view's: its folder isn't there (moved or renamed): the card's Change folder, Check again, Remove project
   github?: boolean // the view's: its origin is on GitHub (core.ts onGitHub): the new-workspace page offers In a codespace
   ghRepo?: string // the view's: that origin's owner/name (#10: an answer's #812 links to it)
@@ -2468,7 +2469,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 540
+export const API = 541
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

@@ -185,6 +185,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgetTrust.ts` | what a Yes holds for: `filesHash`, a repo extension's whole folder (`repoFiles`, `dirHash`), `widgetWhat` |
 | `src/daemon/widgetFiles.ts` | an extension's files read and written, its history and undo, Remix, the trash |
 | `src/daemon/viewFacts.ts` | F273: what a view asks the disk, kept 2 s (`fresh`, `freshDrop`), and what a view costs (`viewCost`, laki doctor) |
+| `src/daemon/folderFacts.ts` | R363: a project's folder on another disk than Laki's data, asked off the thread before its facts are read (`foldersAsk`, `folderNow`, `mayRead`); one that doesn't answer: its last facts, `Project.slow`, no git there (`folderStuck`) |
 | `src/daemon/widgetDev.ts` | runs, mock data and fixtures, `laki widget dev`'s links, `widgetNew`, the checker |
 | `src/daemon/share.ts` | shared tabs: transcripts as what was said, its Markdown and the view-only page; the meters' `meterOf`: a transcript's context and tokens; `permSecrets`: the secrets in a permission ask, masked (X1) |
 | `src/daemon/codespace.ts` | cloud workspaces' gh: a codespace made, waited for, started, stopped, deleted, listed; machine types; its ssh Host entry and `<data>/ssh/config` (`sshF`) |

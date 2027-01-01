@@ -35,7 +35,7 @@ const DATA_UNSAID = new Set([
   'flows', 'sessions', 'projects', // a run's scratch; an agent's own folders (an account's)
   'worktrees', // the first row: ~/.laki/worktrees
   'out.txt', 'opencode.db', '.claude.json', // an agent's own
-  'screens-captured', 'test-disk-full', 'test-disk-low', 'test-load', // the rig's
+  'screens-captured', 'test-disk-full', 'test-disk-low', 'test-load', 'test-slow-folder', // the rig's
 ])
 test("docs/trust.md names what the daemon keeps in the data folder", () => {
   const page = read('docs/trust.md')

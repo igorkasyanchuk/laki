@@ -41,7 +41,7 @@ export function BareRepo({ p, toast, fail }: { p: Pick<Project, 'id' | 'name'>; 
 }
 
 // toast and fail: the window's (Settings has none: the card goes as it's fixed, a failure in a dialog)
-export function FolderGone({ p, toast = () => {}, fail = e => void ask("That didn't work", { text: (e as Error).message, ok: 'OK' }) }: { p: Pick<Project, 'id' | 'name' | 'path'>; toast?: (t: string) => void; fail?: (e: unknown) => void }) {
+export function FolderGone({ p, toast = () => {}, fail = e => void ask("That didn't work", { text: (e as Error).message, ok: 'OK' }) }: { p: Pick<Project, 'id' | 'name' | 'path' | 'slow'>; toast?: (t: string) => void; fail?: (e: unknown) => void }) {
   const change = async () => {
     const path = await bridge!.pickFolder()
     if (path) await api.call<{ unlinked?: string[] }>('folderMove', { project: p.id, path }).then(r => toast(r.unlinked?.length ? `Moved. ${r.unlinked.length} worktree${r.unlinked.length === 1 ? '' : 's'} still unlinked: Relink on each` : `${p.name} is at ${path} now`), fail)
@@ -49,6 +49,15 @@ export function FolderGone({ p, toast = () => {}, fail = e => void ask("That did
   const again = () => void api.call<{ gone: boolean }>('folderMove', { project: p.id }).then(r => toast(r.gone ? `Still nothing at ${p.path}` : `${p.name}'s folder is back`), fail)
   const remove = () =>
     void ask(`Remove project ${p.name}?`, { text: 'Its workspaces leave Laki; its files, wherever they are now, stay.', ok: 'Remove', danger: true }).then(y => void (y && api.call('projectRm', { id: p.id }).then(() => toast(`Removed project ${p.name}`), fail)))
+  if (p.slow)
+    return (
+      <div className="stale-bar" role="status">
+        <Icon name="clock" size={16} />
+        <span data-tip={p.path}>
+          <b>{p.name}'s folder isn't answering</b> since {new Date(p.slow).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: its disk may be offline. What you see of it is from before; Laki asks again every 30 seconds.
+        </span>
+      </div>
+    )
   return (
     <div className="stale-bar" role="alert">
       <Icon name="alertCircle" size={16} />

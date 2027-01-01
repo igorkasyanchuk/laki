@@ -549,3 +549,4 @@ needs no bump: `settingsSet` keeps any field.
 538: `wsRecap`, `Workspace.seen`: where a workspace you left over a day ago stands (F123)
 539: `fileMove`, `fileCopy`, `fileRm`: a file or folder renamed, duplicated, deleted with an Undo (U184)
 540: `replyOwed`, `ScheduleRun.owed`: a /laki answer GitHub hasn't taken yet: its text, and *Post it* again (R361)
+541: `Project.slow`: its folder hasn't answered since; what the view says of it is from before (R363)

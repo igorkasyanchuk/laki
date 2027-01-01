@@ -150,7 +150,7 @@ export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules 
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { hookSpool, netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
-import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { FRESH, fresh, freshDrop, servedKept, viewCost, viewTook } from './viewFacts.ts'
+import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { folderNow, foldersAsk, folderSlow, folderStuck, mayRead } from './folderFacts.ts'; import { FRESH, fresh, freshDrop, keptOf, servedKept, viewCost, viewTook } from './viewFacts.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
 import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
@@ -890,7 +890,7 @@ const mtimeOf = (f: string) => statSync(f, { throwIfNoEntry: false })?.mtimeMs ?
 export function pictureOf(p: Project) {
   if (p.host || p.kind) return ''
   const had = pictures.get(p.path) // by its folder: an id is given again to the next project of that name
-  if (had && mtimeOf(had.file) === had.mtime) return had.url
+  if (!mayRead(p.path) || (had && mtimeOf(had.file) === had.mtime)) return had?.url ?? ''
   const at: { file?: string } = {}
   const url = pictureIn(p.path, at)
   const file = at.file ?? p.path
@@ -899,7 +899,7 @@ export function pictureOf(p: Project) {
 }
 function projectView(p: Project, cfg?: ProjectConfig) {
   if (p.kind) return p
-  const disk = <T>(what: string, read: () => T) => fresh(`${p.path}|${what}`, FRESH, read) // F273
+  const may = mayRead(p.path), disk = <T>(what: string, read: () => T, none?: T) => (may ? fresh(`${p.path}|${what}`, FRESH, read) : ((keptOf(`${p.path}|${what}`) as T | undefined) ?? none)) // F273; R363
   const c = cfg ?? projectConfig({ project: p.id } as Workspace), h = cfgWait(p), pic = p.picture === false ? '' : pictureOf(p)
   return {
     ...p, root: undefined, // Project.root: folderMove.ts' same-repo check, not the window's
@@ -909,11 +909,14 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(!p.host && p.git !== false && disk('subs', () => existsSync(join(p.path, '.gitmodules'))) && { hasSubmodules: true }),
     ...((b => b && { branchPrefix: b })(ownPrefix(p))),
     ...(c.prompts?.length && { repoTemplates: c.prompts }), ...(b => b?.length && { cfgBad: b })(cfgRead(p).bad),
-    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !disk('there', () => existsSync(p.path)) && { gone: true }), ...(!p.host && !p.kind && disk('bare', () => bareSet(p.path)) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
+    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !disk('there', () => existsSync(p.path), true) && { gone: true }), ...((s => s && { slow: s })(p.host ? undefined : folderSlow(p.path))), ...(!p.host && !p.kind && disk('bare', () => bareSet(p.path)) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
     ...(inRepo(p) && { memory: disk('memory', () => memoryOf(p)), notes: disk('notes', () => notesOf(p)) }),
   }
 }
 
+// R363: a far project's facts read again (folderFacts.ts), true when any is news; each one's that are older than ms
+const factsWas = new Map<string, string>(), factsRead = (path: string) => (p => !!p && (freshDrop(`${path}|`), promptsSeen.delete(path), (now => now !== factsWas.get(path) && !!factsWas.set(path, now))(JSON.stringify({ ...projectView(p), c: cfgRead(p).h }))))(state.projects.find(p => !p.host && !p.kind && p.path === path))
+export const foldersLook = (ms = FRESH) => foldersAsk(state.projects.flatMap(p => (p.host || p.kind || p.archived ? [] : [p.path])), ms, factsRead, changed)
 export function view(): View {
   const status = new Map(state.tabs.map(t => [t.id, statusOf(t)]))
   for (const t of state.tabs) noteStatus(t, status.get(t.id)!)
@@ -1023,7 +1026,7 @@ export function changed() {
     const v = view()
     const built = performance.now() - t0
     if (servedKept()) lookAgain ??= setTimeout(() => ((lookAgain = undefined), changed()), FRESH).unref()
-    for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
+    void foldersLook(); for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now
     const busyWs = new Set(v.tabs.filter(t => t.status === 'running' && tracked(t)).map(t => t.workspace))
     for (const w of state.workspaces) worked(w.id, busyWs.has(w.id)) // an agent's: a shell's command isn't
@@ -1261,7 +1264,7 @@ export function noNested(at: At, args: string[]) {
 export async function exec(at: At, cmd: string, args: string[], { why, ...o }: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv /* this Mac's only */; why?: string /* a gh's reason (ghCount) */ } = {}) {
   if (cmd === 'gh') ghCount(args, why)
   if (cmd === 'git') args = noNested(at, args)
-  if (!at.host) return ghRun(at, cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o }) // C52: as its project's account
+  if (!at.host) return folderStuck(at.path), ghRun(at, cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o }) // C52: as its project's account
   const h = await hostUp(at.host)
   return slot(at.host, () => run('ssh', [...sshOpts(at.host!), at.host!, `export PATH=${q(h.path)}; cd ${q(at.path)} && exec ${[cmd, ...args].map(q).join(' ')}`], { maxBuffer: 64 << 20, ...o }))
 }
@@ -1326,7 +1329,7 @@ export function allocPort() {
 const cfgSeen = new Map<string, { sig: string; c: ProjectConfig; h: string; bad?: string[] }>()
 function cfgRead(p: Project): { c: ProjectConfig; h: string; bad?: string[] /* C66 */ } {
   if (p.host) return (c => ({ c, h: cfgHash(c), bad: hostCfgBad.get(`${p.host}:${p.path}`) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
-  const f = join(p.path, '.laki.json')
+  const f = join(p.path, '.laki.json'); if (!mayRead(p.path)) return cfgSeen.get(f) ?? { c: {}, h: '' } // R363: nothing read yet: nothing of it trusted
   const st = statSync(f, { throwIfNoEntry: false })
   const pr = promptFiles(p)
   const sig = `${st ? `${st.mtimeMs}:${st.size}` : ''}|${pr.map(x => `${x.name}:${x.at}:${x.size}`).join(',')}`
@@ -3006,7 +3009,7 @@ export function tabReopen(p: { ws: string; index?: number; from?: { ws?: unknown
 // hosts.ts' ghRepoOf asks git itself before gh
 const ghOrigin = new Map<string, { at: number; on: string }>()
 export function onGitHub(path: string): string { // its owner/name, '' when not on GitHub
-  const f = join(path, '.git', 'config')
+  const f = join(path, '.git', 'config'); if (!mayRead(path)) return ghOrigin.get(path)?.on ?? ''
   const at = statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0
   const had = ghOrigin.get(path)
   if (had?.at === at) return had.on
@@ -3147,7 +3150,7 @@ export async function wsNew(o: NewWs): Promise<Workspace> {
   }
 }
 async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace> {
-  const proj = findProject(o.project)
+  const proj = findProject(o.project); if (!proj.host && !proj.kind) await folderNow(proj.path, () => factsRead(proj.path), changed) // R363: as it is now, or why not
   if (proj.kind === 'scratch') o = { ...o, local: true, another: true, pr: undefined, base: undefined, codespace: undefined } // a folder of its own each
   if (proj.archived) throw new Error(`${proj.name} is archived: bring it back first (Settings › Archived projects)`)
   if (typeof o.name !== 'string') o = { ...o, name: undefined } // an RPC's number or object: no name (slug and trim take text)
@@ -3337,7 +3340,7 @@ export function runSetup(ws: Workspace, setup: string, agent?: string, cause: Ca
 // trusted, and the workspaces made meanwhile get their copy and setup (setupWait)
 export async function projectTrust(o: { id: string; hash?: string }) {
   const p = findProject(o.id)
-  if (p.host) await readHostCfg(p)
+  await (p.host ? readHostCfg(p) : folderNow(p.path, () => factsRead(p.path), changed))
   const c = fileCfg(p)
   const hash = cfgHash(c)
   if (o.hash === undefined) return { hash, text: JSON.stringify(c, null, 2), trusted: !cfgWait(p), refused: Object.keys(c.env && typeof c.env === 'object' ? c.env : {}).filter(repoEnvNo) } // nothing to trust: as good as trusted

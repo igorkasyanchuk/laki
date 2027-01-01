@@ -309,7 +309,7 @@ core.adoptLoginPath(!!process.env.LAKI_FROM_APP) // the app's: its login shell's
 // the Keychain's values read together, not one sync spawn each as the state loads; the state only parsed here (readJson
 // would set an unreadable one aside before core.load's own handling of it)
 if (keychainOn()) await (st => kcWarm([...envNames(st), ...(Array.isArray(st?.settings?.inHooks) ? st.settings.inHooks.map((h: { name?: unknown }) => hookKey(String(h?.name))) : []), 'openrouter', 'endpoint', 'widget-secrets', 'telegram', ...vaultMod.vaultNames(st), ...quotaNames(st), ...keptNames(st)]))((() => { try { return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')) } catch {} })()) // webhooks' secrets too; R2: bots' vaults, quota sources' tokens and kept secrets, never a sync spawn each later
-core.load(); scrollbackSet(core.state.settings?.scrollback); keySweep() // key files still in plain text: into the Keychain now (keychain.ts), not at their first read
+core.load(); await core.foldersLook() /* R363 */; scrollbackSet(core.state.settings?.scrollback); keySweep() // key files still in plain text: into the Keychain now (keychain.ts), not at their first read
 const BORN = inRig() ? structuredClone(core.state) : undefined // testReset's: the state this test daemon started with
 alertsLoad(), core.copySaid() // the notices kept, and what waited as the last daemon went (alerts.ts); R117: a state.json gone or unreadable
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
@@ -1965,7 +1965,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
-  let r
+  await core.foldersLook(); let r // R363: a far project's facts, 1 s at most
   let ran = false // its method began: a throw after is its error, before it a gate's refusal (toolDays.ts)
   try {
     if (sock) agentNo(method, params ?? {})
