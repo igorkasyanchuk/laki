@@ -38,7 +38,7 @@ import { AGENT_NAMES, agentBin, FORK_HELD, endpointOk, MASK, type TurnMark, LABS
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
+  type McpNow, type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import { ownPriceOk, priceYours } from '../shared/prices.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
 import { maskPrompt, promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
@@ -272,7 +272,7 @@ export type Runtime = {
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; stopKey?: number /* its last Esc or ⌃C: escAt's, kept past a hook (sweepRunning) */; stopTold?: number /* the one followStopped told of */; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
-  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { restarted?: true /* R193 */; id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
+  mcpNow?: McpNow; published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { restarted?: true /* R193 */; id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
   // changes: what its last turn changed (turns.ts); secret: what it asks you for (secrets.ts, laki secret); asked: its last prompt (claude's UserPromptSubmit,
@@ -822,7 +822,7 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(sleeping && { asleep: true }),
     ...(queued.has(t.id) && !dormant.has(t.id) && { queued: true }),
     ...(r.progress && { progress: r.progress }),
-    ...(r.compacting && status === 'running' && { compacting: true }), ...(r.phase && status === 'running' && { phase: r.phase }), ...(r.team && status === 'running' && { team: r.team }),
+    ...(r.compacting && status === 'running' && { compacting: true }), ...(r.phase && status === 'running' && { phase: r.phase }), ...(r.mcpNow && status === 'running' && { mcpNow: r.mcpNow }), ...(r.team && status === 'running' && { team: r.team }),
     ...(r.suggest && idle && { suggest: r.suggest }),
     // what it left: a secret asked for, its changes, its marks, its plan
     ...(r.secret && { secret: r.secret }),

@@ -30,6 +30,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Compare shows each racer's check, time and cost, and the files only it changed, each with its diff.
 - Fix failing CI re-runs a job once by itself when its runner, the network or a known flaky test failed it, and wakes the agent only if it fails again.
 - A branch that conflicts with its base only in a lock file is merged by Laki itself: it makes the lock file again, with an Undo, and asks the agent only when that fails.
+- The Reader shows how far a long MCP call is, when its server says so.
 
 ## 0.121.0 · Jan 1, 2027
 

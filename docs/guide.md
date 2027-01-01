@@ -2962,6 +2962,8 @@ the box to change and send again (nothing is undone: it never answered). While C
 rate limit, an overloaded server), the Reader says so under the chat: its try, the wait left, why; the tab says
 *Retrying…*. A running turn with nothing new in its chat for 15 seconds says so over the box: *Thinking · 23s · last:
 Read cart.ts*, its dot breathing, and *Stop (Esc)* (or Esc in the empty box) stops the turn as Esc in its terminal.
+A long call of an MCP server Laki shares (*One process for every agent*) that reports its progress shows it there at once:
+*linear_search · 62 of 80 · searching open issues*.
 When Claude Code asks several questions at once, ← and → (outside a text field) go between them on the
 Reader's card and the Needs you card, your answers kept, as in its terminal. The card says where you are and how many
 are answered (*2 of 4 · 1 answered, 1 skipped*); *Skip* leaves a question unanswered for Claude to decide, and

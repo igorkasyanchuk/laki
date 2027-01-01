@@ -43,3 +43,6 @@ C55: the server's `tools/list`, `prompts/list`, `resources/list` and `resources/
 nested ones too, never over a name (the agent calls back with it) nor a schema's `default`, `const`, `enum` or `examples`.
 What went, by item, is the stat's `hidden` (`HiddenIn`, since its process started; an item once, however many agents
 ask), Settings' line (`hiddenSays`) and one line in daemon.log per new count. A bot's tools' *Test* (`botToolTest`) runs the same, and its turns get them so (`toolGate`, `cleanAnswer`).
+- C36: a `notifications/progress` on its way to the agent whose call it is (one with a progressToken) is also on that tab's view while its turn
+  runs: `TabView.mcpNow` (`shared/mcpNow.ts` `mcpNowOf`: the tool, how far, one plain line of the server's message), the last word, a push in 250 ms at
+  most (`far`), gone with the answer. The Reader's quiet line draws it (`mcpNowText`); nothing said: the line as ever.
