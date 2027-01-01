@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { inScope, limitMark, overlaps, retryReset, stepActive, stepOver, sweptGap, validateBatch } from '../src/daemon/botBatch.ts'
+import { dayOf } from '../src/daemon/share.ts'
 import { writeNoFollow } from '../src/daemon/storageIO.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
@@ -1059,8 +1060,7 @@ test('W58: a step over a spend cap is paused, not failed on time, and nothing ne
   await rig.stop()
   const file = join(rig.data, 'state.json')
   const st = JSON.parse(readFileSync(file, 'utf8'))
-  const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date())
-  Object.assign(st.bots[0], { cap: 1, spent: { day, usd: 5 } })
+  Object.assign(st.bots[0], { cap: 1, spent: { day: dayOf(Date.now()), usd: 5 } })
   writeFileSync(file, JSON.stringify(st))
   await rig.start()
   const row = async () => (await rig.rpc('state')).bots[0].batches[0]
