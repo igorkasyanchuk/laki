@@ -202,7 +202,7 @@ function readsOwn(method: string, p: Params, me: string) {
   if ((p.ws !== undefined || p.tab === undefined) && !check(String(p.ws ?? ''), core.findWs(String(p.ws ?? '')))) throw no()
   if (p.tab !== undefined && !check(String(p.tab), core.findWs(core.findTab(String(p.tab)).workspace))) throw no()
 }
-const PLAN_OWN = new Set(['planEdit', 'planFile', 'planFileRm', 'planGet', 'planList', 'planNew', 'planRm', 'planSave', 'planUndo', 'planUpload', 'planWrite'])
+const PLAN_OWN = new Set(['planEdit', 'planFile', 'planFilePath', 'planFileRm', 'planGet', 'planList', 'planNew', 'planRm', 'planSave', 'planUndo', 'planUpload', 'planWrite'])
 // E27: a field of a projectSet or a wsSet that isn't an agent's to change (one nobody listed among them)
 const notOurs = (method: string, p: Params) => Object.keys(p ?? {}).find(k => p[k] !== undefined && !['id', 'from', 'caller'].includes(k) && !(method === 'wsSet' ? AGENT_WS_OK : AGENT_PROJECT_OK).has(k))
 export function agentNo(method: string, p: Params) {

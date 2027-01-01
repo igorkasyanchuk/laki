@@ -554,3 +554,4 @@ needs no bump: `settingsSet` keeps any field.
 543: `View.unfinished`, `makingDo`: workspaces cut off while they were made, finished or removed (R191)
 544: `botVaultLog`: what a bot's vault secret was sent to, 100 rows a page, the window's alone; `botVault`'s `uses` and `since` (S112)
 545: `widgetWhat`'s `since`: what changed in a repo's extension since you last turned it on (S113)
+546: `planFilePath`: a spec's attachment to open: its path, size, kind, a PDF's pages or a video's and a sound's bytes (U308)

@@ -2536,7 +2536,7 @@ page alone in the window, without the sidebar; the width button beside it goes n
 diagram's editor Esc does nothing, ⌘S saves, and *Close* asks before dropping changes. Each is a folder outside your repo and its worktrees,
 `<data>/plans/<project>/specs|brainstorms/<name>/`: `spec.json` (the editor's), `README.md` (the same as Markdown,
 written on each save: what agents read; a diagram is its nodes and edges, with its picture in `files/`) and the files
-beside them. A README.md changed by someone else (an agent writing the file) since: the spec asks *Load it* or *Keep mine*; loading it keeps every drawing and attachment whose text is still there.
+beside them. A README.md changed by someone else (an agent writing the file) since: the spec asks *Load it* or *Keep mine*; loading it keeps every drawing and attachment whose text is still there. A file you paste or drop goes in the spec's `files/`: a picture shows in the text, a PDF, video or sound is a row that opens in Laki with a click (another kind, or one too big: macOS's Quick Look).
 
 To hand one to an agent: a spec's *Start* opens the new-workspace page with a prompt naming its README.md (pick the
 agent, change the words, create); *Copy for a prompt* copies a line naming its README.md, to paste into any agent's

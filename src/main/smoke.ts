@@ -888,6 +888,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.out-json .jv'), 'the tree')
       await js("document.querySelector('.plan-out').scrollIntoView()")
     }, () => hasText('.out-csv td', 'team')],
+    // U308: a video put in a spec is a row with its name and size; a click opens it over the page
+    ['spec-attach', async () => {
+      const at = { project: mention.project, kind: 'spec' as const, slug: (await rpc<{ slug: string }>('planNew', { project: mention.project, kind: 'spec', title: 'With a clip', text: 'See it.' })).slug }
+      const { path } = await rpc<{ path: string }>('planUpload', { ...at, name: 'clip.mp4', data: Buffer.from('not really one').toString('base64') })
+      await rpc('planSave', { ...at, blocks: [{ type: 'paragraph', content: 'See it.' }, { type: 'video', props: { url: path, name: 'clip.mp4' } }], markdown: `See it.\n\n[clip.mp4](${path})\n` })
+      await link(`laki://specs/${at.project}/spec/${at.slug}`)()
+      const row = ".bn-block-content[data-content-type='video'][data-url^='files/']"
+      await waitFor(() => has(row), 'its row')
+      const said = await js<string>(`(e => getComputedStyle(e, '::before').content + getComputedStyle(e, '::after').content)(document.querySelector("${row}"))`)
+      if (!/clip\.mp4.*14 B · Open/.test(said)) throw new Error(`its row says ${said}`)
+      if (await js<boolean>(`parseFloat(getComputedStyle(document.querySelector("${row}"), '::before').height) < 8`)) throw new Error('its name has no height')
+      await click(row)()
+      await waitFor(() => has('.modal .plan-shown video'), 'its viewer')
+      await key('Escape')()
+    }, async () => !(await has('.modal .plan-shown')) && (await has('.editor-wrap .bn-editor'))],
     ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
     // U181: ⌘F puts the caret in the page's filter; Esc in it, empty, gives the keys back to the page

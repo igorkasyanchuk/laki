@@ -421,6 +421,7 @@ export const GATES: Record<string, Gate> = {
   ping: { who: 'open', agent: 'ok', remote: 'answer', read: true, client: { scope: 'read', ws: null } },
   planEdit: { who: 'from', agent: 'own', remote: 'full' },
   planFile: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  planFilePath: { who: 'from', agent: 'own', remote: 'answer', read: true }, // U308
   planFileRm: { who: 'from', agent: 'own', remote: 'full' },
   planGet: { who: 'from', agent: 'own', remote: 'answer', read: true },
   planList: { who: 'from', agent: 'own', remote: 'answer', read: true },
@@ -793,7 +794,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state wsOverview historyFind aiMedia botVault botCost limits screen diff prList prRead planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
+export const READ_METHODS = new Set('state wsOverview historyFind aiMedia botVault botCost limits screen diff prList prRead planList planGet planFile planFilePath flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method

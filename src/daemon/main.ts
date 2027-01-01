@@ -108,7 +108,7 @@ import { boxAccountState, boxTokenSaved, claudeToken, tokenSavedAt, tokensEnding
 import { ctxSaid } from '../shared/ctxWindow.ts'; import { batteryTick } from './battery.ts'; import { leadAccount, accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
-import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
+import { planCopy, planEdit, planFile, planFilePath, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
 import { historyFind } from './history.ts'
 import { proveTidy, testProve } from './prove.ts'; import { baseTidy } from './baseRun.ts'
@@ -1044,7 +1044,7 @@ const api = {
   planCopy: (p: In<typeof planCopy>) => (r => ({ ...r, ...(r.kind === 'spec' && { prompt: specPrompt(r) }) }))(planCopy(p)), // A23: a page into a project's specs (a bot's own, or the window's)
   planGet: (p: In<typeof planGet>) => planGet(p),
   planSave: async (p: In<typeof planSave> & { from?: unknown }) => (await rmAsk(p, `overwrite the ${p.kind === 'brainstorm' ? 'brainstorm' : 'spec'} ${String(p.slug ?? '').slice(0, 80)}`, "Its README.md is written over with what the agent sends, and laki plan edit's undo goes."), planSave(p)), // the editor's save; an agent's asks you (laki plan write and edit are its own)
-  planFile: (p: In<typeof planFile>) => planFile(p),
+  planFile: (p: In<typeof planFile>) => planFile(p), planFilePath: (p: In<typeof planFilePath>) => planFilePath(p),
   planUpload: (p: In<typeof planUpload>) => planUpload(p),
   planWrite: (p: In<typeof planWrite>) => planWrite(p), // MCP's and Laki AI's laki_plan_write: never the editor's own files
   planEdit: (p: In<typeof planEdit>) => planEdit(p), // laki_plan_edit: the spec or brief itself, undone by planUndo

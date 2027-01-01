@@ -12,7 +12,8 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { PLAN_KINDS, type Plan, type PlanFile, type PlanKind, specsOn } from '../shared/types.ts'
 import { findProject, save, slug, state } from './core.ts'
 import { dir } from './dir.ts'
-import { IMAGES } from './files.ts'
+import { IMAGES, MEDIA_MAX } from './files.ts'
+import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
 import { fileGone } from './unsavedFiles.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 
@@ -338,6 +339,27 @@ export function planFile(o: Ref & { path: string }) {
   on(o.project)
   unveiled(o)
   return fileIn(folderOf(o), o.path)
+}
+// U308: an attachment of it, to open in Laki: where it is, its size and kind (by its name), and what its viewer draws: a
+// PDF's pages (a Mac's), a picture's, a video's or a sound's bytes up to MEDIA_MAX. None of it: macOS's Quick Look, or Finder
+const MEDIA: Record<string, readonly ['image' | 'video' | 'audio', string]> = { // IMAGES beside it, as it's asked: files.ts may not be loaded yet here
+  mp4: ['video', 'video/mp4'], m4v: ['video', 'video/mp4'], mov: ['video', 'video/quicktime'], webm: ['video', 'video/webm'],
+  mp3: ['audio', 'audio/mpeg'], m4a: ['audio', 'audio/mp4'], wav: ['audio', 'audio/wav'], ogg: ['audio', 'audio/ogg'], flac: ['audio', 'audio/flac'],
+}
+export async function planFilePath(o: Ref & { path: string }): Promise<{ path: string; size: number; kind: 'pdf' | 'image' | 'video' | 'audio' | 'file'; pdf?: PdfDoc; src?: string }> {
+  on(o.project)
+  unveiled(o)
+  const folder = folderOf(o)
+  const rel = String(o.path ?? '')
+  const abs = inside(folder, rel)
+  if (!relative(folder, abs).startsWith(`files${sep}`)) throw new Error(`${rel}: not one of its files/`)
+  const st = lstatSync(abs, { throwIfNoEntry: false })
+  if (!st?.isFile()) throw new Error(`${rel} isn't there${st ? ' as a file' : ': moved or deleted?'}`) // a link isn't followed
+  const ext = extname(abs).slice(1).toLowerCase()
+  const at = { path: abs, size: st.size }
+  if (ext === 'pdf') return { ...at, kind: 'pdf', ...(process.platform === 'darwin' && st.size <= PDF_MAX && { pdf: await pdfOf(abs, st).catch(() => undefined) }) } // one it can't draw: Quick Look says why
+  const m = IMAGES[ext] ? (['image', IMAGES[ext]] as const) : MEDIA[ext]
+  return m ? { ...at, kind: m[0], ...(st.size <= MEDIA_MAX && { src: `data:${m[1]};base64,${readFileSync(abs).toString('base64')}` }) } : { ...at, kind: 'file' }
 }
 // a file in folder (a plan's, a brief's), its path checked
 export function fileIn(folder: string, path: string) {

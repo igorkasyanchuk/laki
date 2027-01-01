@@ -275,7 +275,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/health.ts` | what needs attention, for Settings (F63): the doctor's quick checks and Telegram's and Slack's notices, kept |
 | `src/daemon/hookHealth.ts` | hooks not heard: `hookCause`, why an agent's hooks likely don't reach Laki (no core import: tested directly) |
 | `src/daemon/notes.ts` | notes and To-dos: one JSON file each, their pasted files, the list with search |
-| `src/daemon/plans.ts` | specs and brainstorms: their folders, the editor's save, files, agents' output, a prototype's page |
+| `src/daemon/plans.ts` | specs and brainstorms: their folders, the editor's save, files, agents' output, a prototype's page; U308: an attachment to open (`planFilePath`) |
 | `src/daemon/workflow.ts` | workflows: the sources, the engine (runs, decisions, asks, agents' turns, commands, PR waits), resume |
 | `src/daemon/flowCmd.ts` | A workflow's commands: the process here or on its SSH host (`spawnIn`), its end (`kill`), and W115's marks of those under way (`cmdBegan`, `cmdOver`, `cmdsKeep`): what a restart cut, and what to ask (`cutLook`) |
 | `src/daemon/flowCost.ts` | a workflow run's money: its agents' turns' cost (`turnCost`, a parallel's `parTabs`), `costNow` shown, `budgetNow` what its $ budget compares (A88) |

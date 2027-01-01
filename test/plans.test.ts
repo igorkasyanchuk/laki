@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { blocksToMarkdown, containerOf, diagramToText, layoutDiagram, liftDiagrams, normalizeDiagram, readmeBody, restoreBlocks, SEQ } from '../src/renderer/src/specmd.ts'
 import { brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planTemplates, specPrompt } from '../src/shared/plans.ts'
@@ -427,4 +427,31 @@ test('F70: which view a spec’s file gets: JSON a tree, broken JSON its text, a
   const of = (path: string, text?: string) => outView(path, text)
   assert.deepEqual([of('data.json'), of('data.json', '{"a":1}'), of('data.JSON', '{"a":'), of('rows.csv', 'a,b'), of('notes.txt', '{}'), of('map.diagram.json', '{'), of('app.wasm')], ['json', 'json', 'text', 'csv', 'text', 'diagram', 'none'])
   assert.deepEqual(['a.md', 'a.mmd', 'a.html', 'a.svg'].map(p => of(p)), ['md', 'mermaid', 'page', 'image'])
+})
+
+test("U308: an attachment's path, size and kind to open it in Laki, a video's bytes too; out of files/, a link out and a missing one refused", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { specs: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const s = await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Export' })
+  const at = { project: p.id, kind: 'spec', slug: s.slug }
+  const up = async (name: string, text: string) => (await rig.rpc('planUpload', { ...at, name, data: Buffer.from(text).toString('base64') })).path
+  const open = (path: string) => rig.rpc('planFilePath', { ...at, path })
+  const pdf = await open(await up('brief.pdf', '%PDF-not-really'))
+  assert.deepEqual([pdf.kind, pdf.size, basename(pdf.path).replace(/^[a-z0-9]{8}-/, '')], ['pdf', 15, 'brief.pdf'])
+  const clip = await open(await up('clip.mp4', 'mp4!'))
+  assert.deepEqual([clip.kind, clip.src], ['video', `data:video/mp4;base64,${Buffer.from('mp4!').toString('base64')}`])
+  assert.equal((await open(await up('call.m4a', 'x'))).kind, 'audio')
+  const doc = await open(await up('plan.docx', 'zip'))
+  assert.deepEqual([doc.kind, doc.src], ['file', undefined])
+  const dir = dirname(doc.path)
+  writeFileSync(join(rig.home, 'private.pdf'), 'x')
+  symlinkSync(join(rig.home, 'private.pdf'), join(dir, 'out.pdf'))
+  symlinkSync(doc.path, join(dir, 'in.pdf'))
+  await assert.rejects(open('../x.pdf'), /not a path in|not one of its files/)
+  await assert.rejects(open('/etc/hosts'), /not a path in/)
+  await assert.rejects(open('README.md'), /not one of its files/)
+  await assert.rejects(open('files/out.pdf'), /not a path in/)
+  await assert.rejects(open('files/in.pdf'), /isn't there as a file/)
+  await assert.rejects(open('files/gone.pdf'), /isn't there: moved or deleted/)
 })
