@@ -1,7 +1,7 @@
 // R1: a failed fetch's kind (missing-bin, offline, auth, rate-limit, timeout, bad-json, exit) and its hint, on the run
 // and the store; an offline one keeps its data, backs off nothing and isn't marked failing
 import { strict as assert } from 'node:assert'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -85,4 +85,29 @@ test("a failure with no data: the error block shows the hint and its fix, the ra
   assert.equal(r.ok, false)
   assert.equal(r.fail?.kind, 'missing-bin')
   assert.equal((await rig.rpc('widgetRuns', { id: 'n' })).runs[0].kind, 'missing-bin')
+})
+
+test("U243: an extension's runs are there after a restart, go to the trash with it and come back", async t => {
+  const rig = await fresh(t)
+  const d = join(rig.data, 'widgets', 'k')
+  mkdirSync(d, { recursive: true })
+  writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'K', fetch: "echo 'no luck' >&2; exit 3", place: 'none' }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'k', on: true })
+  const runs = async () => (await rig.rpc('widgetRuns', { id: 'k' })).runs
+  await until(async () => (await runs()).length > 0, 'its first run')
+  await rig.rpc('widgetRun', { id: 'k' })
+  const was = await until(async () => (l => l.length >= 2 && !l[0].ok && l)(await runs()), 'two runs')
+  await rig.stop()
+  const file = join(rig.data, 'widget-data', 'k.runs')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  await rig.start()
+  const now = await runs()
+  assert.deepEqual(now.slice(-was.length), was, 'the ones before it stopped, as they were')
+  await rig.rpc('widgetSet', { id: 'k', on: false })
+  await until(async () => !(await find(rig, 'k')).running, 'no fetch running')
+  const { trash } = await rig.rpc('widgetRm', { id: 'k' })
+  assert.ok(!existsSync(file))
+  await rig.rpc('widgetRestore', { trash })
+  assert.ok((await runs()).length >= was.length)
 })

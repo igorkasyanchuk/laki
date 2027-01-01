@@ -767,6 +767,9 @@ Its scripts can also run the `laki` command as `$LAKI_CLI` (`"$LAKI_CLI" alert "
 --json`). `laki widget new <name> --kind background` starts one: a notification when a PR merges, an alert when its
 checks fail. Settings › Extensions › *UI kit* › *What it can do* shows each of these with a Try.
 
+One that shows nowhere, or has a `notify`, says once that it stopped working, at its third failure in a row (being offline isn't one), and
+again only after a fetch that worked. *Its words* set to none mutes it; its page has why.
+
 ## Actions where you work (`show`, `key`)
 
 An action in its object form can be offered where you work, not only on its buttons: in ⌘K, a workspace's, a tab's or
@@ -1014,7 +1017,7 @@ Its page's tabs show them:
 |---|---|
 | Overview | its preview where it sits (*Live* or *Sample*, with a picker of its samples), everywhere else (any sidebar size, the bars, as a button), its full view and settings; the head's *Edit* goes to the settings |
 | Data | where its data comes from (its fetch, a text, a file, a URL); its last data as JSON: edit it and *Apply* to see it with that data, *Live* fetches again; its examples (widget.json's `sample`, each `fixtures/<name>.json`): *Show it with this*, or *Use as its data*; its *Store*, a row a key: *Copy*, *Delete*, *Clear all* |
-| Runs | the runs, newest first; a click shows one's stderr, and a failed one's *Fix with Laki AI* (yours: its error goes to the chat beside) and *Copy* |
+| Runs | the last 20 runs, newest first, kept over a restart of Laki; a click shows one's stderr, and a failed one's *Fix with Laki AI* (yours: its error goes to the chat beside) and *Copy* |
 | Logs | its [log](#logs), following as lines come; filters by level, source, words and workspace; *Copy*, *Clear*, *Show in Finder* |
 | Env | what its fetch gets (`WIDGET_*`, `LAKI_*`, `PATH`); a setting named like a token, secret, key or password masked |
 | Files | its folder's files: *Edit*, then *Save* (⌘S); JSON is checked first, it reloads at once, and its page's *Undo* has the version before. One that comes with Laki: *Remix it…* makes a copy to change |

@@ -5,6 +5,7 @@
 // Its logs, events (gates, streams), tools, trust, files and dev parts are widgetLogs.ts, widgetEvents.ts,
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
 import { sinceKeep } from './widgetSince.ts'
+import { runsBack, runsLater, runsNow } from './widgetRunsFile.ts'
 import { isObj } from '../shared/small.ts'
 import { offlineSaid } from '../shared/netFail.ts'
 import { capOk, capSays, droppedOn, type Spent, spentMore, spentOn } from './widgetSpend.ts'
@@ -73,7 +74,7 @@ export type Manifest = { name?: string; timeout?: number; description?: string; 
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
-type Store = { awake?: true /* F130: fetched with no window shown too, yours to set */; spent?: Spent; dropped?: { day: string; n: number } /* U244 */; capUsd?: number; fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
+type Store = { awake?: true /* F130: fetched with no window shown too, yours to set */; spent?: Spent; dropped?: { day: string; n: number } /* U244 */; capUsd?: number; fails?: number; failTold?: true /* U243 */; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
   place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
@@ -86,7 +87,7 @@ type Face = { label?: string; badge?: string; tip?: string; tone?: Tone; hidden?
 export type Entry = { id: string; dir: string; file?: string; project?: string; dev: boolean; devError?: string; agentDev?: boolean; m: Manifest; full: boolean; js: boolean; preview: boolean; face: Face; s: Omit<Store, 'data'>; inst: Map<string, InstMeta>; fixtures: string[]; tooNew?: string; missingBins?: string[] } // tooNew (R2): needs.laki is newer than this build, why it never runs; missingBins: needs.bins not on its PATH (binOn, at its scan and as it's turned on) // fixtures: fixtures/<name>.json at its scan, made-up data to preview it with // inst: a scope workspace one's instances (by workspace id), their last fetch // dev: in a folder laki widget dev linked; devError: why its files don't read now (the last good version runs on); agentDev: one an agent linked (settings.widgetDevAgent): trusted as a repo's
 // scope workspace: an instance per live workspace, its data in <data>/widget-data/<id>/ws/<wsId>.json (the settings stay
 // the store's, shared); in memory its last fetch and its button's words
-type Inst = { data?: unknown; at?: number; error?: string; fail?: WidgetFail; mock?: string; told?: string; fails?: number } // fails: fetches failed in a row (due backs off; an offline one's don't count); fail: the last one's kind and hint (R1)
+type Inst = { data?: unknown; at?: number; error?: string; fail?: WidgetFail; mock?: string; told?: string; fails?: number; failTold?: true /* U243 */ } // fails: fetches failed in a row (due backs off; an offline one's don't count); fail: the last one's kind and hint (R1)
 type InstMeta = Omit<Inst, 'data'> & { face: Face }
 type Run = WidgetRun // what each fetch and action did (widgetRuns, the inspector's Runs, laki widget dev's lines): the last RUNS, newest first
 
@@ -399,19 +400,24 @@ function says(w: Entry, notify: string, ws?: string) {
   if (how === 'off') return void wLog(w, 'notify: muted')
   broadcast({ ev: 'widget-say', widget: w.id, ws, notify, ...(how === 'toast' && { toastOnly: true }) })
 }
+const FAILS_SAID = 3
 export function keep(w: Entry, ws: string | undefined, f: (s: Inst) => void) {
   const s = ws ? readInst(w.id, ws) : readStore(w.id) // its settings may have changed meanwhile
   const at = s.at
   f(s)
   // its notify, over data just kept (fetched, pushed, an action's: a new at; not sample data, nor a mock let go of):
   // said once each time it reads anew
-  if (!s.error) delete s.fails, delete s.fail
+  if (!s.error) delete s.fails, delete s.fail, delete s.failTold
   const said = s.mock || !w.m.notify ? undefined : faceOf(w, s.data, ws, s, w.m.notify)
   if (said !== s.told && !s.mock && s.at !== at) {
     // told only once someone saw it: on, a window open or, for one kept awake, hidden: its connection posts the notification (else said at its next fetch that has one); empty clears it
     if (!said) s.told = undefined
     else if (onOf(widgets.get(w.id) ?? w) && (shown() || (awakeOn(w) && clients.size > 0))) says(w, said, ws), (s.told = said)
   }
+  // U243: one that speaks for itself (a notify, or shown nowhere) says once that it stopped working, at its third failure in
+  // a row or the first one after that someone is there for; a good fetch, and it may again
+  if (s.error && (s.fails ?? 0) >= FAILS_SAID && !s.failTold && (w.m.notify || placesOf(w).every(p => p === 'none')) && onOf(widgets.get(w.id) ?? w) && (shown() || (awakeOn(w) && clients.size > 0)) && !hidden(state.workspaces.find(x => x.id === ws)))
+    says(w, `stopped working: ${s.error.replace(/\s+/g, ' ').slice(0, 120)}`, ws), (s.failTold = true)
   if (ws) writeInst(w.id, ws, s)
   else writeStore(w.id, s as Store)
   const cur = widgets.get(w.id) ?? w
@@ -441,7 +447,7 @@ export function widgetsGone(ws: string) {
   for (const w of widgets.values()) w.inst.delete(ws)
   annots.delete(ws), annotAt.delete(ws), reviewNotesDrop(ws), threadDraftsDrop(ws) // its diff notes (P6), its agents' (F47, F102)
   for (const [id, t] of [...terms]) if (t.ws === ws) termStop(id) // its terminals (K1)
-  for (const k of [...runs.keys()]) if (k.endsWith(`@${ws}`)) runs.delete(k)
+  for (const k of [...runs.keys()]) if (k.endsWith(`@${ws}`)) runs.delete(k), runsLater(k, runs)
   for (const k of [...facts.keys()]) if (k.endsWith(`@${ws}`)) facts.delete(k)
   if (state.widgetGrants?.[ws]) delete state.widgetGrants[ws] // its tools' Always (dropWs saves)
 }
@@ -600,7 +606,7 @@ export function scanWidgets() {
       needsRead(e)
       e.face = faceOf(e, data)
       if (scoped(e)) e.inst = instsOf(id, e)
-      widgets.set(id, e)
+      widgets.set(id, e), runsBack(id, runs, RUNS)
       allowOf(e) // #6: its prompts changed: its allowed tools go
       const rf = guarded(e) && e.s.on && !e.file ? repoFiles(e) : undefined
       if (guarded(e) && e.s.on && (e.s.trusted !== dirHash(e, true, rf?.names) || rf?.bad)) untrust(e, rf?.names) // changed since you turned it on; an agent's that shadows one on: never its on
@@ -717,6 +723,7 @@ function devChanged(root: string, files: string[], why: string) {
 }
 // at shutdown, and in tests
 export function widgetsStop() {
+  runsNow(runs) // U243
   waiting.clear()
   for (const w of [...watchers.values(), ...[...repoWatchers.values()].map(x => x.w)]) w.close()
   watchers.clear()
@@ -1443,7 +1450,7 @@ export function ran(id: string, r: Run, stderr?: string) {
   const l = runs.get(id) ?? []
   l.unshift(r)
   if (l.length > RUNS) l.length = RUNS
-  runs.set(id, l)
+  runs.set(id, l), runsLater(id, runs)
   // its log: the run's stderr (LOG_RUN of it, the end), then a line for the run
   const [wid, ws] = id.split('@')
   const w = widgets.get(wid)

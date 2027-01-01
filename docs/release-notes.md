@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A file's size reads the same everywhere: bytes under 1 KB, whole KB, then MB with one digit.
 - What a bot's vault secret was sent to has a log of its own, a click on its row: when, where and the answer, for 180 days, no longer pushed out by the bot's other activity.
 - Turning a changed repo extension on again starts with what changed since your last yes: a diff of each file, and the commands, events, actions, gates and sites that are new. The rest is a click away.
+- An extension that only works in the background, or has a notification, says once when it stopped working (after three failures in a row), and its *Runs* are still there after Laki restarts.
 
 ## 0.121.0 · Jan 1, 2027
 

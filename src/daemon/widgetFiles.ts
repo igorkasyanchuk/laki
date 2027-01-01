@@ -2,12 +2,13 @@
 // history), a copy to change (Remix), and the trash. widgets.ts re-exports it.
 
 import { sinceDir } from './widgetSince.ts'
+import { runsNow, runsPath } from './widgetRunsFile.ts'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { needsSample } from '../shared/widgetSchema.ts'
 import { copyTree, move, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
-import { agents, AI_MAY, find, kvPath, termsStop, type Manifest, pathOf, readStore, refetch, repoSays, running, scanWidgets, secretsOf, setSecrets, stopAgents, storePath, widgetHome, widgets, widgetsView, wLog, writeStore } from './widgets.ts'
+import { agents, AI_MAY, find, kvPath, termsStop, type Manifest, pathOf, readStore, refetch, repoSays, running, runs, scanWidgets, secretsOf, setSecrets, stopAgents, storePath, widgetHome, widgets, widgetsView, wLog, writeStore } from './widgets.ts'
 import { filesHash, hashes, runsOf } from './widgetTrust.ts'
 import { fixturesOf } from './widgetDev.ts'
 import { dir } from './dir.ts'
@@ -290,7 +291,7 @@ export async function widgetRm(o: { id: string }) {
   const d = resolve(pathOf(w))
   if (!w.file && [homedir(), dir, widgetHome(), '/'].includes(d)) throw new Error(`${d} isn't one extension's own folder`) // a widget.json put in one of those
   wLog(w, `deleted: ${d}, to the trash`)
-  flushLogs() // its log goes with it, whole
+  flushLogs(), runsNow(runs, w.id) // its log and its runs go with it, whole
   const at = Date.now()
   const t = join(trashDir(), `${w.id}-${at}`)
   mkdirSync(t, { recursive: true })
@@ -322,6 +323,7 @@ const keptOf = (id: string): [string, string][] => [
   [join(dir, 'widget-data', id), 'inst'], // its workspaces' instances
   [histDir(id), 'history'], // the studio's Undo
   [join(dir, 'widget-data', `widget:${id}.chat.json`), 'chat.json'],
+  [runsPath(id), 'runs'], // U243
   [logPath(id), 'log'], // its log (flushLogs first)
   [`${logPath(id)}.1`, 'log.1'],
   [sinceDir(id), 'trusted'], // S113
