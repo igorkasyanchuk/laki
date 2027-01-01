@@ -58,3 +58,10 @@ test('U93: choiceTexts tells two labels with the same 40-character start apart; 
   const ask = { question: 'q', options: [1, 2, 3, 4, 5, 6].map(n => ({ n, label: `o${n}` })) } as any
   assert.equal(choicesOf(ask).length, 4)
 })
+
+test("U159: Bird view's words find a session by its name too, beside its workspace's, branch's and project's", () => {
+  const w = { id: 'w1', name: 'fix-cart-total', project: 'p1', branch: 'laki/fix-cart' }
+  const keep = (q: string, tab: string) => boardKeep({ project: '', q }, w, 'Shop', tab)
+  assert.deepEqual([keep('codex', 'codex 2'), keep('codex', 'claude'), keep('cart codex', 'codex 2'), keep('shop', 'zsh'), keep('codex', '')], [true, false, true, true, false])
+  assert.equal(boardKeep({ project: '', q: 'codex' }, w, 'Shop'), false, "the Board's: a workspace's own words")
+})

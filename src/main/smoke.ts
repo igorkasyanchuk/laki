@@ -782,7 +782,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U151: the view fills its window, its pages beside it; 9: a whole page in view; G, a page typed past the end: the last
     ['pdf-pages', async () => {
       await pdfKey('9')
-      await waitFor(() => js<boolean>("(() => { const s = document.querySelector('.pdf-scroll').getBoundingClientRect(), p = document.querySelector('.pdf-page').getBoundingClientRect(), m = document.querySelector('.art-big').getBoundingClientRect(); return p.height <= s.height && p.height > s.height * 0.85 && document.querySelector('.pdf').getBoundingClientRect().height > m.height * 0.97 })()"), 'a whole page, the view as tall as its window')
+      await waitFor(() => js<boolean>("(() => { const s = document.querySelector('.pdf-scroll').getBoundingClientRect(), p = document.querySelector('.pdf-page').getBoundingClientRect(), m = document.querySelector('.art-big').getBoundingClientRect(); return p.height <= s.height && p.height > s.height * 0.85 && (d => Math.abs(d.bottom - m.bottom) < 4 && Math.abs(d.top - m.top) < 4)(document.querySelector('.pdf').getBoundingClientRect()) && (b => b.scrollHeight <= b.clientHeight + 1)(document.querySelector('.art-big')) })()"), 'a whole page, the view as tall as its window')
       if (!(await js<boolean>("document.querySelectorAll('.pdf-thumbs button').length === 2 && document.querySelector('.pdf-thumbs [data-page=\"1\"] .art-n')?.textContent === '1'"))) throw new Error('no two pages beside it, the first with its note')
       await pdfKey('g')
       await waitFor(() => has('.pdf-page-no'), 'the field')
@@ -915,6 +915,31 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => !(await has('.modal .plan-shown')) && (await has('.editor-wrap .bn-editor'))],
     ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
+    // U159: the Board's words are there as you come back, its place too by Back; Bird view has the same filter, its counts with it
+    ['board-kept', async () => {
+      await typeIn('.board-q', 'cart')
+      await waitFor(() => js<boolean>("(l => l.length > 0 && l.every(c => /cart/i.test(c.textContent)))([...document.querySelectorAll('.board .board-card:not(.board-todo)')])"), 'the Board filtered')
+      await link('laki://usage')()
+      await waitFor(async () => !(await has('.board')), 'another page')
+      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '[', metaKey: true, bubbles: true, cancelable: true }))")
+      await waitFor(() => has('.board'), 'back')
+      if (!(await js<boolean>("document.querySelector('.board-q').value === 'cart'"))) throw new Error('its words went')
+      await typeIn('.board-q', '')
+    }, '.board'],
+    ['bird', async () => {
+      if (!(await has('[aria-label^="Bird view"]'))) await click('[data-rail="projects"]')() // the sidebar's head has its eye
+      await waitFor(() => has('[aria-label^="Bird view"]'), 'its eye')
+      await click('[aria-label^="Bird view"]')()
+      await waitFor(() => has('.bird-ws'), 'its sessions')
+      const n = await js<number>("document.querySelectorAll('.bird-card').length")
+      await typeIn('.board-q', 'cart')
+      await waitFor(() => js<boolean>(`(c => c > 0 && c < ${n} && document.querySelector('.bird-show button').textContent.trim() === 'All ' + c)(document.querySelectorAll('.bird-card').length)`), 'fewer, its count with them')
+      await pic('bird-filter')
+      await typeIn('.board-q', 'no such words')
+      await waitFor(() => hasText('.board-none', 'No matches for “no such words”'), 'none')
+      await clickText('.board-none button', 'Clear filter')
+    }, () => js<boolean>("document.querySelector('.board-q').value === '' && !!document.querySelector('.bird-ws')")],
+    ['bird-off', link('laki://board'), '.board'],
     // U181: ⌘F puts the caret in the page's filter; Esc in it, empty, gives the keys back to the page
     ['board-find', key('f', true), () => js<boolean>("document.activeElement?.className === 'board-q'")],
     ['board-find-esc', () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))"), async () => (await has('.board-q')) && !(await js<boolean>("document.activeElement?.className === 'board-q'"))],

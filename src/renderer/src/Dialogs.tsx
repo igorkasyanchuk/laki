@@ -35,7 +35,6 @@ import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { DeskPage } from './Desk'
 import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
-import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
 import { reviewersKeep } from './shipPick'
 import { spendGo } from './spendAt'
@@ -92,6 +91,7 @@ export const PRELOAD = {
   ai: () => import('./Ai'),
   bots: () => import('./Bots'),
   board: () => import('./Board'),
+  bird: () => import('./Bird'),
   schedules: () => import('./Schedules'),
   calendar: () => import('./Calendar'),
   glance: () => import('./Glance'),
@@ -134,6 +134,7 @@ const ProjectPage = lazyPage(() => PRELOAD.project().then(m => m.ProjectPage), '
 const AiPage = lazyPage(() => PRELOAD.ai().then(m => m.AiPage), 'Laki AI')
 const BotsPage = lazyPage(() => PRELOAD.bots().then(m => m.BotsPage), 'Bots')
 const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board')
+const BirdPage = lazyPage(() => PRELOAD.bird().then(m => m.BirdPage), 'Bird view')
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
 const CalendarPage = lazyPage(() => PRELOAD.calendar().then(m => m.CalendarPage), 'Calendar')
 const GlancePage = lazyPage(() => PRELOAD.glance().then(m => m.GlancePage), 'Glance')

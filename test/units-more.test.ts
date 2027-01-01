@@ -3037,7 +3037,7 @@ test("U347: an extension's words go to the Reader's draft while it's shown, else
 test('V70: the new sliding groups are in slide.ts and draw their capsule in Frosted', async () => {
   const { GROUP } = await import('../src/renderer/src/slide.ts')
   const { readFileSync } = await import('node:fs')
-  for (const [g, f] of [['.cf-files', 'conflicts.css'], ['.art-chips', 'artifacts.css'], ['.board-filter', 'board.css']]) {
+  for (const [g, f] of [['.cf-files', 'conflicts.css'], ['.art-chips', 'artifacts.css'], ['.board-filter', 'pageFilter.css']]) {
     assert.ok(GROUP.split(', ').includes(g), g)
     assert.ok(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8').includes(`[data-look='frosted'] ${g}.slid::before`), `${f}: its capsule`)
   }

@@ -255,6 +255,11 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   chip's (`boardAddProject`; a chip clicked resets the select), and words that hide every card and to-do say *No matches
   for …* with Clear filter; an Answer card gives a waiting tab's choices (`choicesOf`, as
   the map's Needs you: none for a risky, secret, guarded or multi-step ask) to `api.answer`.
+- **U159, pages as you left them**: `places.ts` `pagePlaces` (this window's memory, by page: `q`, `show`, `at`), written by
+  the Board and Bird view as they change; `pageScroll.ts` `usePageScroll` keeps where each box that scrolls stood (the page's
+  own, the Board's row and its columns) and puts it back only when Back or Forward brought the page (`came.back`, App's
+  `travel`). `PageFilter.tsx` (`pageFilter.css`): the chips and the box both have, `boardKeep` the match, in Bird view a
+  session's name too; its project is `laki.birdProject`. Bird view is a lazy page now.
 - **`Board.tsx`**: the Board page (`Page` `wide`; the rail's Board or the status bar's columns icon, ⌘K, `laki://board`): the
   workspaces (not Terminals' or Browsers') in columns by `boardCol` (`rollup` from `Glyph.tsx`, then the PR's state), cards that open one (a right
   click or `.board-more`: `BoardApi.menu`, App's open, archive, delete; Merged's ⋯: `archiveAll`, one by one), and To

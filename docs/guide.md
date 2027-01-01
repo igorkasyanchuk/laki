@@ -1867,8 +1867,8 @@ number there counts a page's notes; the list button hides it) and *page 2 / 9*, 
 page, and *Send n notes* gives them to the agent in one message, each with its page and place, then the words quoted (a
 box's are the words in it) apart, marked as the PDF's text and not yours. A page with a box on no words (a chart, a scan)
 goes along as a picture with its boxes drawn on. A note shows its quote: click it to read it all,
-the x beside it leaves it out, and its number leads back to its place on the page. Keys, once you're in the PDF: − + zoom, 0 fits the width, 9 the page, G goes to a page, *t* and
-*b* pick Text and Box, *+* *−* and *0* zoom, ⌘⏎ sends the notes; Esc leaves the note you're writing with its words kept,
+the x beside it leaves it out, and its number leads back to its place on the page. Keys, once you're in the PDF: *+* and *−* zoom, *0* fits the width, *9* the page, *g* goes to a page, *t* and
+*b* pick Text and Box, ⌘⏎ sends the notes; Esc leaves the note you're writing with its words kept,
 Esc again takes it out. Artifacts show a PDF the same way, its first page as its card's picture; a locked or
 broken one says so on its file card.
 A SQLite database (`db/development.sqlite3`, an app's `.db`) opens as its tables, each with its row count (*10,000+*
@@ -3313,7 +3313,9 @@ there, something of its still runs in the background, or the tab is over its spe
 
 On unless Settings › General › *Pages* turns it off; the eye beside Help (⌘K too) opens it. Every live session, agents
 and terminals, as a card under its workspace with its screen as it is now (read every few seconds while it's open);
-*All*, *Working* or *Needs you* (a red dot on those). A click opens that session. The cards stand in columns, each as
+*All*, *Working* or *Needs you* (a red dot on those), a project's chip, and words (⌘F) in a workspace's name, branch or
+project or a session's name; the counts follow. It and the Board keep what you filtered while the window is open, and Back
+brings either to where you stood. A click opens that session. The cards stand in columns, each as
 tall as its screen, and each workspace is tinted with its color (its group's, else one of its own).
 
 ### Watch

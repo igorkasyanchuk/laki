@@ -14,9 +14,12 @@ import { Glyph, rowGlyph } from './Glyph'
 import { CiMark, prState } from './Info'
 import { completeOf, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
-import { type MenuItem, keyTip, Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
+import { type MenuItem, Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
 import { boardAddProject, boardKeep, choicesOf, choiceTexts } from './boardFilter'
 import { useFlipXY } from './flipXY'
+import { NoMatches, PageFilter } from './PageFilter'
+import { usePageScroll } from './pageScroll'
+import { pagePlaces, placeKeep } from './places'
 import { TodoCard } from './TodoCard'
 import './board.css'
 import './pagetitle.css'
@@ -71,7 +74,8 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
   const waits = popupWaits(view)
   // U72: a project picked (kept) and words: the columns, Backlog's to-dos, Map and Village alike
   const [fpick, setFpick] = useState(() => load<string>(FILTER, ''))
-  const [q, setQ] = useState('')
+  const [q, setQNow] = useState(() => pagePlaces.get('board')?.q ?? '') // U159
+  const setQ = (v: string) => (setQNow(v), placeKeep('board', { q: v }))
   const fp = projects.some(p => p.id === fpick) ? fpick : ''
   const pickProject = (id: string) => (setFpick(id), keep(FILTER, id), setPick('')) // U78: the form follows the chip again
   const project = boardAddProject(pick, fp, projects) // its select's, else the chip's, else the first (projects come and go)
@@ -84,6 +88,8 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       return { w, tabs, col: boardCol(w, view.tabs, { asks: waits.some(p => p.ws === w.id), merge: api.merge(w), git: view.projects.find(p => p.id === w.project)?.git !== false }) }
     })
   const board = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLSpanElement>(null)
+  usePageScroll('board', page, '.board, .board-col')
   useFlipXY(board, look === 'board' ? cards.map(c => `${c.col} ${c.w.id}`).join() : '') // V24: a card that goes to another column flies there
   const [gone, setGone] = useState<string[]>([]) // R79: deleted here, hidden before the view says so
   const todos = (view.todos ?? []).filter(t => !gone.includes(t.id) && shownW({ id: t.id, name: t.text, project: t.project }))
@@ -126,15 +132,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       wide
       tools={
         <>
-        <div className="board-filter" role="group" aria-label="Filter">
-          {projects.length > 1 &&
-            [{ id: '', name: 'All' }, ...projects].map(p => (
-              <button key={p.id} type="button" className={`board-chip small ${fp === p.id ? 'on' : ''}`} aria-pressed={fp === p.id} onClick={() => pickProject(p.id)}>
-                {p.name} <span className="muted">{open.filter(w => !p.id || w.project === p.id).length}</span>
-              </button>
-            ))}
-          <input type="search" data-page-find className="board-q" value={q} placeholder={keyTip('Filter', 'find')} aria-label="Filter workspaces by name" onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.stopPropagation(), setQ(''))} />
-        </div>
+        <PageFilter projects={projects} pick={fp} count={id => open.filter(w => !id || w.project === id).length} onPick={pickProject} q={q} onQ={setQ} />
         <div className="seg" role="radiogroup" aria-label="Look" onKeyDown={looks.onKeyDown}>
           {LOOKS.map((v, i) => (
             <button key={v} type="button" role="radio" aria-checked={look === v} tabIndex={looks.tabIndex(i)} className={look === v ? 'on' : ''} data-tip={v === 'board' ? 'Columns by what each needs next' : v === 'map' ? 'A star map: each project a sun, each workspace a planet' : 'A village: each workspace a house that grows with its change'} onClick={() => setLook(v)}>
@@ -146,13 +144,9 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       }
     >
       {q.trim() && !cards.length && !todos.length && (open.length > 0 || !!view.todos?.length) && (
-        <div className="board-none muted small" role="status">
-          No matches for “{q.trim()}”{' '}
-          <button type="button" className="link small" onClick={() => setQ('')}>
-            Clear filter
-          </button>
-        </div>
+        <NoMatches q={q} onClear={() => setQ('')} />
       )}
+      <span ref={page} hidden />
       {look !== 'board' ? (
         <AgentMap view={view} look={look} api={api} keep={shownW} />
       ) : (

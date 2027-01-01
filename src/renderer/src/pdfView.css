@@ -4,7 +4,7 @@
 .pdf-mode button { height: var(--h-s); padding: 0 var(--sp-4); font-size: var(--fs-2); }
 .pdf-mode button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); }
 /* U151: in Artifacts' big view and Show you's window it takes the height there is: only its pages scroll */
-.art-big > .pdf, .shown-modal .pdf { --pdf-max: none; align-self: stretch; }
+.art-big .pdf, .shown-modal .pdf { --pdf-max: none; } .art-big .pdf { height: 100%; }
 .pdf-body { flex: 1; min-height: 0; display: flex; gap: var(--sp-3); }
 .pdf-scroll { min-width: 0; flex: 1; min-height: 240px; max-height: var(--pdf-max, 64vh); overflow: auto; display: flex; flex-direction: column; align-items: safe center; gap: var(--sp-4); padding: var(--sp-3); border-radius: var(--r-m); background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
 .pdf-page { position: relative; flex: none; max-width: none; container-type: inline-size; background: #fff; box-shadow: var(--lift-1); line-height: 0; }

@@ -47,7 +47,7 @@ import type { TurnApi } from './TurnStrip'
 import type { Collision } from '../../shared/overlap'
 import { workspacePulse } from '../../shared/botLive'
 import { termScrollback, xterms } from './Term'
-import { inSight } from './places'
+import { came, inSight } from './places'
 import { changesFileGo } from './reviewFile'
 import type { SelectionUse } from './SelPill'
 import { PhoneBar, sentToPhone, useDrawerSwipe } from './Phone'
@@ -472,6 +472,7 @@ export function App() {
     if (!historyOn || !isPlace(dialog)) return
     const going = h.going
     h.going = undefined
+    came.back = false
     if (going === hereKey || (h.at[h.i] && JSON.stringify(h.at[h.i]) === hereKey)) return
     h.at = [...h.at.slice(0, h.i + 1), { d: hereD, ws: ws?.id ?? null }].slice(-(HISTORY_MAX + 1))
     h.i = h.at.length - 1
@@ -498,6 +499,7 @@ export function App() {
     // ones land one after the other
     pageMorph(() => {
       h.going = JSON.stringify(to)
+      came.back = true // U159: its page's place too
       if (to.ws) setWsId(to.ws)
       setDialogNow(to.d)
       histDrawn(n => n + 1)

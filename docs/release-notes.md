@@ -24,6 +24,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's routine that needs a secret of its vault waits while it's locked (Laki's window closed) and runs once as you open Laki, instead of failing.
 - An opened step in a bot's chat says what it did (*Ran: run the tests*, *Read: notes.md*), never the command, a path or a secret, and never on a phone. Settings › AI turns it off.
 - A PDF in Artifacts takes the whole window, with its pages at the side, *Fit page* (9) and a page by its number (G).
+- Bird view has the Board's filter (a project, words), and both keep your words and, on Back, the place you stood.
 
 ## 0.121.0 · Jan 1, 2027
 

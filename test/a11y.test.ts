@@ -90,7 +90,7 @@ test("U179: the workflow editor's own ⌘Z is never the last archive's: it marks
 })
 
 test("U181: each page with a filter marks it for ⌘F (keydown.ts), and names the key that's bound", () => {
-  for (const page of ['Board', 'Bots', 'Workflows', 'Specs', 'Notes']) {
+  for (const page of ['PageFilter' /* the Board's and Bird view's */, 'Bots', 'Workflows', 'Specs', 'Notes']) {
     const src = readFileSync(new URL(`../src/renderer/src/${page}.tsx`, import.meta.url), 'utf8')
     assert.equal(src.match(/<input[^>]*data-page-find[^>]*placeholder=\{keyTip\(/g)?.length, 1, page)
   }
