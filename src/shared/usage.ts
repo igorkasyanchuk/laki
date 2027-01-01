@@ -296,7 +296,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               prompts, review comments, shared facts, No project files (no keys, tokens, sign-ins or logs; kept turns, Undo
                                               and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
                                               too; --dry-run: only how much they'd add
-  laki restore --work [<n>]                   after a backup made with --work: its work into each repository, listed; with a number, a workspace of one
+  laki restore --work [<n>] [--to <set>=<project>]   after a backup made with --work: its work into each repository, listed; with a number, a workspace of one; --to: which clone, when several fit
   laki restore <file.tgz> [--dry-run] [--force]
                                               put a backup back: what's here goes aside first, then Laki restarts;
                                               --dry-run: what would change; --force: while agents work (their turns end)
@@ -739,7 +739,8 @@ there. The user's only: refused in an agent's tab.
   laki backup ~/laki-backup.tgz --work --dry-run`,
   restore: `laki restore <ws> brings back an archived workspace. laki restore before-0.112.0 brings back the data as it was
 before an update (the last two are kept). laki restore --work, after a backup made with --work was restored: its work is
-fetched into each project's repository (refs/laki/restored; no branch moves) and listed; with a number, a workspace of one. laki restore <file.tgz> puts a backup back: only
+fetched into each project's repository (refs/laki/restored; no branch moves) and listed; with a number, a workspace of one. Two clones of one
+repository here: it asks which each set goes to (--to 1=web,2=~/code/web-2: a project's name, id or folder). laki restore <file.tgz> puts a backup back: only
 what laki backup writes is taken (a link or any other file in it is refused or dropped), one from a newer Laki is
 refused. What's here now goes to <data>/backup-before-restore-<time> first, then the daemon restarts (open terminals
 close; the app reconnects). It refuses while agents work unless --force. --dry-run prints what would change, a line

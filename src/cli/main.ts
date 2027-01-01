@@ -113,6 +113,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'pr' && (a === '--draft' || a === '--ready')) flags[k] = true // laki pr's only
   else if (!textOnly && (args[0] === 'branches' || args[0] === 'update') && ['--behind', '--conflict', '--dirty'].includes(a)) flags[k] = true // F279
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
+  else if (!textOnly && args[0] === 'restore' && a === '--to') flags.to = argv[++i] ?? '' // R260
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
   else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear', '--full', '--theme'].includes(a)) flags[k] = a === '--clear' || a === '--full' ? true : (argv[++i] ?? '') // A71: wait's and mock's
@@ -1087,9 +1088,25 @@ async function main() {
           const w = await rpc<{ id: string; branch: string; path: string }>('workStart', { id: rest[0], from: caller() }, 600_000)
           return out(w, `${w.id} on ${w.branch}: ${w.path}`)
         }
-        const r = await rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[] }>('workRestore', { from: caller() }, 3600_000)
+        type Ask = { set: number; name: string; path?: string; projects: { id: string; name: string; path: string }[] }
+        const back = (to?: Record<string, string>) => rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[]; ask?: Ask[] }>('workRestore', { ...(to && { to }), from: caller() }, 3600_000)
+        // R260: --to <set>=<project>, commas between two: which clone each set goes to
+        const pairs = typeof flags.to === 'string' ? flags.to.split(',').map(x => [x.slice(0, x.indexOf('=')).trim(), x.slice(x.indexOf('=') + 1).trim()]) : []
+        if (flags.to !== undefined && (!pairs.length || pairs.some(([n, v]) => !/^\d+$/.test(n) || !v))) throw new Error('--to <set>=<project>: laki restore --work --to 1=web')
+        let r = await back(pairs.length ? Object.fromEntries(pairs.map(([n, v]) => [n, v.startsWith('.') || v.startsWith('~') ? resolve(v.replace(/^~(?=\/|$)/, homedir())) : v])) : undefined)
+        if (r.ask && !json && process.stdin.isTTY && process.stdout.isTTY) {
+          const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
+          const to: Record<string, string> = {}
+          for (const a of r.ask) {
+            console.log(`${a.name}${a.path ? ` (it was in ${a.path})` : ''} fits ${a.projects.length} projects here:\n${a.projects.map((x, n) => `  ${n + 1}. ${x.name}  ${x.path}`).join('\n')}`)
+            const x = a.projects[Number(await new Promise<string>(ok => rl.question('Which one? (a number, or Enter to leave it) ', ok))) - 1]
+            if (x) to[a.set] = x.id
+          }
+          rl.close()
+          if (Object.keys(to).length) r = await back(to)
+        }
         const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files", head: 'last commit, on no branch', unrestored: "files a Restore couldn't put back" }
-        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind] ?? 'commits'}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
+        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind] ?? 'commits'}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), ...(r.ask ?? []).map(a => `${a.name}${a.path ? ` (it was in ${a.path})` : ''} fits ${a.projects.length} projects: laki restore --work --to ${a.set}=<one of ${a.projects.map(x => `${x.name}: ${x.path}`).join(', ')}>`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : r.ask || r.failed.length ? '' : 'No work in it.'].filter(Boolean).join('\n'))
       }
       const before = cmd === 'restore' && /^before-/.test(rest[0] ?? '') && (await rpc<{ name: string }[]>('beforeCopies', { from: caller() })).some(c => c.name === rest[0]) // R188: a copy made before an update
       if (cmd === 'restore' && rest[0] && (before || /\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {

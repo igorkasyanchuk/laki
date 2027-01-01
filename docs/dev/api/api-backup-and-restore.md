@@ -258,6 +258,6 @@ is a year on. `tokensEnding`: health.ts' row from 30 days before (its id has the
   branches, `refs/laki/archived`, `refs/laki/trash`, and (R259) `refs/laki/unrestored`, `refs/laki/archived-head` and a live folder's detached commit
   no branch has (kind `head`: neither twice, nor once a branch or the archived files have it; an older Laki says no kind for the two); `work/manifest.json` has whose each is, the origin (no credentials), the root commits.
   A dry run: bytes by `rev-list --disk-usage`, and the uncommitted files `secretsIn` finds something in. A restore puts the folder in
-  `<data>/restored-work`; `workRestore` verifies each bundle and fetches it to `refs/laki/restored/*` of the project with the same root
-  commit, `workStart { id }` makes a workspace of an entry (`snap`: its files uncommitted again). A project that fails is named. R258: one backup or count at a time per
+  `<data>/restored-work`; `workRestore` verifies each bundle and fetches it to `refs/laki/restored/<set>/*` of the project with the same root
+  commit (R260: several have it: `ask`, nothing of that set fetched until `to: { <set>: <id, path or name> }`; kept in `restored-work/chosen.json`; the manifest's `path` only orders them, and `workStart` wants the entry's `sha`), `workStart { id }` makes a workspace of an entry (`snap`: its files uncommitted again). A project that fails is named. R258: one backup or count at a time per
   repository (`inRepo`, by its common git dir), as each clears `refs/laki/work` first and last.

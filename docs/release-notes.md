@@ -7,6 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - A restore cut off by a power cut ends as Laki starts again: taken back or finished, never half of two days, with a notice. The day's copies of state.json from before it go aside with the rest.
 - Ship's own title and description come from the branch: the workspace's name or the commit's subject, the list of commits and the diff's size. Never from the chat, so a compacted session's recap can't land in a public PR.
+- Work brought back from a backup asks which folder it goes to when two clones of the repository are here, and each entry opens the commit it was made from (`laki restore --work --to 1=web`).
 
 ## 0.121.0 · Jan 1, 2027
 
