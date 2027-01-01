@@ -299,7 +299,7 @@ if (!(await takeLock())) {
   console.log('laki daemon already running')
   process.exit(0)
 }
-backUndo(); beforeUpdate() // R257; R188: another version: the data as it was, before anything reads or writes it
+backupMod.resume(); backUndo(); beforeUpdate() // R254: a restore cut off; R257; R188: another version: the data as it was, before anything reads or writes it
 safeStart() // safe mode after three young deaths in a row (safe.ts)
 outFetch() // Settings' Outbound proxy: the daemon's fetch through it while one is set (outProxy.ts)
 

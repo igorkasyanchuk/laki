@@ -26,7 +26,8 @@ import { backMark, beforeCopy, beforeMissed, cloneData, missedSet, SKIP } from '
 import { BACKUP_KEEP as KEEP, dir, inRig } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
-import { rescueRead, stateBad } from './stateSave.ts'
+import { markRestore, restoreResume, resumeSaid } from './restoreResume.ts'
+import { backups, rescueRead, stateBad } from './stateSave.ts'
 import { storageRoot } from './storage.ts'
 import { type WorkDone, workBackup } from './workBackup.ts'
 
@@ -83,7 +84,7 @@ function filesOf(d: string, at = '', ws = false /* R190: a workspace's own folde
   } catch {}
   return l.flatMap(e => (e.isDirectory() ? (e.name === SECRETS_DIR || e.name === '.vault' || (ws ? e.name === 'node_modules' || e.name === '.git' : !at && e.name === SCRATCH) ? [] : filesOf(d, join(at, e.name), ws)) : e.isFile() && !e.name.startsWith('._') && !e.name.endsWith('.tmp') ? [join(at, e.name)] : []))
 }
-const folders = () => state.workspaces.flatMap(w => (w.storage && existsSync(w.storage) ? [w.storage] : []))
+const folders = (s: { workspaces?: { storage?: string }[] } = state) => (s.workspaces ?? []).flatMap(w => (w.storage && existsSync(w.storage) ? [w.storage] : []))
 // what --artifacts would add: files and their bytes. One file under two names (a hard link) goes in once: a restore
 // takes none
 type Found = { folder: string; file: string; bytes: number; at: number }
@@ -451,15 +452,22 @@ export function apply(back = false) {
   pending = undefined
   const kept: Parameters<typeof moveIn>[4] = { stage: false }
   try {
-    if (moveIn(stage, aside, dir, names, kept)) done?.(), held && kept.moves && backMark(stage, aside, kept.moves)
-  } finally {
-    if (!kept.stage) rmSync(stage, { recursive: true, force: true })
+    const mark = markRestore(stage, aside, names ?? KEEP) // R254: cut off from here on, the next start ends it
+    kept.phase = mark.phase
+    if (moveIn(stage, aside, dir, names, kept)) done?.(), held && kept.moves && backMark(stage, aside, kept.moves), mark.phase('done')
+    if (!kept.stage) rmSync(stage, { recursive: true, force: true }), mark.end()
+  } catch (e) {
+    log(`restore: ${(e as Error).message}`)
+    if (!kept.phase) rmSync(stage, { recursive: true, force: true }) // no mark, so nothing moved
   }
 }
+// R254: main.ts, under the lock and before the state is read
+export const resume = () => restoreResume((stage, aside) => restIn(stage, aside, dir, [], json(join(aside, 'state.json')) ?? {}))
 // R252, R253: every move of a restore, in order: one that fails later undoes them, newest first. Each on its own: one that
 // can't be undone is named, the rest still go back
 type Went = { from: string; to: string; back: () => void }
 function go(did: Went[], from: string, to: string, by = renameSync as (a: string, b: string) => void, check = () => {}) {
+  if (inRig() && process.env.LAKI_TEST_RESTORE_KILL && new RegExp(process.env.LAKI_TEST_RESTORE_KILL).test(from)) process.kill(process.pid, 'SIGKILL') // a test's power cut, before this move
   by(from, to)
   did.push({ from, to, back: () => (check(), by(to, from)) })
 }
@@ -476,10 +484,10 @@ const holdsFile = (d: string) => existsSync(d) && readdirSync(d, { recursive: tr
 // R44: the workspaces' files of a backup, each put in this Mac's folder of that workspace (the one it has now, else
 // <storage>/<name>; never a path the archive's state names): what's there stays, a file of the same name goes aside. One that can't: said, the rest go on (it's
 // still in the archive)
-function storageIn(stage: string, aside: string, into: string, did: Went[]): string[] {
+function storageIn(stage: string, aside: string, into: string, did: Went[], mac: StateOf): string[] {
   const skipped: string[] = []
   const s = json(join(into, 'state.json'))
-  const root = into === dir ? storageRoot() : join(into, 'storage')
+  const root = into === dir ? storageRoot(mac.settings) : join(into, 'storage')
   let moved = false
   const put = (top: 'storage' | 'scratch', name: string, to: string) => {
     for (const file of filesOf(join(stage, top, name), '', top === 'scratch')) {
@@ -495,7 +503,8 @@ function storageIn(stage: string, aside: string, into: string, did: Went[]): str
           if (Math.floor(was.mtimeMs / 1000) === theirs) continue
           if (was.mtimeMs / 1000 > theirs) throw new Error('newer there: left in the archive')
         }
-        if (was) mkdirSync(dirname(join(aside, top, name, file)), { recursive: true, mode: 0o700 }), go(mine, join(to, file), join(aside, top, name, file), move, links)
+        const old = join(aside, top, name, file)
+        if (was) mkdirSync(dirname(old), { recursive: true, mode: 0o700 }), go(mine, join(to, file), existsSync(old) ? `${old}.cut` : old, move, links) // there already: a copy to another disk cut off (R254), neither known whole
         mkdirSync(dirname(join(to, file)), { recursive: true, mode: 0o700 })
         go(mine, join(stage, top, name, file), join(to, file), move, links)
         did.push(...mine)
@@ -508,7 +517,7 @@ function storageIn(stage: string, aside: string, into: string, did: Went[]): str
   }
   const spaces = (Array.isArray(s?.workspaces) ? s.workspaces : []) as { id?: unknown; project?: unknown; path?: unknown; storage?: unknown }[]
   for (const name of entries(join(stage, 'storage'))) {
-    const to = (into === dir && folders().find(f => basename(f) === name)) || join(root, name)
+    const to = (into === dir && folders(mac).find(f => basename(f) === name)) || join(root, name)
     put('storage', name, to)
     for (const w of spaces) if (typeof w?.storage === 'string' && basename(w.storage) === name && w.storage !== to) (w.storage = to), (moved = true) // another Mac's path
   }
@@ -524,6 +533,8 @@ function storageIn(stage: string, aside: string, into: string, did: Went[]): str
 }
 // R47: the files the last restore couldn't put back, once, as Laki starts
 export function restoreSaid() {
+  const cut = resumeSaid() // R254
+  if (cut) void Promise.resolve(alertShow(cut, 'notice', 'Laki')).catch(e => log(`restore: no notice (${(e as Error).message})`))
   const r = state.restoreSkipped
   if (!r) return
   delete state.restoreSkipped
@@ -548,10 +559,22 @@ export function missedSaid() {
     .catch((e: Error) => `Not backed up: ${e.message}`)
     .then(text => text && void alertShow({ title, text: text.slice(0, 600) }, 'notice', 'Laki'))
 }
+// what a restore does once every name is in: run again from wherever it was cut off (R254), it ends the same. mac: this
+// Mac's state before it (where its workspaces' folders are)
+type StateOf = { workspaces?: { storage?: string }[]; settings?: { storageDir?: unknown } }
+function restIn(stage: string, aside: string, into: string, did: Went[], mac: StateOf = state) {
+  storageIn(stage, aside, into, did, mac)
+  if (existsSync(join(stage, 'work'))) { // R189: laki restore --work's; an older restore's goes aside
+    if (existsSync(join(into, 'restored-work'))) go(did, join(into, 'restored-work'), join(aside, 'restored-work'))
+    go(did, join(stage, 'work'), join(into, 'restored-work'))
+  }
+  // the dated copies are of the data before it: aside too, or a state.json lost later would load one. Today's is made as the next start loads this one
+  if (into === dir) for (const f of [...backups(), join(into, 'state.json.bak')]) if (existsSync(f)) go(did, f, join(aside, basename(f)))
+}
 // each of names: what's here moved aside, the backup's moved in; a step that fails puts back each one moved, last
 // first (the backup's to the stage, what was here from aside), so the data is as it was, not half a restore. One that
 // can't go back: aside and the stage (kept.stage) both stay, a bot's only work folder or your own file may be in either
-export function moveIn(stage: string, aside: string, into = dir, names: readonly string[] = KEEP, kept: { stage: boolean; moves?: [string, string][] } = { stage: false }) {
+export function moveIn(stage: string, aside: string, into = dir, names: readonly string[] = KEEP, kept: { stage: boolean; moves?: [string, string][]; phase?: ReturnType<typeof markRestore>['phase'] } = { stage: false }) {
   const did: Went[] = []
   try {
     mkdirSync(aside, { recursive: true, mode: 0o700 })
@@ -572,15 +595,16 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
         try {
           if (existsSync(join(aside, 'bots', id, f)) && existsSync(join(into, 'bots', id)) && !existsSync(join(into, 'bots', id, f))) go(did, join(aside, 'bots', id, f), join(into, 'bots', id, f))
         } catch {} // left in aside: the restore stands
-    if (names === KEEP) storageIn(stage, aside, into, did)
-    if (names === KEEP && existsSync(join(stage, 'work'))) { // R189: laki restore --work's; an older restore's goes aside
-      if (existsSync(join(into, 'restored-work'))) go(did, join(into, 'restored-work'), join(aside, 'restored-work'))
-      go(did, join(stage, 'work'), join(into, 'restored-work'))
-    }
+    if (names === KEEP) kept.phase?.('storage'), restIn(stage, aside, into, did)
     kept.moves = did.map(w => [w.from, w.to])
     log(`restore: done; what was here is in ${aside} (a bot's vault and work folder there too, when that bot isn't in the backup)`)
     return true
   } catch (e) {
+    try {
+      kept.phase?.('moving') // R254: cut off as it goes back: back from there
+    } catch (x) {
+      log(`restore.json: ${(x as Error).message}`)
+    }
     const stuck = undo(did)
     kept.stage = stuck.length > 0
     if (!stuck.length && !holdsFile(aside)) rmSync(aside, { recursive: true, force: true }) // empty: all of it back

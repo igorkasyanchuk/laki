@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
-import { connect, fresh, seen, sleep, until } from './helpers.ts'
+import { connect, fresh, running, seen, sleep, until } from './helpers.ts'
 import { tmp } from './tmp.ts'
 import { execFileSync } from 'node:child_process'
 
@@ -561,4 +561,61 @@ test("R256: laki restore of a slow archive: a caller that leaves changes nothing
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
   assert.ok((await rig.rpc('dataRestore', { file })).rows.length)
   await until(() => !existsSync(join(rig.data, 'daemon.json')) || rig.info().pid !== pid, 'it restarts now')
+})
+
+test('R254: a restore cut off between two renames, between names or among the files: two starts later the data is one day’s, whole; its dated copies are of what came back; a mark not Laki’s moves nothing', async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_RESTORE_KILL: '' } })
+  const at = (...p: string[]) => join(rig.data, ...p)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'day one' })
+  mkdirSync(at('notes'), { recursive: true })
+  const folder: string = await until(async () => (await rig.rpc('state')).workspaces[0].storage, 'its storage folder')
+  const write = (day: string) => (writeFileSync(at('notes', 'day.md'), day), writeFileSync(join(folder, 'day.txt'), day))
+  write('one')
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Ada' })
+  mkdirSync(at('bots', bot.id, '.vault'), { recursive: true }), writeFileSync(at('bots', bot.id, '.vault', 'K'), 'fake-secret')
+  const file = join(rig.home, 'one.tgz')
+  await rig.rpc('dataBackup', { file, artifacts: true })
+  write('two')
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'day two' })
+  const day = async () => [(await rig.rpc('state')).workspaces.length, readFileSync(at('notes', 'day.md'), 'utf8'), readFileSync(join(folder, 'day.txt'), 'utf8')]
+  const left = () => readdirSync(rig.data).filter(n => /^\.restore-|^restore\.json$/.test(n))
+  const again = async (kill: string) => {
+    await rig.stop()
+    rig.env.LAKI_TEST_RESTORE_KILL = kill
+    await rig.start()
+    const { pid } = rig.info()
+    await rig.rpc('dataRestore', { file, force: true })
+    await until(() => !running(pid), 'it ended')
+    assert.equal(left().length, 2, `cut off at ${kill}`)
+    rig.env.LAKI_TEST_RESTORE_KILL = ''
+    await rig.start(), await rig.stop(), await rig.start()
+  }
+  // the last: the bot's vault is back with it, and the files not begun
+  for (const kill of ['/\\.restore-\\w+/state\\.json$', `${rig.data}/notes$`, '/\\.restore-\\w+/bots$', '/bots/[^/]+/.vault$']) {
+    await again(kill)
+    assert.deepEqual(await day(), [2, 'two', 'two'], kill)
+    assert.deepEqual(left(), [], kill)
+    assert.match(rig.out, /restore cut off: taken back/)
+    assert.ok(existsSync(at('bots', bot.id, '.vault', 'K')), kill)
+  }
+  // a path out of the data folder in the mark: nothing touched
+  await rig.stop()
+  const out = join(rig.home, 'outside')
+  mkdirSync(out), writeFileSync(join(out, 'keep.txt'), 'x')
+  for (const aside of [out, `${rig.data}/backup-before-restore-1/../../outside`]) writeFileSync(at('restore.json'), JSON.stringify({ v: 1, stage: at('.restore-abc123'), aside, names: ['notes'], had: ['notes'], staged: ['notes'], phase: 'done' })), await rig.start(), assert.ok(rig.out.includes("isn't one Laki wrote") && existsSync(at('restore.json')) && existsSync(join(out, 'keep.txt'))), await rig.stop()
+  rmSync(at('restore.json'))
+  await rig.start()
+  assert.ok(readdirSync(rig.data).some(n => /^state\.json\.bak-/.test(n)), 'a copy of today, of day two')
+  // every name in, the files under way: it goes on to the end
+  await again('/\\.restore-\\w+/storage/.*day\\.txt$')
+  assert.deepEqual(await day(), [1, 'one', 'one'])
+  assert.deepEqual(left(), [])
+  assert.ok(!(await rig.rpc('state')).workspaces.some((w: any) => w.id === two.id))
+  // state.json gone after it: the copy that loads is the restored data's
+  await rig.stop()
+  rmSync(at('state.json'))
+  await rig.start()
+  assert.deepEqual((await rig.rpc('state')).workspaces.map((w: any) => w.id), [ws.id])
 })

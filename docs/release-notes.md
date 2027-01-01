@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A restore cut off by a power cut ends as Laki starts again: taken back or finished, never half of two days, with a notice. The day's copies of state.json from before it go aside with the rest.
+
 ## 0.121.0 · Jan 1, 2027
 
 - Short `laki` commands (*rename*, *memory*, *send*…), the ones agents run all day, load a third of the code they did: workflows, extensions and the MCP server are read only by the commands that use them.

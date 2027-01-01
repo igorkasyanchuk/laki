@@ -31,7 +31,7 @@ test("the docs' numbers: API's range and last entry, the achievements, the theme
 const DATA_UNSAID = new Set([
   'ai', 'check', 'claude-plugin', 'cloudflared', 'gh-shim', 'hooks-late', 'login-path', 'models-cache.json', 'opencode', 'pi', 'scratch', 'shared-skills', 'shell', 'ssh', 'statusline', 'statusline.sh', 'tool-gates', // Laki's own plumbing: no words of yours
   'children.json', 'daemon.lock', 'hook-deliveries.json', 'mcp-share.key', 'net-proxy.json', 'pty.json', 'starts.json', // what runs now
-  '.backup-', '.restore-', 'trash', // a backup or a restore under way; Linux's Trash
+  '.backup-', '.restore-', 'restore.json', 'trash', // a backup or a restore under way; Linux's Trash
   'flows', 'sessions', 'projects', // a run's scratch; an agent's own folders (an account's)
   'worktrees', // the first row: ~/.laki/worktrees
   'out.txt', 'opencode.db', '.claude.json', // an agent's own
