@@ -71,7 +71,7 @@ import { missing, seenAll } from './aiSeen.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { leftNote, type Short, shortNote, shortOf, shortTold, type Sum } from './aiSum.ts'
 import { botAct, helperClose } from './botActs.ts'
-import { turnRec } from './botTurns.ts'
+import { turnRec, type TurnWhy } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
@@ -598,7 +598,8 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done'] /* M43: called only for one that had to wait (queue) */; web?: 'off' /* C45: this ask alone, on codex */; text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true | ((e: unknown) => boolean) /* R58: bots.ts RETRY; A139: which failures */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
+export async function aiAsk(p: { checkin?: true /* A194 */; yours?: true;
+  room?: string /* A113 */; done?: Queued['done'] /* M43: called only for one that had to wait (queue) */; web?: 'off' /* C45: this ask alone, on codex */; text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true | ((e: unknown) => boolean) /* R58: bots.ts RETRY; A139: which failures */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
   if (p.web === 'off') await probesReady() // a queued one goes as the daemon starts, before its codex was asked; here, so nothing below is cut in two
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
@@ -693,7 +694,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
   const quote = bot && heard(t.chat).filter(m => m.role === 'user').length === (missed ? 2 : 1) ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
   const o: Opts = { backend, ...(web && { web }), t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined, ...(itsOwn && bot && !bot.wakeWhole && p.origin !== SLACK_SAYS && !p.client /* A358: a person's or a client's conversation goes on whole */ && { short: shortOf(t.chat.slice(0, -1), t.lastIn) }), ...(bot && { left: () => (l => l && { ...l, usd: l.usd - (r.before ?? 0) })(botLeft(bot)) }) }
-  Object.assign(t, { trace: undefined, turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
+  Object.assign(t, { trace: undefined, turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { why: whyTurn(p, !!t.own || tg), origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
   const call: AiCall = { at: t0, backend, ...(web && { web: 'off' as const }), model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
     if (o.short) for (const k of Object.keys(t.resume)) (t.seen ??= {})[k] ??= t.chat.at(-2)?.at ?? 0 // a chat from before A133: its session hears of this turn too
@@ -701,7 +702,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
     ;(call.ok = true), bot && (r.text = focusTurn(t.id, r.text, t.own && !t.asked ? { said: ask, at: t0 } : undefined)) // A107
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
-    const said = !t.asked && !(from && /^\s*nothing new\b/i.test(r.text))
+    const said = !t.asked && !(from && NOTHING_NEW.test(r.text))
     void (said && (r.text || !r.capped) && say(t, 'ai', r.text || '(no answer)'), (said || t.asked) && keepTrace(t.chat, t.trace)) // A62: on its answer or its question, for the next turn's history
     seenAll(t, sessionKey(o)), changed(t)
     if (bot && r.capped) cappedEnd(bot, t.id, r.capped, !!from && !!p.again); if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
@@ -716,7 +717,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
     throw Object.assign(new Error(msg), { calls: r.calls, stopped: ctl.signal.aborted, status: (e as { status?: number }).status, net: (e as { net?: true }).net, capped: cappedOf(e) }) // A332; A139: whether it may be asked again
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), ...(backend === 'codex' && { turn: true as const }), tools: r.calls, ms: Date.now() - t0 })
-    t.rec = void t.rec?.end({ text: r.text, cost: spentAll(r), model: r.model, ...(call.error && { error: call.error }) })
+    t.rec = void t.rec?.end({ quiet: !!from && !t.asked && NOTHING_NEW.test(r.text), text: r.text, cost: spentAll(r), model: r.model, ...(call.error && { error: call.error }) })
     if (o.short) for (const m of [t.resume, t.seen ?? {}]) for (const k of Object.keys(m)) if (k.endsWith(':short')) delete m[k]
     if (woke && t.chat.includes(woke) /* not one asked again soon (R58): out of the chat */) (woke.spent = { tokens: r.in + r.out, ...(call.plan ? { plan: true as const } : r.cost !== undefined && { usd: spentAll(r) }) }), changed(t)
     if (r.in && !o.short) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
@@ -2396,6 +2397,10 @@ const actWay = (t: Thread, ws: { fromBot?: { id: string } } | undefined, kind: k
 }
 const notMine = (t: Thread, ws?: { fromBot?: { id: string } }) => !t.own && !!botOf(t.id) && !mine(t, ws)
 export const NOT_MINE = " It isn't a workspace I started."
+const NOTHING_NEW = /^\s*nothing new\b/i // a wake-up's answer that changes nothing it said
+// A194: why a bot's turn ran, by who asked (never by the ask's words): its record's
+const whyTurn = (p: { sender?: unknown; origin?: string; laki?: boolean; checkin?: true; yours?: true; batch?: true; client?: string }, yours: boolean): TurnWhy =>
+  yours || p.yours || p.batch ? 'you' : p.sender || / \(another bot\)$/.test(p.origin ?? '') ? 'bot' : p.origin === 'a routine' ? 'routine' : p.origin === 'an event' ? 'event' : p.origin === SLACK_SAYS || p.client ? 'client' : p.laki ? (p.checkin ? 'checkin' : 'wake') : 'client'
 // Bots' Activity (botActs.ts): what a bot did on a turn not the user's own message, where that turn came from
 const originOf = (p: { sender?: { name: string }; origin?: string; laki?: boolean }, ask: string, from: string) =>
   p.sender ? `another bot: ${p.sender.name}` : / \(another bot\)$/.test(p.origin ?? '') ? `another bot: ${p.origin!.replace(/ \(another bot\)$/, '')}` : p.origin === 'a routine' || p.origin === 'an event' ? `${p.origin === 'an event' ? 'event' : 'routine'}: ${/^\[Routine: ([^\]\n]*)\]/.exec(ask)?.[1] ?? '?'}` : p.laki ? (/^- Your check-in:/m.test(ask) ? 'check-in' : 'wake-up') : from.startsWith('Telegram') ? 'Telegram' : from

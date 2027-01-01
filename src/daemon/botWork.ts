@@ -153,7 +153,7 @@ export function botCheckIn(o: { id?: unknown; op?: unknown; wake?: unknown; at?:
   if (o.op !== 'now') throw new Error('op: now or add')
   const w = b.wakes?.find(x => x.id === o.wake)
   if (!w) throw new Error('that check-in is gone: it was told or cancelled')
-  if (!botReport(b.id, `Your check-in, now, as the user asks: ${[w.when && `${whenSays(w.when)}, not so yet`, w.note].filter(Boolean).join(': ')}`, undefined, w.thread)) throw new Error(b.off ? `${b.name} is off: turn it on first` : 'Bots are off: Settings › General › Pages')
+  if (!botReport(b.id, `Your check-in, now, as the user asks: ${[w.when && `${whenSays(w.when)}, not so yet`, w.note].filter(Boolean).join(': ')}`, undefined, w.thread, undefined, undefined, false, true)) throw new Error(b.off ? `${b.name} is off: turn it on first` : 'Bots are off: Settings › General › Pages')
   b.wakes = b.wakes!.filter(x => x !== w)
   if (!b.wakes.length) delete b.wakes
   return done({})
@@ -176,7 +176,7 @@ export function botsTick(t = now()) {
     for (const w of due) {
       if (w.when && !b.off && state.settings?.bots === true) { whenLast(b, w, t); continue } // A346: looked at once more, then told
       const late = t - w.at > 5 * 60_000 ? `, ${ageOf(t - w.at)} late${w.off ? ' (you were off)' : ''}` : ''
-      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
+      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread, undefined, undefined, false, true)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
       else if (!w.off) (w.off = true), (moved = true)
     }
     if (b.wakes && !b.wakes.length) delete b.wakes

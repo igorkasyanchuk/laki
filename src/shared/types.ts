@@ -1717,7 +1717,11 @@ export type BotView = Bot & { stuck?: BotStuck[] /* A196: its tasks that wait wi
 export type BotProc = { pid: number; cmd: string; at: number; exit?: number | string; end?: number; adopted?: true } // adopted: R29, left running by a daemon that was killed, taken back
 export type BotToolTest = { ok: true; ms: number; hidden?: HiddenIn /* C55 */; tools: { name: string; description?: string; readOnly?: true /* it says it only reads: a hint, never a permission */ }[] } // botToolTest: what one of its MCP servers has, 100 at most
 // F45: a bot's turn as recorded (daemon/botTurns.ts), one line an event, masked, each text its first 8 KB
-export type BotTurnLine = { kind: 'trigger'; at: number; origin?: string; text: string } | { kind: 'call'; at: number; name: string; args: string; result: string } | { kind: 'end'; at: number; ms: number; text?: string; cost?: number; model?: string; error?: string }
+// A194: why a bot's turn ran: your message; a routine, an event; a wake-up by its workspaces, one with a check-in; another bot;
+// an agent, Slack or a client; other: a record from before it was kept, its origin unknown
+export type TurnWhy = 'you' | 'routine' | 'event' | 'wake' | 'checkin' | 'bot' | 'client' | 'other'
+export type BotSpendBy = { days: number; by: { why: TurnWhy; turns: number; usd: number }[]; quiet: number /* wake-ups that found nothing new and changed nothing */; wakes: number /* of these */ }
+export type BotTurnLine = { kind: 'trigger'; at: number; why?: TurnWhy; origin?: string; text: string } | { kind: 'call'; at: number; name: string; args: string; result: string } | { kind: 'end'; at: number; ms: number; quiet?: true; text?: string; cost?: number; model?: string; error?: string }
 export type BotTurnRow = { at: number; text: string; origin?: string; calls: number; cost?: number; error?: string; open?: true /* no end yet: at work, or cut by a restart */ }
 export type BotProcOut = { pid: number; cmd: string; cwd: string; at: number; end?: number; exit?: number | string; adopted?: true; out: string } // botProcOut: its output's last 32 KB, masked
 export type BotActMay = 'self' | 'ask' | 'never'
@@ -2477,7 +2481,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 546
+export const API = 547
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

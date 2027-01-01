@@ -3501,6 +3501,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         if (await js<boolean>("(e => e.scrollWidth > e.clientWidth + 1)(document.querySelector('.bot-set').parentElement)")) throw new Error(`${part} scrolls sideways`)
       }
     }, () => hasText('.bot-set .set-head h3', 'Asking and alerts')],
+    // A194: what its 7 days went on, by why each turn ran; wake-ups for nothing: Pick one opens the Wake-up model's part
+    ['bot-spend-by', async () => {
+      const turns = join(dataDir(), 'bots', (await rpc<View>('state')).bots![0].id, 'turns')
+      mkdirSync(turns, { recursive: true })
+      const rows = [['you', 0.42], ['routine', 0.2], ['wake', 0.05, true], ['wake', 0.05, true], ['checkin', 0.02], ['event', 0.08]] as const
+      rows.forEach(([why, cost, quiet], i) => (at => writeFileSync(join(turns, `${at}.jsonl`), `${JSON.stringify({ kind: 'trigger', at, why, text: 'x' })}\n${JSON.stringify({ kind: 'end', at, ms: 5, cost, ...(quiet && { quiet }) })}\n`))(Date.now() - 60_000 * (i + 1)))
+      await clickText('.bot-parts [role=tab]', 'Limits')
+      await waitFor(() => hasText('.bot-by li', 'Routines 1, $0.20'), 'the split')
+      await waitFor(() => hasText('.bot-costs', '2 of its 3 wake-ups found nothing new'), 'the empty ones')
+      await js("document.querySelector('.bot-by-bar').scrollIntoView({ block: 'center' })")
+      await pic('bot-spend-by')
+      await clickText('.bot-costs button', 'Pick one')
+    }, () => hasText('.bot-parts [aria-selected=true]', 'Runs with')],
     ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
     // A191: back from Deleted (n), the same bot, off; then gone again
     ['bot-back', async () => {

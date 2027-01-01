@@ -34,6 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Sign out of one MCP server, beside its Sign in and in What it sees: the agent's own logout, after a confirm.
 - An ended workflow run has Follow up: it opens its agent's own chat with a line of how the run ended in the box, and starts no new run.
 - An extension can keep a short history of its numbers (widget.json's `history`) and draw it, with no store of its own; the chart starter does.
+- A bot's Limits (and laki bot cost --by) show what its last 7 days went on: your messages, routines, events, wake-ups, and the wake-ups that found nothing new.
 
 ## 0.121.0 · Jan 1, 2027
 

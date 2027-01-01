@@ -89,7 +89,7 @@ import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'; import { planHooks, planLook } from './botHold.ts'; import { botRestore, botTrashList } from './botTrash.ts'
 import * as botWork from './botWork.ts'; import { giveUpCard } from './botGiveUp.ts'
-import { botTurn, botTurns } from './botTurns.ts'
+import { botSpendBy, botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
 import { askNow, askWait, clientAsked, clientAskNo } from './askWaits.ts'
 import { inbox, mailList, mailPut, shared } from './mailbox.ts'; import { prRead } from './prRead.ts'; import { glanceList, glanceMark, glancePut, glanceRemove } from './glance.ts'
@@ -417,7 +417,7 @@ const api = {
   botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
   ...vaultMod.vaultApi, ...leftoverApi, ...reviewsMod.reviewsApi, ...landApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
-  botCost: (p: { id: string }) => botWork.botCostNow(p.id), // Settings › Limits: today's and this month's
+  botCost: (p: { id: string }) => botWork.botCostNow(p.id), botSpendBy: (p: { id: string }) => botSpendBy(p), // Settings › Limits: today's and this month's; A194: 7 days by why each turn ran
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card

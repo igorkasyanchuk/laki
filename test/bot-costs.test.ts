@@ -670,3 +670,38 @@ test('A341: a secret its site refuses: one row in Needs attention however often,
   const tab = await until(() => rig.tab(ws.id), 'an agent')
   await assert.rejects(set({ value: '', ends: day(400), from: { ws: ws.id, tab: tab.id } }), /an agent can't write a bot's vault/)
 })
+
+test('A194: its own spend of 7 days by why each turn ran: kept as a fact, an older record by its origin, a torn one a turn without a cost; wake-ups for nothing counted; no agent reads it', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Spender' })
+  const by = async () => (r => ({ ...r, by: Object.fromEntries(r.by.map((x: any) => [x.why, [x.turns, x.usd]])) }))(await rig.rpc('botSpendBy', { id: bot.id }))
+  assert.deepEqual(await by(), { days: 7, by: {}, quiet: 0, wakes: 0 })
+  // a turn of yours, through the daemon: its words say nothing of why
+  or.answers.push(reply({ content: 'Done.' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.5 }))
+  await rig.rpc('botAsk', { id: bot.id, text: '- Your check-in: look around' })
+  await until(async () => (await by()).by.you, 'yours')
+  assert.deepEqual((await by()).by.you, [1, 0.5])
+  // records of the other kinds, as the recorder writes them
+  const dir = join(rig.data, 'bots', bot.id, 'turns')
+  const now = Date.now()
+  let n = 0
+  const rec = (trigger: object, end?: object | string, at = now - 60_000 - n++ * 1000) => writeFileSync(join(dir, `${at}.jsonl`), line({ kind: 'trigger', at, ...trigger, text: 'x "why":"you" '.repeat(300) }) + line({ kind: 'call', at, name: 'laki_state', args: '{}', result: '' }) + (end === undefined ? '' : typeof end === 'string' ? end : line({ kind: 'end', at, ms: 5, ...end })))
+  rec({ why: 'routine', origin: 'routine: Morning' }, { text: 'Kept', cost: 0.1 })
+  rec({ why: 'wake', origin: 'wake-up' }, { quiet: true, text: 'Nothing new', cost: 0.02 })
+  rec({ why: 'checkin', origin: 'check-in' }, { quiet: true, text: 'Nothing new' })
+  rec({ why: 'wake', origin: 'wake-up' }, { text: 'Sent', cost: 0.03 })
+  rec({ origin: 'another bot: Lead' }, { text: 'Ok', cost: 0.2 }) // from before why was kept
+  rec({ origin: 'event: \\"x' }, { text: 'Ok' })
+  rec({ origin: 'somebody' }, { text: 'Ok' })
+  rec({}, '{"kind":"end","at":1,"ms":5,"te') // torn
+  rec({ why: 'you' }, { cost: 9 }, now - 8 * 86_400_000) // past 7 days
+  assert.deepEqual(await by(), { days: 7, by: { you: [1, 0.5], bot: [1, 0.2], routine: [1, 0.1], wake: [2, 0.05], other: [2, 0], checkin: [1, 0], event: [1, 0] }, quiet: 2, wakes: 3 })
+  const said = (await rig.cli('bot', 'cost', 'Spender', '--by')).out
+  assert.match(said, /the last 7 days/)
+  assert.match(said, /Wake-ups\s+2\s+\$0\.05/)
+  assert.match(said, /2 of its 3 wake-ups found nothing new/)
+  assert.equal(typeof GATES.botSpendBy.agent, 'object', 'never an agent\'s')
+})

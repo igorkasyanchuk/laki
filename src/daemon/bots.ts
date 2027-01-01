@@ -1253,7 +1253,7 @@ const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how
 export const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
 export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */; capped?: BotLeft /* A332: it stopped there, not done */ }
-export type BotFrom = { room?: string /* A113: a Room's group: what it starts in this turn is told there once done */; origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
+export type BotFrom = { checkin?: true /* A194: a wake-up with one in it */; room?: string /* A113: a Room's group: what it starts in this turn is told there once done */; origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
 export type BotWake = { any: () => boolean /* R368: some chat's turn at work */; stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; end: (chat: string, why: string) => void; waits: (chat: string) => boolean /* A134 */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
@@ -1277,7 +1277,7 @@ export const turnMay = (b: Bot, chat: string) => !!wake && !wake.busy(chat) && !
 // thread: the chat its message came from; follow: the waits it ends (botFollow.ts); tries, next: RETRY's; out: in a turn now
 // hold: A42: kept for that join's one wake; to: its thread's chat ('': the main one), over its own
 // cut: R75: a line saying how many older ones went past EVENTS_MAX; lost: how many never reached it (evLost)
-type Ev = { id: string; gave?: string /* W54: the workspace you gave it, by this line */; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; hops?: number /* A84: a task another bot gave: the hand-offs before it, its turn's */; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; said?: true /* R150: an agent's own words to it (laki_tell_bot), never one of Laki's lines on where a workspace stands: Resume keeps it */; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
+type Ev = { id: string; checkin?: true /* A194 */; gave?: string /* W54: the workspace you gave it, by this line */; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; hops?: number /* A84: a task another bot gave: the hand-offs before it, its turn's */; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; said?: true /* R150: an agent's own words to it (laki_tell_bot), never one of Laki's lines on where a workspace stands: Resume keeps it */; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
@@ -1656,7 +1656,7 @@ export const botSay = (id: string, text: string) => wake?.say(botChat(id), text)
 // of: A116: what it's about, when a wait of its may hold it: a clean end (done) or a word before it (on) waits for the
 // rest, one that ended badly goes at once. keep (R341): what comes of a message it sent waits for it while it's off, with
 // its other events (nothing starts a turn there: botsWake), and it reads it once it's on
-export function botReport(id: string, what: string, quoted?: string, thread?: string, hops?: number, of?: { id: string; end: 'done' | 'bad' | 'on' }, keep = false) {
+export function botReport(id: string, what: string, quoted?: string, thread?: string, hops?: number, of?: { id: string; end: 'done' | 'bad' | 'on' }, keep = false, checkin = false) {
   const b = state.bots?.find(x => x.id === id)
   const j = of && b && joinWith(b, of.id)
   if (!b || (b.off && !j && !keep) || state.settings?.bots !== true) return false
@@ -1664,7 +1664,7 @@ export function botReport(id: string, what: string, quoted?: string, thread?: st
   const t = thread ? b.threads?.find(x => x.id === thread) : undefined
   const open = !!t && !t.archived
   const where = thread && !open ? `(asked in ${t ? `the thread “${t.title}”, closed since` : 'a thread since removed'}) ` : ''
-  evAdd(id, { ...(j && of.end !== 'bad' && joinHolds(j)), ws: '', text: `- ${where}${what}${q}`, ...(open && { thread }), ...(hops && { hops }) })
+  evAdd(id, { ...(j && of.end !== 'bad' && joinHolds(j)), ws: '', text: `- ${where}${what}${q}`, ...(open && { thread }), ...(hops && { hops }), ...(checkin && { checkin: true as const }) })
   if (j && of.end !== 'on') joinEnd(id, j, of.id, of.end === 'done')
   setImmediate(botsWake)
   return true
@@ -2274,7 +2274,7 @@ export function botsWake() {
     // which a late answer to this neither stops nor gives its wake back to
     const sameOf = (from => (id: string) => (fb => (fb && fb === from.get(id) ? fb : undefined))(followOf(state.workspaces.find(w => w.id === id))))(new Map([...go.map(e => e.ws), ...was.keys()].map(id => [id, followOf(state.workspaces.find(w => w.id === id))] as const)))
     let took = false // it asked: a failure from then on is its model's or the network's
-    wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), ...(hops && { hops }), took: () => (took = true), again: last ? (e: unknown) => limitHit((e as Error).message) : (true as const) }).then(
+    wake.ask(chat, text, { ...(go.some(e => e.checkin) && { checkin: true as const }), ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), ...(hops && { hops }), took: () => (took = true), again: last ? (e: unknown) => limitHit((e as Error).message) : (true as const) }).then(
       r => {
         evDone(id, go)
         lostNow() // R75: it works again: each bot's line that didn't reach it goes now

@@ -72,3 +72,8 @@ for (`issue`, else the prompt's first link when it's one of that project's) and 
 closes it (`issueList`, a minute's cache; GitHub not answering: only what's here counts). Refused with where, whose and the PR; a
 workspace out of its projects or hidden by Recording mode isn't named. `why` (20 characters or more) lets it, in its Activity. The ref
 is claimed until the call ends, so two at once make one.
+
+**Its spend by why** (bots.md's *Turn records*, `botTurns.ts`). A194: the trigger line has `why` (`whyTurn` in ai.ts: who asked, never the words; `BotFrom.checkin` from the event of a check-in), the end line
+`quiet` (*Nothing new*, and no call that writes: a tool's `does`, a list or a look of a writing one by its `op`, a CLI's own readers). `botSpendBy`
+(the window's, `laki bot cost --by`; no agent's) reads each file's first 1 KB and last 64 KB, kept by name and size: turns and cost by why,
+`quiet` of the `wakes`; a record from before by its origin, else *other*.

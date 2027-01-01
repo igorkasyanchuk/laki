@@ -282,7 +282,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot memory <name> [add <line>]         its memory (yours: -, learned: ·), or a line added as yours
   laki bot chat <name> [--last n] [--thread <title|id>]   its chat's last messages (20)
   laki bot search <name> <words>              its chat, threads and previous chats, for those words
-  laki bot cost <name>                        today and this month: its asks and its workspaces', its spend a day
+  laki bot cost <name> [--by]                 today and this month: its asks and its workspaces', its spend a day; --by: 7 days of its own turns by why each ran
   laki bot owner                              About you's file: what every bot knows of you (Bots › ⋯ › About you)
   laki bot pause|resume                       pause every bot (what it would do on its own waits; your messages still
                                               go) | resume them: each hears where its workspaces stand

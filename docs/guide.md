@@ -3588,6 +3588,9 @@ plan*. Its Settings › Limits shows today and this month, both apart. *Spend a 
 their API price (claude -p's own figure, codex's tokens priced; Grok's, Antigravity's and OpenCode's say none): at 80% a notice, at
 100% it answers no more today and its workspaces' agents stop (what you send them waits), with *Add $n today* on the
 notice or Raise in Needs you; tomorrow it starts again.
+Under it, its own turns of the last 7 days by why each ran (your messages, routines, events, wake-ups, check-ins, other bots, agents
+and clients), as a bar and in words, and how many wake-ups found *Nothing new* and changed nothing. Over a third of them, with no
+*Wake-up model* set: *Pick one* opens that field; nothing changes by itself. `laki bot cost <name> --by` prints the same.
 
 **About you.** The Bots page's ⋯ › **About you…**: what every bot knows of you (how you like to work, who you are;
 4,000 characters, kept in `<data>/bots/owner.md`, `laki bot owner` prints its path), in each bot's every prompt ahead of

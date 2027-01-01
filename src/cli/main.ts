@@ -37,7 +37,8 @@ import { sentLine } from '../shared/sent.ts'
 import type { AskSaid, Facts, Past, UpdateDone } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import type { FixtureExpect, FlowRun, FlowView, WorkflowItem } from '../shared/workflow.ts'
-import type { Recap } from '../shared/types.ts'
+import type { BotSpendBy, Recap } from '../shared/types.ts'
+import { WHY_WORDS } from '../shared/botWhy.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { resumeCmd } from '../shared/resume.ts'
@@ -147,6 +148,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'uninstall' && a === '--scratch') flags.scratch = true // R190
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
+  else if (!textOnly && args[0] === 'bot' && args[1] === 'cost' && a === '--by') flags.by = true // A194
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--cap-month', '--snooze', '--last', '--thread', '--pri', '--due', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
   else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
@@ -2391,6 +2393,10 @@ async function main() {
       if (sub === 'cost') {
         type Sum = { usd: number; tokens: number }
         const r = await rpc<{ today: { own: Sum; ws: Sum }; month: { own: Sum; ws: Sum }; spent: number; at?: number; atMonth?: number; spentMonth?: number; plan?: true }>('botCost', { id: b.id })
+        if (flags.by) {
+          const s = await rpc<BotSpendBy>('botSpendBy', { id: b.id }) // A194
+          return out(s, s.by.length ? [`its own turns, the last ${s.days} days:`, ...s.by.map(x => `  ${WHY_WORDS[x.why].padEnd(20)} ${String(x.turns).padStart(4)}  $${x.usd.toFixed(2)}`), ...(s.quiet ? [`${s.quiet} of its ${s.wakes} wake-ups found nothing new`] : [])].join('\n') : 'no turns in the last 7 days')
+        }
         const row = (k: 'today' | 'month') => `${k}: $${(r[k].own.usd + r[k].ws.usd).toFixed(2)} (its asks $${r[k].own.usd.toFixed(2)}, its workspaces $${r[k].ws.usd.toFixed(2)})`
         return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.atMonth !== undefined ? [`spend a month: $${(r.spentMonth ?? 0).toFixed(2)} of $${r.atMonth}`] : []), ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
       }

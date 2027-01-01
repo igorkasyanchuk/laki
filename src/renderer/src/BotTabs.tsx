@@ -5,6 +5,8 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import { BOT_ACTS } from '../../shared/actMay'
 import type { Call } from '../../shared/api'
+import { WHY_WORDS } from '../../shared/botWhy'
+import type { BotSpendBy } from '../../shared/types'
 import { monthLeft } from './botFields'
 import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
@@ -585,10 +587,12 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
 // Settings › Limits: what it cost today and this month, its own asks and its workspaces' agents apart (botCost)
 type Cost = Awaited<ReturnType<typeof costOf>>
 const costOf = (id: string) => api.call('botCost', { id })
-export function BotCost({ b }: { b: BotView }) {
+export function BotCost({ b, onModel }: { b: BotView; onModel?: () => void /* its settings on screen: to the Wake-up model */ }) {
   const [c, setC] = useState<Cost | null>(null)
+  const [by, setBy] = useState<BotSpendBy>()
   const [err, setErr] = useState('')
   useEffect(() => void costOf(b.id).then(setC, fail(setErr)), [b.id, b.spent?.usd, b.over])
+  useEffect(() => void api.call('botSpendBy', { id: b.id }).then(setBy, (e: Error) => console.debug(`${b.id}'s spend by why: ${e.message}`)), [b.id, b.spent?.usd])
   const usd = (s: { usd: number; tokens: number }, own?: boolean) => (own && c?.plan && !s.usd ? (s.tokens ? 'on your plan' : '—') : `$${s.usd.toFixed(2)}`)
   if (err) return <div className="ai-err">{err}</div>
   if (!c) return null
@@ -601,7 +605,31 @@ export function BotCost({ b }: { b: BotView }) {
           {k}: its asks {usd(s.own, true)} · its workspaces {usd(s.ws)}
         </span>
       ))}
+      {!!by?.by.length && <SpendBy by={by} tip={!b.wakeModel} onModel={onModel} />}
     </div>
+  )
+}
+// A194: its own turns of 7 days by why each ran, as a bar and in words; many wake-ups for nothing: a cheaper model for them
+function SpendBy({ by, tip, onModel }: { by: BotSpendBy; tip: boolean; onModel?: () => void }) {
+  const usd = by.by.some(r => r.usd > 0)
+  const says = (r: BotSpendBy['by'][number]) => `${WHY_WORDS[r.why]} ${r.turns}${r.usd ? `, $${r.usd.toFixed(2)}` : ''}`
+  return (
+    <>
+      <span className="small">Its own turns, the last {by.days} days</span>
+      <div className="bot-by-bar" aria-hidden="true">
+        {by.by.map(r => <i key={r.why} data-why={r.why} style={{ flexGrow: usd ? r.usd : r.turns }} />)}
+      </div>
+      <ul className="bot-by small muted">
+        {by.by.map(r => <li key={r.why}><i data-why={r.why} aria-hidden="true" />{says(r)}</li>)}
+      </ul>
+      {by.quiet > 0 && <span className="muted small">{by.quiet} of its {by.wakes} wake-ups found nothing new</span>}
+      {tip && by.quiet * 3 > by.wakes && (
+        <span className="small">
+          A cheaper Wake-up model would save on those.{' '}
+          {onModel && <button type="button" className="link small" onClick={onModel}>Pick one</button>}
+        </span>
+      )}
+    </>
   )
 }
 
