@@ -183,7 +183,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgetLock.ts` | F132: an extension's action's `lock`: one at a time, 5 waiting, then busy |
 | `src/daemon/widgetLogs.ts` | an extension's log file: its runs' stderr, Laki's lines, `laki widget log` |
 | `src/daemon/widgetRunsFile.ts` | U243: each extension's last runs over a restart (`<data>/widget-data/<id>.runs`: `runsLater`, `runsNow`, `runsBack`) |
-| `src/daemon/widgetPoints.ts` | F131: an extension's history on disk, `widget-data/<id>.history` |
+| `src/daemon/widgetPoints.ts` | F131: an extension's history on disk, `widget-data/<id>.points` |
 | `src/daemon/widgetPicks.ts` | F263: an extension's settings you pick: a folder, a project, a branch, as its commands get them (`pickedOf`), what Check says of one gone (`pickProblems`) |
 | `src/daemon/widgetEvents.ts` | events and their handlers, gates before a ship, merge or archive, streams |
 | `src/daemon/toolOut.ts` | F128: an extension tool's output for an agent: its start, and all of a long one in a file |

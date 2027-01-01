@@ -789,6 +789,13 @@ test('R191: a workspace cut off by a kill -9 as its files were copied: there wit
   await rig.rpc('makingDo', { id: 'fifth', do: 'finish' })
   s = await rig.rpc('state')
   assert.deepEqual((w => [w.mcp, w.pending.at, s.tabs.some((x: any) => x.workspace === 'fifth' && x.kind === 'agent')])(s.workspaces.find((w: any) => w.id === 'fifth')), [{ docs: false, mail: false }, later, false])
+  // cut in git worktree add itself (git's lock still on it), its folder moved away since, as Laki says to: made again all the same
+  const six = await cut('sixth', 'sixth')
+  const was = git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(six.branch))!.split(' ')[0]
+  writeFileSync(join(git(was, 'rev-parse', '--absolute-git-dir'), 'locked'), 'initializing')
+  renameSync(was, `${was}-aside`)
+  assert.deepEqual(await rig.rpc('makingDo', { id: 'sixth', do: 'finish' }), { id: 'sixth' })
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === 'sixth').branch, six.branch)
   // a start with nothing cut off: none
   await rig.stop(), await rig.start()
   s = await rig.rpc('state')

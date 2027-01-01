@@ -3,10 +3,9 @@
 // red again: the agent gets it, with a line that says so. What it did is in PRFix.rerun (state.json: a restart between keeps it)
 import { CI_JOBS } from '../shared/ciLog.ts'
 import { ciWhy, ciWhyAll, type CiWhy } from '../shared/ciWhy.ts'
-import { type Check, type Flake, jobOf, type PR, type PRFix, runOf } from '../shared/types.ts'
+import { type Check, type Flake, jobOf, type PR, type PRFix, RERUN_STALE, runOf } from '../shared/types.ts'
 import { labJobOf } from './gitlab.ts'
 
-export const RERUN_STALE = 10 * 60_000 // how long the failed jobs' old result may still be what the forge shows
 const jobId = (c: Check) => jobOf(c.url) ?? labJobOf(c.url)
 const whys = new Map<string, { key: string; why: CiWhy }>() // a workspace's last look: its logs are read once, not each scan its run goes on
 

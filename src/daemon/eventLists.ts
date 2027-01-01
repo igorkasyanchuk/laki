@@ -14,8 +14,8 @@ export async function backTo<T>(read: (limit: number) => Promise<T[]>, newer: (o
   return { rows: [], cut: false }
 }
 
-// a PR's reviews as gh has them (--json reviews: every one; latestReviews keeps one a person, and a later comment hides
-// their changes requested); one being written has no time
+// a PR's reviews as gh has them: --json reviews, a PR's first 100 in a list, and latestReviews for the ones past those (one
+// a person: a later comment hides their changes requested); one in both is said once, one being written has no time
 export type Review = { author?: { login?: string }; state?: string; submittedAt?: string }
 const NAMED = 6
 export function reviewWords(rs: Review[]) {

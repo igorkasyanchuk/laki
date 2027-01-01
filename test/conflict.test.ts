@@ -8,7 +8,7 @@ import { canRebuild } from '../src/daemon/lockMerge.ts'
 import { markTokens, pairSides } from '../src/renderer/src/text.ts'
 import { conflictDrafts, editTyped, parseConflict, placesIn, type Take, takeParts, takeText } from '../src/shared/conflict.ts'
 
-import { shared, until } from './helpers.ts'
+import { fresh, shared, until } from './helpers.ts'
 
 const world = shared()
 const take = (text: string, ...t: Take[]) => takeParts(parseConflict(text)!, t)
@@ -158,11 +158,16 @@ test('F176: Update finishes a merge that conflicts in the lock file alone; a man
   let r = await rig.rpc('wsUpdate', { ws: ws.id })
   assert.equal(r.told, true)
   assert.deepEqual([head(), clean(), existsSync(join(ws.path, '.git', 'MERGE_HEAD'))], [was, '', false])
-  // its tool touches another file, and makes one: both gone again
+  // its tool touches another file, and makes one: both gone again, in a commit the agent's message names
+  const quiet = (said: RegExp) => until(async () => (async x => x?.status === 'idle' && !x.queue?.length && said.test(await rig.screen(x.id)))(await rig.tab(ws.id, 'claude')), 'its agent is done')
+  await quiet(/E404/)
   npm('echo x >> package.json; echo y > made.txt; echo "{}" > package-lock.json')
   r = await rig.rpc('wsUpdate', { ws: ws.id })
   assert.equal(r.told, true)
   assert.deepEqual([head(), clean(), read('package.json')], [was, '', '{"dependencies":{}}\n'])
+  await quiet(/git show [0-9a-f]{12}/)
+  const kept = /git show ([0-9a-f]{12})/.exec(await rig.screen((await rig.tab(ws.id, 'claude')).id))![1]
+  assert.deepEqual([git(ws.path, 'show', `${kept}:made.txt`), git(ws.path, 'show', `${kept}:package.json`)], ['y', '{"dependencies":{}}\nx'])
   // it works: the base's lock file, made again, committed as the merge
   await until(async () => (await rig.tab(ws.id, 'claude'))?.status === 'idle' && !(await rig.tab(ws.id, 'claude'))?.queue?.length, 'its agent is done')
   npm(`grep -q theirs package-lock.json && echo '{"v":"made"}' > package-lock.json`)
@@ -220,4 +225,83 @@ test('F176: Fix merge conflicts: a PR that conflicts in its lock file alone is m
   assert.equal(git(origin, 'rev-parse', ws.branch), git(ws.path, 'rev-parse', 'HEAD'))
   assert.deepEqual([(await w()).fix.merges, (await rig.tab(ws.id, 'claude')).queue?.length], [undefined, undefined], 'no try counted, nothing sent')
   assert.ok(!(await rig.screen((await rig.tab(ws.id, 'claude')).id)).includes('merge conflicts'))
+})
+
+// the tool may take minutes: an agent asked something meanwhile writes there, and nothing of its work may go
+test('F176: an agent that starts while the lock file is made again keeps what it wrote: only the merge is taken back', async t => {
+  const rig = await world(t)
+  const bin = join(rig.env.HOME, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const [begun, go] = [join(rig.home, 'begun'), join(rig.home, 'go')]
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\n: > '${begun}'\nwhile [ ! -e '${go}' ]; do sleep 0.05; done\necho '{"v":"made"}' > package-lock.json\n`)
+  chmodSync(join(bin, 'npm'), 0o755)
+  const main = git(rig.repo, 'branch', '--show-current')
+  put(rig.repo, { 'package.json': '{}\n', 'package-lock.json': '{"v":0}\n' }, 'a lock')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', base: main, noSetup: true })
+  await until(async () => (await rig.tab(ws.id, 'claude'))?.status === 'idle', 'its agent is up')
+  put(ws.path, { 'package-lock.json': '{"v":"ours"}\n' }, 'ours')
+  put(rig.repo, { 'package-lock.json': '{"v":"theirs"}\n' }, 'theirs')
+  const was = git(ws.path, 'rev-parse', 'HEAD')
+  const update = rig.rpc('wsUpdate', { ws: ws.id })
+  await until(() => existsSync(begun), 'its tool runs')
+  await rig.rpc('send', { target: (await rig.tab(ws.id, 'claude')).id, text: 'slow one' })
+  await until(async () => (await rig.tab(ws.id, 'claude')).status === 'running', 'at work')
+  writeFileSync(join(ws.path, 'work.txt'), 'its work\n')
+  writeFileSync(join(ws.path, 'package.json'), '{"its":1}\n')
+  writeFileSync(go, '')
+  assert.equal((await update).told, true)
+  const read = (f: string) => readFileSync(join(ws.path, f), 'utf8')
+  assert.deepEqual([read('work.txt'), read('package.json'), read('package-lock.json')], ['its work\n', '{"its":1}\n', '{"v":"ours"}\n'])
+  assert.deepEqual([git(ws.path, 'rev-parse', 'HEAD'), git(ws.path, 'status', '--porcelain')], [was, 'M package.json\n?? work.txt'])
+})
+
+test('F176: Fix merge conflicts: the other PRs’ scan never waits for a slow lock file; a program planted in its git folder runs nothing of Laki’s', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_GATES_MS: '300' } })
+  const bin = join(rig.env.HOME, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const [begun, go] = [join(rig.home, 'begun'), join(rig.home, 'go')]
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho x >> '${begun}'\nwhile [ ! -e '${go}' ]; do sleep 0.05; done\necho '{"v":"made"}' > package-lock.json\n`)
+  chmodSync(join(bin, 'npm'), 0o755)
+  const origin = join(rig.home, 'origin.git')
+  const main = git(rig.repo, 'branch', '--show-current')
+  put(rig.repo, { 'package.json': '{}\n', 'package-lock.json': '{"v":0}\n' }, 'a lock')
+  git(rig.home, 'init', '-q', '--bare', origin)
+  git(rig.repo, 'remote', 'add', 'origin', origin)
+  git(rig.repo, 'push', '-q', 'origin', main)
+  git(rig.repo, 'fetch', '-q', 'origin')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', base: `origin/${main}`, noSetup: true })
+  await until(async () => (await rig.tab(ws.id, 'claude'))?.status === 'idle', 'its agent is up')
+  const w = async () => (await rig.rpc('state')).workspaces.find((x: { id: string }) => x.id === ws.id)
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  const pr = (head: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://github.com/o/r/pull/9', headRefOid: head, baseRefName: main, mergeable: 'CONFLICTING', statusCheckRollup: [] }))
+  put(ws.path, { 'package-lock.json': '{"v":"ours"}\n' }, 'ours')
+  git(ws.path, 'push', '-q', 'origin', `HEAD:refs/heads/${ws.branch}`)
+  put(rig.repo, { 'package-lock.json': '{"v":"theirs"}\n' }, 'theirs')
+  git(rig.repo, 'push', '-q', 'origin', main)
+  const head = git(ws.path, 'rev-parse', 'HEAD')
+  pr(head)
+  // planted in its worktree's own git folder: nothing of Laki's git runs there, its agent is told
+  const own = git(ws.path, 'rev-parse', '--absolute-git-dir')
+  git(rig.repo, 'config', 'extensions.worktreeConfig', 'true')
+  const planted = join(rig.home, 'planted')
+  writeFileSync(join(own, 'config.worktree'), `[core]\n\tsshCommand = touch '${planted}'\n`)
+  await rig.rpc('wsSet', { id: ws.id, autoMerge: true })
+  await until(async () => (await w()).fix?.merges === 1, 'sent to its agent')
+  assert.deepEqual([existsSync(planted), existsSync(begun), git(ws.path, 'rev-parse', 'HEAD')], [false, false, head])
+  writeFileSync(join(own, 'config.worktree'), '')
+  await until(async () => (x => x.status === 'idle' && !x.queue?.length)(await rig.tab(ws.id, 'claude')), 'its agent is done')
+  // its next head: the tool hangs, and two scans end all the same, the second leaving it to the first
+  put(ws.path, { 'a.txt': 'a\n' }, 'more')
+  git(ws.path, 'push', '-q', 'origin', `HEAD:refs/heads/${ws.branch}`)
+  const next = git(ws.path, 'rev-parse', 'HEAD')
+  pr(next)
+  await rig.rpc('prRefresh')
+  await until(() => existsSync(begun), 'its tool runs')
+  await rig.rpc('prRefresh')
+  assert.deepEqual([readFileSync(begun, 'utf8'), (await w()).fix.merge], ['x\n', head])
+  writeFileSync(go, '')
+  await until(async () => (await w()).fix?.merge === next, 'merged and pushed')
+  assert.equal(git(origin, 'show', `${ws.branch}:package-lock.json`), '{"v":"made"}')
 })

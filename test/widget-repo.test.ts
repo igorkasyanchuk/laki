@@ -437,6 +437,7 @@ test("S113: turned on before, its next look starts with what changed since: a di
   const kept = join(rig.data, 'widget-trusted', id)
   assert.equal(statSync(kept).mode & 0o777, 0o700)
   assert.equal(statSync(join(kept, 'files/fetch.sh')).mode & 0o777, 0o600)
+  for (const h of Object.values(JSON.parse(readFileSync(join(kept, 'kept.json'), 'utf8')).files)) assert.match(String(h), /^[0-9a-f]{64}$/, 'a whole hash: a short one is easy to match')
   writeFileSync(join(d, 'fetch.sh'), `echo '{"n": 1}'\n# two\n`)
   writeFileSync(join(d, 'new.sh'), 'echo new\n'), rmSync(join(d, 'old.sh'))
   writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'W', fetch: 'sh fetch.sh', actions: { go: { run: 'echo go' }, ship: { run: 'echo ship', gate: ['ship'] } } }))
@@ -464,4 +465,15 @@ test("S113: turned on before, its next look starts with what changed since: a di
   // no copy (turned on by an older Laki): as before
   rmSync(join(d, 'fetch.sh')), writeFileSync(join(d, 'fetch.sh'), 'echo 1\n'), rmSync(kept, { recursive: true })
   assert.equal((await what()).since, undefined)
+})
+
+test('S113: a change too long to show is never shown in part: its removed lines come first and would hide what is new, so the whole of it is shown', async t => {
+  const rig = await fresh(t, { env: { LAKI_REPO_WATCH_MS: '150' } })
+  const d = ext(rig.repo, 'l', { name: 'L', fetch: 'echo 1' }, { 'data.txt': 'a line of data\n'.repeat(2000) })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const id = (await until(async () => (await rig.rpc('state')).widgets.find((w: any) => w.name === 'L'), 'found')).id
+  await rig.rpc('widgetSet', { id, on: true, seen: (await rig.rpc('widgetWhat', { id })).hash })
+  writeFileSync(join(d, 'data.txt'), 'what is new\n')
+  const { since } = await until(async () => (w => w.since?.files.length && w)(await rig.rpc('widgetWhat', { id })), 'changed')
+  assert.deepEqual(since.files, [{ name: 'data.txt', state: 'changed' }], 'no diff: the sheet opens on all of it')
 })

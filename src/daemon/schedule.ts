@@ -851,12 +851,12 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
     const failed = runs.filter((r, i) => (i < CI_TOP || r.databaseId > (m?.run ?? 0)) && r.status === 'completed' && /^(failure|timed_out|startup_failure)$/.test(r.conclusion ?? ''))
     out = failed.map(r => ({ id: `ci:${r.databaseId}`, kind: t.event, words: `CI failed on ${branch}`, title: r.displayTitle, url: r.url, branch, ...(/^pull_request/.test(r.event ?? '') && { fork: true }) }))
   } else if (t.event === 'pr.opened' || t.event === 'pr.review') {
-    type R = { number: number; title?: string; url?: string; author?: { login?: string }; headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; updatedAt?: string; reviews?: Review[] }
+    type R = { number: number; title?: string; url?: string; author?: { login?: string }; headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; updatedAt?: string; reviews?: Review[]; latestReviews?: Review[] }
     // W118: for reviews the last updated first: one on an old PR is in the list too, back to what was read (less LAG: GitHub's search is a moment behind)
     const reviews = t.event === 'pr.review'
     const from = reviews && m ? `${new Date((Date.parse(m.reviewAt ?? '') || clock()) - LAG).toISOString().slice(0, 19)}Z` : ''
     const { rows, cut } = await backTo(
-      n => gh<R[]>(['pr', 'list', '--state', 'open', ...(reviews ? ['--search', 'sort:updated-desc'] : []), '--limit', `${n}`, '--json', `number,title,url,author,headRefName,baseRefName,isCrossRepository${reviews ? ',updatedAt,reviews' : ''}`]),
+      n => gh<R[]>(['pr', 'list', '--state', 'open', ...(reviews ? ['--search', 'sort:updated-desc'] : []), '--limit', `${n}`, '--json', `number,title,url,author,headRefName,baseRefName,isCrossRepository${reviews ? ',updatedAt,reviews,latestReviews' : ''}`]),
       x => (reviews ? !!from && (x.updatedAt ?? '') > from : x.number > (m?.pr ?? Infinity)),
     )
     if (cut) unread(reviews ? 'PRs with something new' : 'PRs', rows[0].url)
@@ -869,7 +869,7 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
       marks.reviews = Object.fromEntries(Object.entries(m?.reviews ?? {}).sort((a, b) => Number(b[0]) - Number(a[0])).slice(0, 100)) // a PR off the list for a while keeps its mark
       marks.reviewAt = rows.reduce((a, x) => (x.updatedAt && x.updatedAt > a ? x.updatedAt : a), m?.reviewAt ?? '') || `${new Date(clock()).toISOString().slice(0, 19)}Z` // no PR yet: from now, however long till the next look
       for (const x of prs) {
-        const all = (x.reviews ?? []).filter(y => y.submittedAt).sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!))
+        const all = [...(x.reviews ?? []), ...(x.latestReviews ?? [])].filter(y => y.submittedAt).sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!))
         const last = all.at(-1)?.submittedAt
         if (!last) continue
         marks.reviews[x.number] = last

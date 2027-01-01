@@ -5,7 +5,7 @@
 import { askPress, botRows } from './botRows.ts'
 import { BOT_TO, FLOW_ASKS } from './island.ts'
 import { planNow } from './todos.ts'
-import { type GitOp, type PopupView, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
+import { type GitOp, type PopupView, RERUN_STALE, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 import type { FlowView } from './workflow.ts'
 
 export type StepId = 'continue' | 'signin' | 'setup' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'again' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
@@ -65,7 +65,8 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (pr && w.reviewOf && (pr.approvedByMe || pr.commentedByMe) && !left) return { id: 'archive', label: 'Archive', tip: `Your review of #${pr.number} is sent: its worktree can go`, tone: 'go' } // F103
   if (pr?.conflict) return { id: 'conflict', label: 'Resolve conflicts', tip: `#${pr.number} conflicts with ${pr.base ?? 'its base'}${(c => (c?.length ? ` in ${c.length + (w.stat?.conflictsMore ?? 0)} file${c.length + (w.stat?.conflictsMore ?? 0) === 1 ? '' : 's'} (${c.slice(0, 3).map(x => x.path.split('/').pop()).join(', ')}${c.length > 3 ? '…' : ''})` : ''))(w.stat?.conflicts)}: the agent merges it in`, tone: 'bad' } // #C1: which files, as merging it in here finds them
   const rerun = pr && w.autoFix && w.fix?.pr === pr.number && w.fix.rerun?.head === pr.head ? w.fix.rerun : undefined // F173
-  if (rerun && (pr?.checks === 'pending' || (pr?.checks === 'fail' && w.fix?.ci !== pr.head))) return { id: 'wait', label: 'CI re-run', tip: `CI re-run: ${rerun.why}. Nothing is sent to the agent unless it fails again`, busy: true }
+  const old = rerun && Date.now() - rerun.at < RERUN_STALE && (pr?.list ?? []).every(c => c.state !== 'fail' || rerun.jobs.some(j => c.url?.split(/[/?#]/).includes(j))) // the jobs it re-ran, their new result not there yet; else they failed again
+  if (rerun && (pr?.checks === 'pending' || (pr?.checks === 'fail' && w.fix?.ci !== pr.head && old))) return { id: 'wait', label: 'CI re-run', tip: `CI re-run: ${rerun.why}. Nothing is sent to the agent unless it fails again`, busy: true }
   if (pr?.checks === 'fail' && pr.baseRed && w.autoFix) return { id: 'wait', label: `Red on ${pr.base ?? 'its base'} too`, tip: `#${pr.number}: ${pr.baseRed.names.join(', ')} fail${pr.baseRed.names.length === 1 ? 's' : ''} there as well: Fix failing CI waits until that passes`, busy: true }
   if (pr?.checks === 'fail' && pr.baseRed) return { id: 'ci', label: 'Fix CI', tip: `Fails on ${pr.base ?? 'its base'} too: ${pr.baseRed.names.join(', ')}. Not this branch's, it seems: a click still sends #${pr.number}'s to the agent`, tone: 'ask' } // F98
   if (pr?.checks === 'fail') return { id: 'ci', label: 'Fix CI', tip: `#${pr.number}'s failing checks, sent to the agent`, tone: 'bad' }

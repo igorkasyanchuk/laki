@@ -222,7 +222,8 @@ twice (widgetEvents.ts `going`).
 `prFix`: `canRebuild` (each conflict a `package-lock.json`, `pnpm-lock.yaml`, `Cargo.lock` or `uv.lock`, content against content, its tool on the
 login PATH), a clean folder, no agent at work, no paused merge. `git merge --no-commit`, the base's lock file, the tool in its folder (3 minutes,
 no install scripts, no .pnpmfile, no package built), only lock files changed, then the commit (`SAFE_GIT`: no hooks). Anything else: what the tool left
-goes, `merge --abort`, and the agent's message has why (`lockSaid`, fenced). An agent in the wrapper sandbox: the tool runs in it (`wrapCmd`); one
+goes, kept first in a commit no branch has (`keep`; the why names it: it may be yours, minutes may have passed), or stays when an agent worked there
+meanwhile, `merge --abort`, and the agent's message has why (`lockSaid`, fenced). `gitGuard` before `lockPush` and Undo, as before Update; past 30 s the PR scan goes on without it (`gatesWait`, `fixing`). An agent in the wrapper sandbox: the tool runs in it (`wrapCmd`); one
 with a sandbox of its own, a fork's PR, an SSH host, a workspace of some folders: the agent's as ever. `lockPush` only when HEAD is the PR's head:
 it pushes the merge as the switch tells the agent to, never by force. Undo (`wsUpdate` `how: 'undo'`): while HEAD is that merge, clean and not
 pushed, `reset --keep`; which merge is in memory.

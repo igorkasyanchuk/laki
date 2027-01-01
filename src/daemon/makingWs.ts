@@ -51,6 +51,7 @@ export function makingSaid() {
 async function undo(m: MakingWs) {
   const p = findProject(m.project)
   const was = await leftThere(p, { id: m.id, project: m.project, path: m.path, branch: m.branch, base: m.base, kind: 'worktree', port: 0, created: m.at }, 'remove')
+  if (!was) await git(p, 'worktree', 'unlock', m.path).catch(() => {}) // its folder gone: git's own lock from when it was cut would keep its record, and its branch
   await worktreeDo(p, () => git(p, 'worktree', was ? 'remove' : 'prune', ...(was ? ['--force', '--force', m.path] : []))) // twice: one cut short is still locked
   if (m.madeBranch && (await git(p, 'rev-list', '--count', `${m.base}..refs/heads/${m.branch}`).catch(() => '')).trim() === '0') await git(p, 'branch', '-D', m.branch).catch(e => log(`${m.id}: its branch stays: ${firstLine(e)}`))
 }

@@ -17,19 +17,20 @@ import { eachHash, filesHash, ownFile } from './widgetTrust.ts'
 
 const FILE_MAX = 256 << 10
 const TOTAL_MAX = 2 << 20
-const DIFFS = 30 // this many files' at most, each cut to DIFF_MAX
-const DIFF_MAX = 20_000
-type Kept = { at: number; files: Record<string, string> /* each one's hash, as eachHash's */; text: string[] /* the ones copied */ }
+const DIFFS = 30 // this many files' at most
+const DIFF_MAX = 20_000 // a longer one isn't shown in part: its removed lines come first, and would hide what's new
+type Kept = { at: number; files: Record<string, string> /* each one's whole hash */; text: string[] /* the ones copied */ }
 const root = () => join(dir, 'widget-trusted')
 export const sinceDir = (id: string) => join(root(), id)
-const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex').slice(0, 12)
+const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex') // whole: two files with the same 12 digits are seconds of work, and one would pass for the other
+const hashesOf = (w: Entry) => eachHash(w, undefined, 64)
 // a yes that went through (widgetSet): kept only while the files are still what was seen
 export function sinceKeep(w: Entry, seen: string) {
   let tmp = ''
   try {
     mkdirSync(root(), { recursive: true, mode: 0o700 })
     tmp = mkdtempSync(join(root(), '.new-'))
-    const files = eachHash(w)
+    const files = hashesOf(w)
     const text: string[] = []
     let left = TOTAL_MAX
     for (const n of Object.keys(files)) {
@@ -57,7 +58,7 @@ export function sinceOf(w: Entry): WidgetSince | undefined {
   const d = sinceDir(w.id)
   const k = readJson<Kept>(join(d, 'kept.json'))
   if (!k || typeof k.at !== 'number' || !k.files || !Array.isArray(k.text)) return
-  const now = eachHash(w)
+  const now = hashesOf(w)
   const copy = (n: string) => {
     try {
       const b = k.text.includes(n) ? readFileSync(join(d, 'files', n)) : undefined
@@ -98,6 +99,7 @@ function diffOf(w: Entry, was: string, name: string): string | undefined {
   } catch (e) {
     const { status, stdout } = e as { status?: number; stdout?: string } // 1: they differ
     const at = status === 1 ? (stdout ?? '').indexOf('\n@@') : -1
-    return at < 0 ? undefined : (t => (t.length > DIFF_MAX ? `${t.slice(0, DIFF_MAX)}\n… cut: open it in full` : t))(stdout!.slice(at + 1).trimEnd())
+    const t = at < 0 ? '' : stdout!.slice(at + 1).trimEnd()
+    return t && t.length <= DIFF_MAX ? t : undefined
   }
 }

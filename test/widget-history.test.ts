@@ -1,6 +1,7 @@
 // F131: an extension's history (widget.json's "history"; shared/widgetHistory.ts, daemon/widgetPoints.ts): a point each time new
 // data comes, the last ones kept, in its templates and its script; none of sample data or a failed fetch; a workspace's its own
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -69,7 +70,7 @@ test('F131: keep 2 leaves the last two; its template draws them, its script read
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', noSetup: true })
   await assert.rejects(rig.rpc('widgetStore', { id: 'n', op: 'historyClear', from: { ws: ws.id, tab: (await rig.tab(ws.id)).id } }), /cleared in the app/)
-  const file = join(rig.data, 'widget-data/n.history')
+  const file = join(rig.data, 'widget-data/n.points')
   assert.ok(existsSync(file))
   const { trash } = await rig.rpc('widgetRm', { id: 'n' })
   assert.ok(!existsSync(file))
@@ -90,9 +91,30 @@ test('F131: two workspaces keep two; one gone takes its own with it', async t =>
   const at = async (ws: string) => ((await rig.rpc('widgetStore', { id: 'per', op: 'history', ws })).points ?? []).map((x: { n: string }) => x.n)
   for (const w of [a, b]) await rig.rpc('widgetRun', { id: 'per', ws: w.id }), await until(async () => (await at(w.id)).length > 0, `${w.name}'s`)
   assert.deepEqual([[...new Set(await at(a.id))], [...new Set(await at(b.id))]], [[a.id], [b.id]])
-  const file = (ws: string) => join(rig.data, 'widget-data/per/ws', `${ws}.history`)
+  const file = (ws: string) => join(rig.data, 'widget-data/per/ws', `${ws}.points`)
   await rig.rpc('wsArchive', { id: a.id })
   await rig.rpc('wsRm', { id: a.id })
   await until(() => !existsSync(file(a.id)), 'its points gone')
   assert.ok(existsSync(file(b.id)))
+})
+
+// its points and the studio's versions (widgetFiles.ts histDir) are two things of one extension: each its own place
+test('F131: one made in the studio keeps its data, its points and its Undo; its points are in a backup, its versions are not', async t => {
+  const rig = await world(t)
+  const m = { name: 'S', every: 1440, fetch: 'echo \'{"n": 1}\'', history: { keep: 5, fields: ['n'] }, sample: { n: 7 } }
+  await rig.rpc('widgetWrite', { id: 'made', files: { 'widget.json': JSON.stringify(m), 'widget.html': '{{n}}' } })
+  await rig.rpc('widgetSet', { id: 'made', on: true })
+  const points = async () => ((await rig.rpc('widgetStore', { id: 'made', op: 'history' })).points ?? []).length
+  await until(async () => (await points()) === 1, 'its first point')
+  assert.deepEqual(JSON.parse(readFileSync(join(rig.data, 'widget-data/made.json'), 'utf8')).data, { n: 1 })
+  await rig.rpc('widgetWrite', { id: 'made', files: { 'widget.html': '<b>{{n}}</b>' } })
+  assert.equal(await points(), 1)
+  const file = join(rig.home, 'b.tgz')
+  await rig.rpc('dataBackup', { file })
+  const names = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).split('\n').filter(n => n.includes('widget-data/made'))
+  assert.ok(names.some(n => n.endsWith('made.points')) && !names.some(n => n.includes('.history')), names.join(' '))
+  await rig.rpc('widgetUndo', { id: 'made' })
+  assert.equal(readFileSync(join(rig.data, 'widgets/made/widget.html'), 'utf8'), '{{n}}')
+  await rig.rpc('widgetStore', { id: 'made', op: 'historyClear' })
+  assert.equal(await points(), 0)
 })

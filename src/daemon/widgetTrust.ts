@@ -288,11 +288,11 @@ function ignoredOf(w: Entry, names: string[]) {
 export function repoBad(w: Entry) {
   return guarded(w) && !w.file ? repoFiles(w).bad : undefined
 }
-// a repo's: each file's own hash (12 hex), kept as it's turned on: what changed, untrust names
-export function eachHash(w: Entry, names = w.file ? [w.file] : repoFiles(w).names) {
+// a repo's: each file's own hash (12 hex; digits: S113's whole), kept as it's turned on: what changed, untrust names
+export function eachHash(w: Entry, names = w.file ? [w.file] : repoFiles(w).names, digits = 12) {
   return Object.fromEntries(names.map(n => [n, (() => {
     try {
-      return createHash('sha256').update(readFileSync(join(w.dir, n))).digest('hex').slice(0, 12)
+      return createHash('sha256').update(readFileSync(join(w.dir, n))).digest('hex').slice(0, digits)
     } catch {
       return ''
     }

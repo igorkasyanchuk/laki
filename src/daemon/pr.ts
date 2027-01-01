@@ -899,7 +899,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     wsLog(ws, `PR #${pr.number} stuck: ${pr.stuck!.kind}`)
   } else if (!told) stuckTold.delete(ws.id)
   prEvents(ws, pr)
-  await autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`))
+  if (!fixing.has(ws.id)) fixing.add(ws.id), await gatesWait(autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`)).finally(() => fixing.delete(ws.id)))
   await askAgain(ws, pr).catch(e => (log(`ask again ${ws.id}: ${e.message}`), wsLog(ws, `review not asked again: ${e.message}`)))
   if (pr.state === 'MERGED') await gatesWait(archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`)))
   if (pr.state === 'MERGED') stackMerged(ws) // the workspaces on top of it: Move onto its base (stack.ts)
@@ -1111,13 +1111,14 @@ async function askAgain(ws: Workspace, pr: PR) {
     throw e
   })
 }
-// F127: a merge's or an archive's gates may take 15 minutes, and every PR's scan waits for this one's: past 30 s the scan
+// F127: a merge's or an archive's gates may take 15 minutes, a lock file made again 3 (F176), and every PR's scan waits for this one's: past 30 s the scan
 // goes on without them, and what they said is done as it comes
 const GATES_WAIT = Number(process.env.LAKI_PR_GATES_MS) || 30_000 // tests' shorter
 function gatesWait(p: Promise<unknown>) {
   let t: NodeJS.Timeout | undefined
   return Promise.race([p, new Promise(ok => (t = setTimeout(ok, GATES_WAIT)))]).finally(() => clearTimeout(t))
 }
+const fixing = new Set<string>() // the workspaces autoPR is at now: F176's lock files take minutes, so a scan meanwhile leaves them to it
 const landing = new Set<string>() // the workspaces Merge when green is at now: a scan meanwhile leaves them to it
 async function land(ws: Workspace, pr: PR, how: MergeMethod, f: PRFix) {
   const h = await gated('merge', ws, { by: 'auto' })
