@@ -44,7 +44,7 @@ function count(id: string) {
 export const actsToday = (id: string) => count(id).n
 export const botActsSince = (id: string, at: number) => read(id).some(a => a.at >= at) // R173
 
-export function botAct(id: string, a: Omit<BotAct, 'at'>) {
+export function botAct(id: string, a: Omit<BotAct, 'at'> & { at?: number }) {
   const row: BotAct = { at: Date.now(), ...a, label: maskSecrets(a.label.replace(/\s+/g, ' ').trim()).slice(0, 120) }
   const f = fileOf(id)
   const c = count(id) // today's from the file before this line goes in

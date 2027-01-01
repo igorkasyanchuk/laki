@@ -199,9 +199,10 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     if (!named.length) return
     const u = URL.canParse(at) ? new URL(at) : undefined
     const http = { method, host: all(u?.host ?? ''), path: all(u?.pathname ?? ''), names: named, status, ...(why && { why: all(why).slice(0, 200) }), redirects: hops }
-    botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: own ? 'your message' : 'on its own', http })
+    const at1 = Date.now() // the same in both
+    botAct(b.id, { at: at1, kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: own ? 'your message' : 'on its own', http })
     try {
-      vaultUsed(b.id, http, own ? 'your message' : 'on its own') // S112: kept apart from its Activity
+      vaultUsed(b.id, http, own ? 'your message' : 'on its own', at1) // S112: kept apart from its Activity
     } catch (e) {
       log(`bot ${b.id}: a vault request not in its vault's log: ${all((e as Error).message)}`) // as its Activity's: never the request's error
     }
