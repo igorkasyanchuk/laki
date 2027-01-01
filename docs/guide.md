@@ -4052,6 +4052,8 @@ title large at the top and small in the glass head once you scroll.
   bar counts down a minute with *Cancel*, then the Mac does it, and the setting goes back to Do nothing: leave it on for
   the night, not for good), and
   *Terminals outlive the daemon*. *Storage* has *Keep Claude Code chats*.
+- **A workspace cut off while it was made** (the Mac died, Laki was killed): *Needs you* shows it with its prompt. *Finish* makes it again
+  as you asked; *Remove* takes away what was half made (a branch with a commit of its own stays) and keeps the prompt in the history.
 - **A turn cut off by a restart** (the Mac's, Laki's with its terminals): *Needs you* names each agent, what it was asked and
   how many files it had changed, a tick each: *Continue* tells the ticked ones to look at what's there and finish,
   *Dismiss* leaves them. Nothing is sent by itself. Its changes are on the turn's card, with *Undo turn*.

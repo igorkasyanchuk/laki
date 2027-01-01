@@ -162,7 +162,7 @@ import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy
 import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
-import * as clientBots from './clientBots.ts'; import { outboxTick } from './outbox.ts'
+import * as clientBots from './clientBots.ts'; import { makingDo, makingSaid } from './makingWs.ts'; import { outboxTick } from './outbox.ts'
 import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
@@ -871,7 +871,7 @@ const api = {
   syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
   syncStop: () => syncMod.syncStop(), syncBack: (p: In<typeof syncMod.syncBack>) => syncMod.syncBack(p), // F97
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
-  cutOffGo: (p: In<typeof cutOffGo>) => cutOffGo(p), wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // R303: the turns a restart cut off, Continue or Dismiss; { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
+  cutOffGo: (p: In<typeof cutOffGo>) => cutOffGo(p), makingDo: (p: In<typeof makingDo>) => makingDo(p), wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // R303: the turns a restart cut off, Continue or Dismiss; { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
   contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
   tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p, true), accountMove: (p: In<typeof core.accountMove>) => core.accountMove(p),
@@ -2410,7 +2410,7 @@ if (core.askPty.on)
     .then(() => alertShow({ title: 'Keep terminals alive when Laki restarts?', text: "Your agents' terminals then run in a process of their own: Laki's updates and restarts leave them running, and they come back as they were. New terminals from then on.", choices: ['Turn on', 'Not now'] }, 'notice', 'Laki'))
     .then(a => (a as { timedOut?: boolean }).timedOut || core.settingsSet({ ptyHostAsked: true, ...((a as { choice?: string }).choice === 'Turn on' && { ptyHost: true }) }))
     .catch(e => log(`ptyHost: no notice (${(e as Error).message})`))
-void Promise.resolve().then(backupMod.restoreSaid).then(() => beforeLate(file => backupMod.dataBackup({ file }))).then(backupMod.missedSaid) // R47, R188, R364
+void Promise.resolve().then(backupMod.restoreSaid).then(makingSaid).then(() => beforeLate(file => backupMod.dataBackup({ file }))).then(backupMod.missedSaid) // R47, R188, R364
 // T10: remote access about to turn itself off: a push with Keep and a line in the window; off: a notice with Turn on again
 remoteMod.remoteHooks.warn = text => (phoneMod.phoneRemoteIdle(text), broadcastApps({ ev: 'remoteIdle', text }))
 remoteMod.remoteHooks.off = (text, again) =>

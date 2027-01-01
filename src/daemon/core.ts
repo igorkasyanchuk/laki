@@ -150,7 +150,7 @@ export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules 
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { hookSpool, netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
-import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { folderNow, foldersAsk, folderSlow, folderStuck, mayRead } from './folderFacts.ts'; import { FRESH, fresh, freshDrop, keptOf, servedKept, viewCost, viewTook } from './viewFacts.ts'
+import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { makingEnd, makingHas, makingStart, makingView } from './makingWs.ts'; import { folderNow, foldersAsk, folderSlow, folderStuck, mayRead } from './folderFacts.ts'; import { FRESH, fresh, freshDrop, keptOf, servedKept, viewCost, viewTook } from './viewFacts.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
 import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
@@ -929,7 +929,7 @@ export function view(): View {
   const hidden = new Set(state.workspaces.filter(w => shelved.has(w.project)).map(w => w.id))
   return {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
-    popups: popupsView(),
+    popups: popupsView(), unfinished: makingView(),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
     ...(scriptKept() && { scriptRuns: true as const }), ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
     projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), ...(b => b && { bots: b })(botsView()), // Desktops, Bots (Labs)
@@ -1297,7 +1297,7 @@ export const tail = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0')
 export async function uniqueWsId(want: string, proj?: Project, on?: string) {
   const base = want || `ws-${tail()}`
   const taken = async (id: string) =>
-    state.workspaces.some(w => w.id === id) || !!state.wsTrash?.some(r => r.id === id) ||
+    state.workspaces.some(w => w.id === id) || makingHas(id) || !!state.wsTrash?.some(r => r.id === id) ||
     (!!proj &&
       ((await hasDir(proj, id)) ||
         (on !== `${branchPrefix(proj)}${id}` && await git(proj, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchPrefix(proj)}${id}`).then(
@@ -3141,11 +3141,11 @@ export async function wsNew(o: NewWs): Promise<Workspace> {
   step(() => `asked: ${JSON.stringify({ ...o, prompt: o.prompt && (o.prompt.length > 200 ? `${o.prompt.slice(0, 200)}…` : o.prompt) })}`)
   if (o.noProject || o.project === NO_PROJECT) o = { ...o, project: scratchProject().id }
   try {
-    const ws = await makeWs(o, step)
+    const ws = await makeWs(o, step); makingEnd(step) // R191
     for (const l of said) wsLog(ws, l)
     return ws
   } catch (e) {
-    step(`failed: ${firstLine(e)}`)
+    step(`failed: ${firstLine(e)}`); makingEnd(step)
     throw e
   }
 }
@@ -3230,7 +3230,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const held = o.forkHeld ?? (pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base)))) // S111
     const has = (ref: string) => hasRef(proj, ref)
 
-    const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
+    if (!proj.host) makingStart(step, { id, project: proj.id, path, branch, base, ...(!pr && !reuse && { madeBranch: true as const }) }, o); const paths = proj.host ? undefined : proj.paths // R191; F6: only these folders of it (sparse.ts)
     const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? o.tip ?? base] // --no-track: a push never goes to origin's base
     if (!pr && !reuse && !o.snap && !held && (await spareTake(proj, path, branch, o.tip ?? base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {

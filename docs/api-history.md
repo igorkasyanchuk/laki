@@ -551,3 +551,4 @@ needs no bump: `settingsSet` keeps any field.
 540: `replyOwed`, `ScheduleRun.owed`: a /laki answer GitHub hasn't taken yet: its text, and *Post it* again (R361)
 541: `Project.slow`: its folder hasn't answered since; what the view says of it is from before (R363)
 542: `botVault`'s `state` of a secret with no value now: `missing`, `locked`, `unknown` (R365)
+543: `View.unfinished`, `makingDo`: workspaces cut off while they were made, finished or removed (R191)

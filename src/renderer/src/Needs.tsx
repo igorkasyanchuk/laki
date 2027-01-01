@@ -34,6 +34,7 @@ import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, 
 
 export type Need = { t: TabView; w: WorkspaceView }
 const SKIP_PX = 80 // M3: Deck's swipe, sideways this far, moves the front ask to the back
+const MakingCard = lazy(() => import('./CutOff').then(m => ({ default: m.MakingCard })))
 const CutOffCard = lazy(() => import('./CutOff').then(m => ({ default: m.CutOffCard })))
 const LandCard = lazy(() => import('./CutOff').then(m => ({ default: m.LandCard })))
 export type NeedsApi = {
@@ -147,7 +148,7 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, land = [] /* F174 */, paused = [], flows: asking = [], waiting = [], gone = [], left = [], suggested = [], reviews = [], notSent = [], bots = [], stuck = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; cut?: Need[]; land?: LandRed[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; stuck?: BotView[]; bots?: { b: BotView; r: BotRow }[]; popups?: PopupView[]; suggested?: Suggested[]; reviews?: ReviewAsk[]; notSent?: Later[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, making = [] /* R191 */, land = [] /* F174 */, paused = [], flows: asking = [], waiting = [], gone = [], left = [], suggested = [], reviews = [], notSent = [], bots = [], stuck = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; cut?: Need[]; making?: View['unfinished']; land?: LandRed[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; stuck?: BotView[]; bots?: { b: BotView; r: BotRow }[]; popups?: PopupView[]; suggested?: Suggested[]; reviews?: ReviewAsk[]; notSent?: Later[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
@@ -165,7 +166,7 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
   const [later, setLater] = useState<string[]>([]) // the asks moved to the back (their tabs), in order
   const drag = useRef<{ x: number; y: number; id: number }>(undefined)
   const runs = api.flowAnswer ? asking : []
-  if (!given.length && !cut.length && !land.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !left.length && !suggested.length && !reviews.length && !notSent.length && !stuck.length && !bots.length && !popups.length) return null
+  if (!given.length && !cut.length && !making.length && !land.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !left.length && !suggested.length && !reviews.length && !notSent.length && !stuck.length && !bots.length && !popups.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
   const all: { id: string; x?: Need; r?: FlowView }[] = [...runs.map(r => ({ id: r.id, r })), ...g.asks.map(x => ({ id: x.t.id, x }))] // M9: a run's question too
@@ -196,7 +197,7 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
   const grouped = new Map(groups.flatMap(g => g.items.map(x => [x.t.id, g] as const)))
   const failed = (t: TabView, e: string) => setErrs(m => new Map(m).set(`${t.id}:${t.needAt ?? ''}`, e))
   const card = (x: Need, old = false) => (k => <NeedCard key={`${k}${old ? ':old' : ''}`} {...x} err={errOf(x.t)} api={api} next={x.t.id === next} newest={x.t.id === newest} stale={old} {...(api.phone && { shown: one === k, show: () => setOne(o => (o === k ? '' : k)) })} />)(`${x.t.id}@${x.t.needAt ?? 0}`)
-  const count = items.length - old.length + runs.length + paused.length + waiting.length + bots.length + popups.length + cut.length + land.length + notSent.length + stuck.length + (api.reviewAsk ? reviews.length : 0) // U356: the reviews asked of you too; ⌘J and the Dock have their own
+  const count = items.length - old.length + runs.length + paused.length + waiting.length + bots.length + popups.length + cut.length + making.length + land.length + notSent.length + stuck.length + (api.reviewAsk ? reviews.length : 0) // U356: the reviews asked of you too; ⌘J and the Dock have their own
   return (
     <div className="project needs-list" role="group" aria-label="Needs you">
       <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${count}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
@@ -224,6 +225,7 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
       <Fold open={!shut}>{shown => shown && (
         <div className="needs-cards">
           {land.map(x => <Suspense key={x.id} fallback={null}><LandCard x={x} go={ws => api.goWs?.(ws)} /></Suspense>)}
+          {making.length > 0 && <Suspense fallback={null}><MakingCard items={making} /></Suspense>}
           {cut.length > 0 && <Suspense fallback={null}><CutOffCard items={cut} open={api.open} /></Suspense>}
           {api.phone && asks.length > 1 && (
             <div className="seg needs-mode" role="group" aria-label="Asks as">

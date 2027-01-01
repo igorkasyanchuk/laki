@@ -695,3 +695,55 @@ test("#S1: what a program prints in the millisecond of a save is kept by the nex
     sessions.delete('t-ms'), state.tabs.pop(), state.workspaces.pop()
   }
 })
+
+test('R191: a workspace cut off by a kill -9 as its files were copied: there with its prompt, its id taken; Finish makes it once, Remove leaves no worktree and no branch but one with a commit of its own', async t => {
+  const rig = await fresh(t, { config: { clone: ['deps'] } })
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  mkdirSync(join(rig.repo, 'deps')), writeFileSync(join(rig.repo, 'deps/x.js'), 'x\n'), writeFileSync(join(rig.repo, '.git/info/exclude'), 'deps\n')
+  const slow = join(rig.home, 'slow-cp')
+  writeFileSync(join(rig.home, 'bin/cp'), `#!/bin/sh\nwhile [ -f '${slow}' ]; do touch '${slow}.at'; sleep 0.1; done\nexec /bin/cp "$@"\n`, { mode: 0o755 })
+  writeFileSync(join(rig.home, 'bin/osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }) // no clone in one call: by cp
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const left = async () => (await rig.rpc('state')).unfinished
+  const cut = async (prompt: string, name: string) => {
+    rmSync(`${slow}.at`, { force: true }), writeFileSync(slow, '')
+    rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt, name }).catch(() => {})
+    await until(() => existsSync(`${slow}.at`), 'its copy under way', 20000)
+    assert.equal(await left(), undefined, 'under way, not left')
+    const { pid } = rig.info()
+    process.kill(pid, 'SIGKILL')
+    await until(() => !running(pid), 'killed')
+    rmSync(slow)
+    await rig.stop(), await rig.start()
+    return (await left())[0]
+  }
+  const one = await cut('add the export', 'export')
+  assert.deepEqual([one.id, one.prompt, one.project], ['export', 'add the export', p.id])
+  const app = await connect(rig)
+  assert.deepEqual((await rig.rpc('state')).workspaces, [])
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'export' })
+  assert.notEqual(other.id, 'export', 'its id stays taken')
+  await rig.rpc('wsRm', { id: other.id, force: true })
+  assert.deepEqual(await rig.rpc('makingDo', { id: 'export', do: 'finish' }), { id: 'export' })
+  let s = await rig.rpc('state')
+  assert.deepEqual([s.unfinished, s.workspaces.map((w: any) => [w.id, w.branch]), s.tabs.filter((x: any) => x.kind === 'agent').length], [undefined, [['export', one.branch]], 1])
+  assert.ok(existsSync(join(s.workspaces[0].path, 'deps/x.js')))
+  await assert.rejects(rig.rpc('makingDo', { id: 'export', do: 'finish' }), /isn't waiting/)
+  // Remove: nothing of it left, the prompt in the history
+  const two = await cut('fix the login', 'login')
+  const at = git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(two.branch))!.split(' ')[0]
+  await assert.rejects(rig.rpc('makingDo', { id: 'login', do: 'remove', from: { ws: 'export', tab: s.tabs.find((x: any) => x.kind === 'agent').id } }), /the user's/)
+  await rig.rpc('makingDo', { id: 'login', do: 'remove' })
+  assert.deepEqual([existsSync(at), git(rig.repo, 'branch', '--list', two.branch), await left()], [false, '', undefined])
+  assert.ok((await rig.rpc('prompts')).some((x: any) => x.text === 'fix the login'))
+  // a commit made on its branch since: it stays
+  const three = await cut('third', 'third')
+  git(git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(three.branch))!.split(' ')[0], 'commit', '-q', '--allow-empty', '-m', 'mine')
+  await rig.rpc('makingDo', { id: 'third', do: 'remove' })
+  assert.match(git(rig.repo, 'log', '-1', '--format=%s', three.branch), /mine/)
+  // a start with nothing cut off: none
+  await rig.stop(), await rig.start()
+  s = await rig.rpc('state')
+  assert.equal(s.unfinished, undefined)
+  app.ws.close()
+})
