@@ -24,6 +24,7 @@ import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { agentTab, adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
 import { keptEnv } from '../shared/env.ts'
+import { backTo, MOST, type Review, reviewWords } from './eventLists.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
@@ -815,10 +816,13 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
   return { event, ...(branch && { branch }), ...(label && event === 'issue.opened' && { label }), ...(o.by && o.by !== 'any' && { by: o.by as 'others' | 'me' }), ...most }
 }
 
+const LAG = 10 * 60e3
+// a list event's place among its own: its id's number or time (ci:7, pr:3, issue:5, review:3:<time>); a comment's and a push's: as read
+const when = (e: TaskEventIn) => (e.kind === 'pr.review' ? Date.parse(e.id.split(':').slice(2).join(':')) : e.kind === 'comment' || e.kind === 'push' ? 0 : Number(e.id.split(':')[1])) || 0
 type Ask = <T>(key: string, f: () => Promise<T>) => Promise<T>
 // what's new for one task since its last read: its marks and seen moved on (on the task as it is now: scheduleSet may
 // have replaced it meanwhile); the first read only sets them
-async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promise<TaskEventIn[]> {
+async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promise<{ evs: TaskEventIn[]; left?: string /* W118: that some weren't read */ }> {
   const t = s.trigger!
   const m = s.marks
   const branch = t.branch || (await ask('main', async () => (await branches(p.id)).main)) || 'main'
@@ -827,33 +831,51 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
   const whose = (login?: string) => !t.by || (t.by === 'me') === (!!login && login.toLowerCase() === me)
   const marks: TaskMarks = {}
   const seen = new Set(s.seen)
+  let left = ''
+  const unread = (what: string, url = '') => void (left = `1 or more new ${what} not read: over ${MOST} since the last look${(u => (u ? `, ${u}` : ''))(plain(url.replace(/\/(pull|issues|actions)\/.*$/, '')))}`) // W118
   let out: TaskEventIn[] = []
   if (t.event === 'ci.failed') {
     // a run on the branch that ended failing, by its id (an older one may end after a newer); a pull_request run there is
     // a fork's (a branch of the repo's own has its own name): held
     type R = { databaseId: number; status?: string; conclusion?: string; event?: string; displayTitle?: string; url?: string }
-    const runs = await gh<R[]>(['run', 'list', '--branch', branch, '--limit', '20', '--json', 'databaseId,status,conclusion,event,displayTitle,url'])
-    const failed = runs.filter(r => r.status === 'completed' && /^(failure|timed_out|startup_failure)$/.test(r.conclusion ?? ''))
+    const { rows: runs, cut } = await backTo(n => gh<R[]>(['run', 'list', '--branch', branch, '--limit', `${n}`, '--json', 'databaseId,status,conclusion,event,displayTitle,url']), r => r.databaseId > (m?.run ?? Infinity))
+    if (cut) unread('CI runs', runs[0].url)
+    const going = runs.filter(r => r.status !== 'completed').map(r => r.databaseId)
+    marks.run = Math.max(m?.run ?? 0, Math.min(Math.max(0, ...runs.map(r => r.databaseId)), ...going.map(id => id - 1))) // one still going ends after newer ones: read back to it
+    const failed = runs.filter(r => r.databaseId > (m?.run ?? 0) && r.status === 'completed' && /^(failure|timed_out|startup_failure)$/.test(r.conclusion ?? ''))
     out = failed.map(r => ({ id: `ci:${r.databaseId}`, kind: t.event, words: `CI failed on ${branch}`, title: r.displayTitle, url: r.url, branch, ...(/^pull_request/.test(r.event ?? '') && { fork: true }) }))
   } else if (t.event === 'pr.opened' || t.event === 'pr.review') {
-    type R = { number: number; title?: string; url?: string; author?: { login?: string }; headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; latestReviews?: { author?: { login?: string }; state?: string; submittedAt?: string }[] }
-    const prs = (await gh<R[]>(['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,author,headRefName,baseRefName,isCrossRepository,latestReviews'])).filter(x => !t.branch || x.baseRefName === t.branch)
+    type R = { number: number; title?: string; url?: string; author?: { login?: string }; headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; updatedAt?: string; reviews?: Review[] }
+    // W118: for reviews the last updated first: one on an old PR is in the list too, back to what was read (less LAG: GitHub's search is a moment behind)
+    const reviews = t.event === 'pr.review'
+    const from = reviews && m ? `${new Date((Date.parse(m.reviewAt ?? '') || clock()) - LAG).toISOString().slice(0, 19)}Z` : ''
+    const { rows, cut } = await backTo(
+      n => gh<R[]>(['pr', 'list', '--state', 'open', ...(reviews ? ['--search', 'sort:updated-desc'] : []), '--limit', `${n}`, '--json', `number,title,url,author,headRefName,baseRefName,isCrossRepository${reviews ? ',updatedAt,reviews' : ''}`]),
+      x => (reviews ? !!from && (x.updatedAt ?? '') > from : x.number > (m?.pr ?? Infinity)),
+    )
+    if (cut) unread(reviews ? 'PRs with something new' : 'PRs', rows[0].url)
+    const prs = rows.filter(x => !t.branch || x.baseRefName === t.branch)
     const ev = (x: R, id: string, words: string): TaskEventIn => ({ id, kind: t.event, words, title: x.title, url: x.url, number: x.number, branch: x.headRefName, ...(x.isCrossRepository && { fork: true }) })
     if (t.event === 'pr.opened') {
-      marks.pr = Math.max(m?.pr ?? 0, ...prs.map(x => x.number))
+      marks.pr = Math.max(m?.pr ?? 0, ...rows.map(x => x.number))
       out = prs.filter(x => x.number > (m?.pr ?? Infinity) && whose(x.author?.login)).map(x => ev(x, `pr:${x.number}`, `PR #${x.number} opened`))
     } else {
-      marks.reviews = Object.fromEntries(Object.entries(m?.reviews ?? {}).sort((a, b) => Number(b[0]) - Number(a[0])).slice(0, 100)) // a PR off the top 30 for a while keeps its mark
+      marks.reviews = Object.fromEntries(Object.entries(m?.reviews ?? {}).sort((a, b) => Number(b[0]) - Number(a[0])).slice(0, 100)) // a PR off the list for a while keeps its mark
+      marks.reviewAt = rows.reduce((a, x) => (x.updatedAt && x.updatedAt > a ? x.updatedAt : a), m?.reviewAt ?? '') || undefined
       for (const x of prs) {
-        const r = [...(x.latestReviews ?? [])].filter(y => y.submittedAt).sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!)).pop()
-        if (!r) continue
-        marks.reviews[x.number] = r.submittedAt!
-        if (m && m.reviews?.[x.number] !== r.submittedAt && whose(r.author?.login)) out.push(ev(x, `review:${x.number}:${r.submittedAt}`, `PR #${x.number} reviewed (${(r.state ?? '').toLowerCase().replace(/_/g, ' ') || 'a review'})`))
+        const all = (x.reviews ?? []).filter(y => y.submittedAt).sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!))
+        const last = all.at(-1)?.submittedAt
+        if (!last) continue
+        marks.reviews[x.number] = last
+        const mark = m?.reviews?.[x.number] ?? from // no mark of its own: since the last read
+        const mine = m ? all.filter(y => y.submittedAt! > mark && whose(y.author?.login)) : []
+        if (mine.length) out.push(ev(x, `review:${x.number}:${mine.at(-1)!.submittedAt}`, `PR #${x.number} reviewed: ${reviewWords(mine)}`))
       }
     }
   } else if (t.event === 'issue.opened') {
     type R = { number: number; title?: string; url?: string; author?: { login?: string } }
-    const issues = await gh<R[]>(['issue', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,author', ...(t.label ? ['--label', t.label] : [])])
+    const { rows: issues, cut } = await backTo(n => gh<R[]>(['issue', 'list', '--state', 'open', '--limit', `${n}`, '--json', 'number,title,url,author', ...(t.label ? ['--label', t.label] : [])]), x => x.number > (m?.issue ?? Infinity))
+    if (cut) unread('issues', issues[0].url)
     marks.issue = Math.max(m?.issue ?? 0, ...issues.map(x => x.number))
     out = issues.filter(x => x.number > (m?.issue ?? Infinity) && whose(x.author?.login)).map(x => ({ id: `issue:${x.number}`, kind: t.event, words: `issue #${x.number} opened`, title: x.title, url: x.url, number: x.number }))
   } else if (t.event === 'comment') {
@@ -913,11 +935,11 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
     if (head && head !== m?.head) out = [{ id: `push:${head}`, kind: t.event, words: `a push to ${branch} (${head.slice(0, 7)})`, branch }]
   }
   const cur = state.schedules?.find(x => x.id === s.id)
-  if (!cur) return []
-  const fresh = m ? out.filter(e => !seen.has(e.id)) : [] // the first read: what's there is old news
+  if (!cur) return { evs: [] }
+  const fresh = m ? out.filter(e => !seen.has(e.id)).sort((a, b) => when(a) - when(b)) : [] // the first read: what's there is old news; W118: the oldest first
   cur.marks = marks
   cur.seen = [...(m ? (s.seen ?? []) : out.map(e => e.id)), ...fresh.map(e => e.id)].slice(-SEEN_KEPT)
-  return fresh
+  return { evs: fresh, left }
 }
 
 // a comment's text for its task: undefined unless its first line is /laki (then its word, when the task has one); what
@@ -1126,8 +1148,9 @@ export async function eventTick(now = clock()) {
       }
       noRepo.delete(p.id)
       const ask: Ask = (k, f) => (memo.get(`${p.id} ${k}`) ?? memo.set(`${p.id} ${k}`, f()).get(`${p.id} ${k}`)) as ReturnType<typeof f>
-      const evs = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
-      if (!evs) continue
+      const read = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
+      if (!read) continue
+      const { evs, left } = read
       const marks = evs.map(ev => heard(live(s) ?? s, ev, now)) // all of them before the first starts
       save()
       for (const [i, ev] of evs.entries()) {
@@ -1135,6 +1158,7 @@ export async function eventTick(now = clock()) {
         if (!cur?.on || cur.archived) break // turned off by a run before it (T6): their marks went with it
         await onEvent(cur, ev, now, marks[i])
       }
+      if (left) logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, now), at: now, ok: true, skipped: true, what: left })
     }
   } finally {
     eventBusy = false

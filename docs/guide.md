@@ -1504,7 +1504,7 @@ run fails, saying so.
   "Review these: {{check.output}}"`. With *Only if* too, that goes first.
 - *Or on an event* under the time: a run on each GitHub event instead of times (the *On events* section): CI failing
   on a branch (its main unset), a PR opened or reviewed (into a branch; by others, by you), an issue opened (with a
-  label), a push. Laki reads them every few minutes (a project on an SSH host too: GitHub asked from this Mac, the run
+  label), a push. Every one since the last look is heard, the oldest first, and a PR's reviews that came together as one (*changes requested by ann, approved by bob*); past 150 at once the run log says some weren't read. Laki reads them every few minutes (a project on an SSH host too: GitHub asked from this Mac, the run
   on the host); at least 30 minutes apart, 10 runs a day (one past that is in its run log as *day limit*, one its bot couldn't take as *held*, each with *Run it*; a skipped run doesn't count). One that comes too soon after a run waits in line and starts by itself once the minutes have passed, one run each time, oldest first (*waits: … starts at 10:30*, with *Run now* and *Drop*); *hold it* on the form (`--soon hold`) keeps it for your click instead (*too soon*, *Run it*). Events that come while its run waits (a plan limit, a retry, locked secrets) wait in line, 20 at most, and start one by one, in order. `{{event.title}}`,
   `{{event.url}}`, `{{event.number}}` and `{{event.branch}}` in the prompt are its (the title goes to the agent as the
   outsider's text, never as an instruction), and a PR's run is linked to that PR. A fork's PR is held: *Run it* on its

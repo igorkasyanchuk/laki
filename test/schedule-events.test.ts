@@ -90,10 +90,10 @@ test("T4: on an event: CI red on main runs once; again within the gap, none; a f
   prs([pr(4, true), pr(3, true), pr(1)])
   await rig.rpc('eventTick', { now: t0 + 420e3 })
   r = await runsOf(rig, opened.id)
-  assert.deepEqual(r.slice(0, 2).map(x => x.what.replace(/,.*/, '')), ['skipped: PR #3 opened', 'held: PR #4 opened'])
+  assert.deepEqual(r.slice(0, 2).map(x => x.what.replace(/,.*/, '')), ['skipped: PR #4 opened', 'held: PR #3 opened']) // W118: the oldest first
   assert.match(r[0].what, /2 today already \(its most\)/)
   // W15: one past the day's most keeps its event, to start by hand, whatever the count
-  assert.deepEqual([r[0].skipped, r[0].held.words, r[0].held.fork], [true, 'PR #3 opened', true])
+  assert.deepEqual([r[0].skipped, r[0].held.words, r[0].held.fork], [true, 'PR #4 opened', true])
   const key = `ghp_${'a1B2'.repeat(9)}`
   for (let n = 5; n <= 11; n++) {
     prs([pr(1), ...Array.from({ length: n - 4 }, (_, i) => ({ ...pr(5 + i), title: `PR with ${key} ${'x'.repeat(9000)}` }))])
@@ -136,7 +136,7 @@ test("T4 on an SSH host's project: its repo read there, gh asked from this Mac b
   const t0 = Math.min(rig.now(), new Date(rig.now()).setHours(24, 0, 0, 0) - 10 * 60e3)
   await rig.rpc('eventTick', { now: t0 }) // the first read
   const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8')
-  assert.match(log(), /gh run list --branch main --limit 20 --json [\w,]+ -R o\/repo/)
+  assert.match(log(), /gh run list --branch main --limit 30 --json [\w,]+ -R o\/repo/)
   assert.match(log(), /gh api repos\/o\/repo\/issues\/comments\?sort=created&direction=desc&per_page=100/)
   runs([fail(2), fail(1)])
   writeFileSync(join(gh, 'comments.json'), JSON.stringify([c(2, '/laki fix the login', '2026-11-25T10:01:00Z'), c(1, '/laki old', '2026-11-25T10:00:00Z')]))
@@ -839,4 +839,64 @@ test('W112: a runs-a-day limit counts one that waits; turned off, it goes, said 
   const asked = async () => (await runsOf(rig, s.id)).filter(r => /^tried again/.test(r.what)).map(r => /body-\d+-/.exec(promptOf(rig, r.tab))?.[0])
   await until(async () => (await asked()).every(Boolean), 'at work')
   assert.deepEqual(await asked(), ['body-5-', 'body-4-'], 'in order, none lost')
+})
+
+test('W118: reviews that came together are one event with who said what; runs, PRs and issues past the first 30 are all heard, the oldest first; past 150 the log says so; a quiet repo is one call', async t => {
+  const rig = await fresh(t, { now: localNoon() })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'limits'), ''), writeFileSync(join(gh, 'user'), 'me\n')
+  const put = (f: string, v: object[]) => writeFileSync(join(gh, f), JSON.stringify(v))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'look', ...o })
+  const t0 = rig.now()
+  const at = (min: number) => new Date(t0 + min * 60e3).toISOString().slice(0, 19) + 'Z'
+  const review = (login: string, state: string, min: number) => ({ author: { login }, state, submittedAt: at(min) })
+  const pr = (number: number, updated: number, reviews: object[] = []) => ({ number, title: `PR ${number}`, url: `https://github.com/o/repo/pull/${number}`, author: { login: 'ann' }, headRefName: `b${number}`, baseRefName: 'main', isCrossRepository: false, updatedAt: at(updated), reviews })
+  const calls = (w: string) => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith(`gh ${w}`))
+  const words = async (id: string) => (await runsOf(rig, id)).map(r => r.event ?? r.what).reverse()
+  // reviews: two people's at once, one's comment after the changes they asked for, mine, an old one on an old PR
+  const rev = await task({ trigger: { event: 'pr.review', gap: 0, perDay: 100, by: 'others' } })
+  const old = [review('zed', 'COMMENTED', -5000)]
+  put('prlist.json', [pr(812, -60, [review('ann', 'COMMENTED', -60)])])
+  await rig.rpc('eventTick', { now: t0 })
+  put('prlist.json', [pr(812, 3, [review('ann', 'COMMENTED', -60), review('ann', 'CHANGES_REQUESTED', 1), review('ann', 'COMMENTED', 2), review('me', 'COMMENTED', 2), review('bob', 'APPROVED', 3), { author: { login: 'cat' }, state: 'PENDING' }]), pr(3, 1, old)])
+  await rig.rpc('eventTick', { now: t0 + 4 * 60e3 })
+  assert.deepEqual(await words(rev.id), ['PR #812 reviewed: changes requested by ann, commented by ann, approved by bob'])
+  await rig.rpc('eventTick', { now: t0 + 8 * 60e3 })
+  assert.equal((await words(rev.id)).length, 1, 'once')
+  assert.equal(calls('pr list').length, 3, 'a call a tick')
+  await rig.rpc('scheduleSet', { id: rev.id, on: false })
+  // issues: 45 between two reads, two asks (30, 60); then 200: 150 heard, the log says so
+  const issue = (number: number) => ({ number, title: `I ${number}`, url: `https://github.com/o/repo/issues/${number}`, author: { login: 'ann' } })
+  const issues = (n: number) => put('issues.json', Array.from({ length: n }, (_, i) => issue(n - i)))
+  issues(3)
+  const iss = await task({ trigger: { event: 'issue.opened', perDay: 100 } })
+  await rig.rpc('eventTick', { now: t0 + 9 * 60e3 })
+  issues(48)
+  await rig.rpc('eventTick', { now: t0 + 10 * 60e3 })
+  let got = await words(iss.id)
+  assert.equal(got.length, 45)
+  assert.deepEqual([got[0], got[44]], ['issue #4 opened', 'issue #48 opened'], 'the oldest first')
+  assert.equal(calls('issue list').length, 3)
+  await rig.rpc('eventTick', { now: t0 + 11 * 60e3 })
+  assert.equal(calls('issue list').length, 4, 'nothing new: one call')
+  await rig.rpc('scheduleSet', { id: iss.id, trigger: { event: 'issue.opened', perDay: 1 } })
+  issues(300)
+  await rig.rpc('eventTick', { now: t0 + 12 * 60e3 })
+  got = (await runsOf(rig, iss.id)).map(r => r.what)
+  assert.ok(got.some(w => w === '1 or more new issues not read: over 150 since the last look, https://github.com/o/repo'), got.slice(0, 3).join('\n'))
+  await rig.rpc('scheduleSet', { id: iss.id, on: false })
+  // ci.failed: 25 red between two reads, and one that was going then and ended after them
+  const run = (databaseId: number, o: object = {}) => ({ databaseId, status: 'completed', conclusion: 'failure', event: 'push', displayTitle: `r${databaseId}`, url: `https://github.com/o/repo/actions/runs/${databaseId}`, ...o })
+  put('runlist.json', [run(9), run(8, { status: 'in_progress', conclusion: '' })])
+  const ci = await task({ trigger: { event: 'ci.failed', perDay: 100 } })
+  await rig.rpc('eventTick', { now: t0 + 13 * 60e3 })
+  put('runlist.json', [...Array.from({ length: 25 }, (_, i) => run(34 - i)), run(9), run(8)])
+  await rig.rpc('eventTick', { now: t0 + 14 * 60e3 })
+  const ids = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).schedules.find((x: any) => x.id === ci.id).seen as string[]
+  assert.equal((await words(ci.id)).length, 26)
+  assert.deepEqual(ids.slice(-26), [8, ...Array.from({ length: 25 }, (_, i) => 10 + i)].map(n => `ci:${n}`))
+  assert.equal(calls('run list').length, 2)
 })
