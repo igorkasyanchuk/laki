@@ -54,6 +54,11 @@ test('F279: the overview after one fetch, its filters, a bulk update; no message
   const tab = async (id: string) => until(() => rig.tab(id), 'its agent')
   for (const w of [clean, conflict, dirty, busy, asleep]) {
     const x = await tab(w.id)
+    if (w === busy) {
+      // A running hook alone goes idle on a quiet screen. The fake's slow turn lasts until Esc.
+      await rig.rpc('send', { target: x.id, text: 'slow' })
+      await until(async () => (await rig.screen(x.id)).includes('esc to interrupt'), 'busy working')
+    }
     await rig.rpc('hook', { tab: x.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x', session_id: `chat-${w.id}` } })
     if (w !== busy) await rig.rpc('hook', { tab: x.id, state: 'done', payload: { last_assistant_message: 'done', session_id: `chat-${w.id}` } })
     await until(async () => (await rig.tab(w.id)).status === (w === busy ? 'running' : 'idle'), `${w.id} ready`)
