@@ -257,8 +257,10 @@ export const instOk = (x: Workspace) => !x.archived && !x.host && !state.project
 export const inProj = (w: Entry, x?: Workspace) => !w.project || x?.project === w.project
 export const projName = (w: Entry) => state.projects.find(p => p.id === w.project)?.name ?? w.project
 // on only after a look (seen), off again once its files change: a repo's, or one in a folder an agent linked
-export const guarded = (w: Entry) => !!w.project || !!w.agentDev || !!w.s.origin /* F300: installed */
-export const whence = (w: Entry) => (w.project ? `comes with ${projName(w)}'s repo` : w.agentDev ? 'is in a folder an agent linked' : `was installed from ${originSaid(w.s.origin!)}`)
+export const guarded = (w: Entry) => !!w.project || !!w.agentDev || !!originOf(w) /* F300: installed */
+// where it was installed from: the copy in Laki's folder alone, never one of yours linked over it (by its id they share a store)
+export const originOf = (w: Entry) => (w.dir === join(widgetHome(), w.id) ? w.s.origin : undefined)
+export const whence = (w: Entry) => (w.project ? `comes with ${projName(w)}'s repo` : w.agentDev ? 'is in a folder an agent linked' : `was installed from ${originSaid(originOf(w)!)}`)
 export const where = (w: Entry) => (w.project ? `in ${projName(w)}'s repo` : w.agentDev ? 'in the folder an agent linked' : 'since you looked')
 export const repoSays = (w: Entry, what: string) => `${w.m.name || w.id} is in ${projName(w)}'s .laki/extensions: ${what} there`
 // the workspace a call names: required for a scope workspace one, refused for a global one
@@ -599,7 +601,7 @@ export function scanWidgets() {
   for (const { root, project } of roots)
     for (const { d, file } of foldersIn(root)) {
       const id = project ? `${project}.${idOf({ d, file })}` : idOf({ d, file })
-      if (widgets.has(id)) continue
+      if (widgets.has(id) || /\.kv(\.json|$)/.test(idOf({ d, file }))) continue // F302: x.kv's settings file would be x's store (kvPath), which x writes in its sandbox
       const isDev = dev.some(r => under(pathOf({ d, file }), r))
       const last = before.get(id) && pathOf(before.get(id)!) === pathOf({ d, file }) ? before.get(id) : undefined
       const m = file ? oneFile(d, file) : manifestOf(d)
@@ -791,7 +793,8 @@ export const clamp = (n: unknown, lo: number, hi: number, def: number) => (Numbe
 const down = (n: unknown) => (Number(n) === 0.5 ? 0.5 : clamp(n, 1, 4, 1)) // cells down: half a cell too (a line of links)
 const ACROSS = SIZES_ACROSS.length // the sidebar's grid, cells across
 const sizeOf = (w: Entry): [number, number] => {
-  const [a, b] = w.s.size ?? w.m.size ?? [1, 1]
+  const s = w.s.size ?? w.m.size
+  const [a, b] = Array.isArray(s) ? s : [1, 1] // a widget.json's, as written: one odd size never takes the whole view down
   return [clamp(a, 1, ACROSS, 1), down(b)]
 }
 const everyOf = (w: Entry) => (sourceOf(w).kind === 'ai' ? clamp(w.s.every ?? w.m.every, 15, 1440, AI_SOURCE_EVERY) : clamp(w.s.every ?? w.m.every, 1, 1440, WIDGET_EVERY)) // an agent's run costs: every 15 minutes at most
@@ -927,7 +930,7 @@ export const widgetsView = (): WidgetView[] =>
     repo: w.project && projName(w),
     agentDev: w.agentDev,
     sandbox: boxedOf(w),
-    origin: w.s.origin && { from: originSaid(w.s.origin), ...(w.s.origin.url && { git: true as const }), ...(w.s.origin.commit && { commit: w.s.origin.commit }) },
+    origin: (o => o && { from: originSaid(o), ...(o.url && { git: true as const }), ...(o.commit && { commit: o.commit }) })(originOf(w)),
     changed: (guarded(w) && w.s.changed) || undefined,
     ...(w.dir === join(widgetHome(), w.id) && (h => h.length && { history: h })(historyOf(w.id))),
     dev: w.dev || undefined,
@@ -1552,7 +1555,7 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
     // a stream: started again (a Stop in Resources ends there)
     stopStream(w.id)
     streamSync()
-    return streams.get(w.id)?.p ? { ok: true } : { ok: false, error: "a stream runs while Laki's window is open" }
+    return streams.get(w.id)?.p ? { ok: true } : { ok: false, error: (streams.has(w.id) && readStore(w.id).error) || "a stream runs while Laki's window is open" }
   }
   // an agent's run costs: whatever asks for it (an event, a task, a workflow, a setting, a save), at most every everyOf
   // minutes; your Run now (manual) anyway, an agent's laki widget run not
@@ -1649,12 +1652,22 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
     if (!st) throw new Error(`no file ${f}`)
     if (!st.isFile()) throw new Error(`${f} isn't a file`)
     if (st.size > MAX_OUT) throw new Error(`${f} is over 16 MB`)
+    if (boxedOf(w)) return (await exec(w, '/bin/sh', ['-c', 'exec cat "$0"', p], wsEnv(w, x))).out // F302: in its sandbox: neither a path of its own nor a link it left there gives it your keys
     return readFileSync(p, 'utf8')
   }
   // F301: its own headers may hold a secret setting's value; nothing else does, and no error or log line says one
   return urlText(at(src.url ?? ''), src, k => at(src.headers![k], true), at).catch((e: Error) => {
     throw new Error(masker(w)(e.message))
   })
+}
+// a body that is JSON as written: a setting's quote or line break is escaped in its string, so it stays JSON; any other as it reads
+function bodyOf(body: string, at: (t: string) => string) {
+  try {
+    JSON.parse(body)
+  } catch {
+    return at(body)
+  }
+  return body.replace(/"(?:[^"\\]|\\.)*"/g, s => (s.includes('{{') ? JSON.stringify(at(JSON.parse(s))) : s)).trim()
 }
 async function urlText(url: string, src: WidgetSource, value: (header: string) => string, at: (t: string) => string) {
   if (!/^https?:\/\/\S+$/i.test(url)) throw new Error(url ? `${url} isn't an http(s) URL` : 'no URL')
@@ -1665,7 +1678,7 @@ async function urlText(url: string, src: WidgetSource, value: (header: string) =
   const own = Object.keys(src.headers ?? {}).map(k => [k.toLowerCase(), value(k)] as const)
   const bad = own.find(([, v]) => /[^\t\x20-\x7e\x80-\xff]/.test(v))
   if (bad) throw new Error(`its ${bad[0]} header can't be sent: a setting in it has a line break or a letter a header can't hold`)
-  const send = src.method === 'POST' ? { method: 'POST', body: at(src.body ?? '') } : undefined
+  const send = src.method === 'POST' ? { method: 'POST', body: bodyOf(src.body ?? '', at) } : undefined
   const headers: Record<string, string> = { accept: 'application/json, text/plain;q=0.9, */*;q=0.5', 'user-agent': 'Laki' /* GitHub refuses one without */, ...(send && /^[{[]/.test(send.body) && { 'content-type': 'application/json' }), ...Object.fromEntries(own) }
   let status: number
   let length: number

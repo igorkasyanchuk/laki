@@ -2,14 +2,15 @@
 // (widgets.ts RUN_JS, which has this function by its text: so nothing from outside it but what it's given). One at a time,
 // by a lock beside the file, held only while it's read, changed, checked and replaced, never over an ask. A writer that
 // died leaves its lock to the next one. take: false while another writes (wait and ask again: WAIT_MS at most).
+// No link is followed, neither read nor written through: one its sandboxed script left would have the daemon do it (F302).
 // ponytail: a holder stopped for 10 s (the Mac asleep right then) is taken for dead
-type Fs = Pick<typeof import('node:fs'), 'linkSync' | 'mkdirSync' | 'readFileSync' | 'renameSync' | 'rmSync' | 'statSync' | 'writeFileSync'>
+type Fs = Pick<typeof import('node:fs'), 'constants' | 'linkSync' | 'mkdirSync' | 'readFileSync' | 'renameSync' | 'rmSync' | 'statSync' | 'writeFileSync'>
 export function kvFile(fs: Fs, file: string, max: number) {
   const lock = file + '.lock'
   const read = (): Record<string, unknown> => {
     let text = ''
     try {
-      text = fs.readFileSync(file, 'utf8')
+      text = fs.readFileSync(file, { encoding: 'utf8', flag: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW })
     } catch (e) {
       if ((e as { code?: string }).code === 'ENOENT') return {}
       throw e
@@ -53,7 +54,8 @@ export function kvFile(fs: Fs, file: string, max: number) {
     const t = JSON.stringify(o)
     if (Buffer.byteLength(t) > max) throw new Error('its store is full: 1 MB at most')
     const tmp = file + '.' + process.pid
-    fs.writeFileSync(tmp, t, { mode: 0o600 })
+    fs.rmSync(tmp, { force: true })
+    fs.writeFileSync(tmp, t, { mode: 0o600, flag: 'wx' })
     fs.renameSync(tmp, file)
   }
   return { read, take, drop, edit }

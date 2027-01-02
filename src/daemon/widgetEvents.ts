@@ -470,7 +470,9 @@ function startStream(w: Entry) {
   try {
     box = boxRun(w, script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], env) // F302
   } catch (e) {
-    return wLog(w, `stream: ${(e as Error).message}`, 'error')
+    const error = (e as Error).message // on its card, as a fetch's; said once, tried again at each tick
+    if (readStore(w.id).error !== error) wLog(w, `stream: ${error}`, 'error'), keep(w, undefined, s => void (s.error = error)), changed()
+    return
   }
   const p = spawn(box.cmd, box.args, { cwd: w.dir, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }) // its group: a stop ends what it started
   p.once('exit', box.done).once('error', box.done)

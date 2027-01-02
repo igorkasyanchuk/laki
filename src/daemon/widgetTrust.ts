@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { actionCmd, gateOf, globMatch, needsOf } from '../shared/widgetSchema.ts'
 import { hasScript } from '../shared/widget.ts'
 import { termsOf } from '../shared/widgetUi.ts'
-import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, optionsOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
+import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, optionsOf, originOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
 import { gatesOf } from './widgetEvents.ts'
 import { envWords } from './widgetEnv.ts'
 import { boxSaid } from './widgetBox.ts'
@@ -201,6 +201,8 @@ function stateHas(globs: string[], n: string, dir = false) {
   const ups = parts.slice(0, dir ? parts.length : -1).map((_, i) => parts.slice(0, i + 1).join('/')) // the folders it's in (and itself)
   return globs.some(g => (g.endsWith('/') ? ups.some(u => globMatch(g.slice(0, -1), u)) : globMatch(g, n) || ups.some(u => globMatch(g, u))))
 }
+// F300: a path of its folder that is its state: an update leaves it there
+export const isState = (w: Entry, n: string, dir: boolean) => stateHas(stateOf(w.m), n, dir)
 export function repoFiles(w: Entry): { names: string[]; bad?: string } {
   const d = w.dir
   let top = d
@@ -211,7 +213,7 @@ export function repoFiles(w: Entry): { names: string[]; bad?: string } {
   const stats = new Map<string, Stats | undefined>()
   const file = (n: string) => (stats.has(n) ? stats.get(n) : (st => (stats.set(n, st), st))(statSync(join(d, n), { throwIfNoEntry: false }))) // each file once a scan
   const runs = new Set(['widget.json', w.m.script ?? '', ...named.filter(n => SCRIPT.test(n) || ((file(n)?.mode ?? 0) & 0o111) !== 0)].filter(n => n && file(n)?.isFile())) // a cache.json a command cats isn't code
-  const alien = !!w.agentDev || (!!w.s.origin && !w.project) // code could hide in a hidden file or node_modules there
+  const alien = !!w.agentDev || !!originOf(w) // code could hide in a hidden file or node_modules there
   const globs = [...STATE, ...(alien ? [] : ['node_modules/']), ...stateOf(w.m)]
   const kept = (n: string) => runs.has(n) || (file(n)?.isFile() && ((file(n)?.mode ?? 0) & 0o111) !== 0) || !stateHas(globs, n)
   const names = new Set<string>()

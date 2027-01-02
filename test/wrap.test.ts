@@ -3,7 +3,7 @@
 // still deliver with them; a wrapped (sandbox-exec) tab reads its own and no sibling's
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -211,14 +211,32 @@ test('F302: an extension reads no key, sign-in or file of Laki’s but its own, 
   assert.deepEqual(['ext/new', 'tmp/new', 'data/widget-data/a.kv.json', 'data/widget-data/a.kv.json.lock', 'data/widget-data/a/2.json'].filter(f => !writes(f)), [])
   assert.ok(ok(`mv '${w('a.kv.json.lock')}' '${w('a.kv.json')}' && echo y > /dev/null`), 'its store, renamed into place')
   assert.ok(!ok(`mv '${w('a.json')}' '${w('a.json.x')}'`) && !ok(`ln -s '${at('home')}' '${w('b')}/l'`))
+  // what Laki opens by name outside the sandbox: no link in its place, made there or moved in, nor its folder swapped for one
+  for (const sh of [`ln -s '${at('home')}' '${w('a.kv.json.1')}'`, `ln -s '${at('home')}' '${at('tmp/l')}' && mv '${at('tmp/l')}' '${w('a.kv.json.2')}'`, `ln -s '${at('home')}' '${w('a')}/ws'`, `mv '${w('a')}' '${at('tmp/a')}'`, `rm -rf '${w('a')}'; ln -s '${at('home')}' '${w('a')}'`]) {
+    assert.ok(!ok(sh), sh)
+    assert.ok(lstatSync(w('a')).isDirectory(), sh)
+  }
+  // a folder of its own that holds the data folder or ~ opens neither again
+  // nor does macOS start anything for it: that would run outside
+  const label = `laki-test-box-${process.pid}`
+  writeFileSync(at('tmp/x.command'), `#!/bin/sh\ntouch '${at('tmp/opened')}'\n`, { mode: 0o755 })
+  const job = ok(`launchctl submit -l ${label} -- /usr/bin/true`)
+  if (job) spawnSync('launchctl', ['remove', label])
+  assert.ok(!job && !ok(`open -g '${at('tmp/x.command')}'`) && !existsSync(at('tmp/opened')), 'no job, no app')
+  const wide = extProfile({ home: at('home'), data: at('data'), tmp: [at('tmp')], dir: at(), store: w('a.kv.json'), write: [w('a')], read: [w('a.json')] })
+  const wok = (sh: string) => spawnSync('/usr/bin/sandbox-exec', [...wide.params, '-p', wide.text, '/bin/sh', '-c', sh], { encoding: 'utf8' }).status === 0
+  assert.ok(wok(`echo x > '${at('home/code/x')}'`))
+  assert.deepEqual([`cat '${at('data/daemon.json')}'`, `echo x > '${at('data/new')}'`, `echo x > '${w('b.json')}'`, `echo x > '${at('home/.ssh/new')}'`].filter(wok), [])
 })
 test('F302: extBwrapArgv: the system read-only, the data folder emptied after the temp ones, its own bound back, secrets hidden last', async () => {
   const { extBwrapArgv } = await import('../src/shared/wrap.ts')
-  const o = { home: '/h', data: '/tmp/d', ptySock: '/tmp/pty.sock', tmp: ['/tmp'], dir: '/p/ext', store: '/tmp/d/widget-data/a.kv.json', write: ['/tmp/d/widget-data/a'], read: ['/tmp/d/widget-data/a.json'] }
-  const a = extBwrapArgv(o, p => ['/tmp/d', '/h/.ssh', '/h/.netrc', '/tmp/pty.sock'].includes(p))
+  const o = { home: '/h', data: '/tmp/d', ptySock: '/tmp/pty.sock', socks: ['/tmp/agent.sock', '/tmp/gone.sock'], tmp: ['/tmp'], dir: '/p/ext', store: '/tmp/d/widget-data/a.kv.json', write: ['/tmp/d/widget-data/a'], read: ['/tmp/d/widget-data/a.json'] }
+  const a = extBwrapArgv(o, p => ['/tmp/d', '/h/.ssh', '/h/.netrc', '/tmp/pty.sock', '/tmp/agent.sock'].includes(p))
   assert.deepEqual(a, [
-    '--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind-try', '/tmp', '/tmp', '--tmpfs', '/tmp/d',
-    '--ro-bind-try', '/tmp/d/widget-data/a.json', '/tmp/d/widget-data/a.json', '--bind-try', '/p/ext', '/p/ext', '--bind-try', '/tmp/d/widget-data/a.kv.json', '/tmp/d/widget-data/a.kv.json',
-    '--bind-try', '/tmp/d/widget-data/a', '/tmp/d/widget-data/a', '--tmpfs', '/h/.ssh', '--ro-bind', '/dev/null', '/h/.netrc', '--ro-bind', '/dev/null', '/tmp/pty.sock',
+    '--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind-try', '/tmp', '/tmp', '--bind-try', '/p/ext', '/p/ext', '--tmpfs', '/tmp/d',
+    '--ro-bind-try', '/tmp/d/widget-data/a.json', '/tmp/d/widget-data/a.json', '--bind-try', '/tmp/d/widget-data/a.kv.json', '/tmp/d/widget-data/a.kv.json',
+    '--bind-try', '/tmp/d/widget-data/a', '/tmp/d/widget-data/a', '--tmpfs', '/h/.ssh', '--ro-bind', '/dev/null', '/h/.netrc', '--ro-bind', '/dev/null', '/tmp/pty.sock', '--ro-bind', '/dev/null', '/tmp/agent.sock',
   ])
+  const inside = extBwrapArgv({ ...o, dir: '/tmp/d/widgets/a' }, () => false) // one of Laki's own folder: bound back after the data folder is emptied
+  assert.ok(inside.lastIndexOf('/tmp/d/widgets/a') > inside.indexOf('/tmp/d/widget-data/a.json'))
 })

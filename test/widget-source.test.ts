@@ -589,6 +589,10 @@ test('F301: a URL source with a secret header, a POST body and pick: sent as wri
   assert.deepEqual([hits[0].method, hits[0].h.authorization, hits[0].h['x-team'], hits[0].h['content-type'], hits[0].h['user-agent']], ['POST', 'Bearer fake-key-0042', 'core', 'application/json', 'Laki'])
   assert.deepEqual(JSON.parse(hits[0].body), { query: '{ viewer { issues(team: "core") { title } } }' })
   assert.deepEqual(await at(), [{ title: 'one' }, { title: 'two' }])
+  // a setting with a quote in it: its body is JSON still
+  await rig.rpc('widgetSet', { id: 'lin', config: { team: 'a "b"\\' } })
+  await fetched({ body: answer.body })
+  assert.deepEqual(JSON.parse(hits.at(-1)!.body), { query: '{ viewer { issues(team: "a "b"\\") { title } } }' })
   // not there: GraphQL's own words, the key masked; the last data stays. One word: { value }
   assert.match((await fetched({ body: '{"data":null,"errors":[{"message":"bad key fake-key-0042"}]}' })).error, /^no data\.viewer\.issues in its answer: bad key ••••$/)
   assert.deepEqual(await at(), [{ title: 'one' }, { title: 'two' }])
@@ -603,6 +607,7 @@ test('F301: a URL source with a secret header, a POST body and pick: sent as wri
   await no({ body: 'x' }, /"method": "POST" only/)
   await no({ method: 'DELETE' }, /GET or POST/)
   await no({ headers: { Authorization: 'Bearer fake-written-out' } }, /its token goes in a setting of "type": "secret"/)
+  for (const h of ['X-Auth-Key', 'DD-APPLICATION-KEY', 'X-Password']) await no({ headers: { [h]: 'fake-written-out' } }, /its token goes in a setting of "type": "secret"/)
   await no({ headers: { Host: 'x' } }, /Host can't be set/)
   await no({ headers: { 'X-A': 'a\r\nX-B: b' } }, /a line of text/)
   await no({ pick: 'a..b' }, /pick: a path/)

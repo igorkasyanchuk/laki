@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { fresh, until } from './helpers.ts'
 
 const MANIFEST = { name: 'Triage', fetch: 'sh fetch.sh', ui: { type: 'text', value: 'n={{n}}' }, sample: { n: 0 }, config: { api_key: { type: 'secret', default: 'fake-default-secret' } } }
@@ -101,6 +102,40 @@ test('F300: a bundle: exported with no secret, .git or what it writes, installed
   await assert.rejects(rig.rpc('widgetUpdate', { id: 'mine-2' }), /wasn't installed from Git/)
 })
 
+test('F300: an update leaves what it wrote (its state), never a link; one undone is there to take again; your own linked copy is yours; no id of Laki’s own file', async t => {
+  const { rig, repo, at, url, commit, find, turnOn, ext } = await world(t)
+  writeFileSync(at('widget.json'), JSON.stringify({ ...MANIFEST, state: ['last.txt', 'cache/'] }))
+  commit()
+  await rig.rpc('widgetInstall', { source: `${url}:ext` })
+  mkdirSync(ext('ext', 'cache', 'deep'), { recursive: true }), mkdirSync(ext('ext', 'lib', 'cache'))
+  for (const f of [['last.txt'], ['cache', 'deep', 'a'], ['lib', 'cache', 'b'], ['lib', 'mine.txt']]) writeFileSync(ext('ext', ...f), 'kept')
+  symlinkSync(repo, ext('ext', 'cache', 'deep', 'out'))
+  rmSync(at('lib'), { recursive: true })
+  mkdirSync(at('cache', 'deep', 'out'), { recursive: true }), writeFileSync(at('cache', 'deep', 'out', 'x'), 'new')
+  const second = commit()
+  assert.equal((await rig.rpc('widgetUpdate', { id: 'ext' })).updated, true)
+  const read = (...p: string[]) => readFileSync(ext('ext', ...p), 'utf8')
+  assert.deepEqual([read('last.txt'), read('cache', 'deep', 'a'), read('lib', 'cache', 'b'), read('cache', 'deep', 'out', 'x')], ['kept', 'kept', 'kept', 'new'])
+  assert.deepEqual([existsSync(ext('ext', 'lib', 'mine.txt')), existsSync(ext('ext', 'lib', 'x.txt')), existsSync(join(repo, 'x'))], [false, false, false])
+  // undone: the version before, and Check for update has the new one again
+  await rig.rpc('widgetUndo', { id: 'ext' })
+  assert.equal(existsSync(ext('ext', 'lib', 'x.txt')), true)
+  assert.equal((await rig.rpc('widgetUpdate', { id: 'ext' })).commit, second)
+  assert.equal(existsSync(ext('ext', 'lib', 'x.txt')), false)
+  // the repo cloned to work on, linked by you: yours, on through an edit, in no sandbox
+  await turnOn('ext')
+  await rig.rpc('widgetDev', { folder: at() })
+  const dev = await find('ext')
+  assert.deepEqual([dev.dir, dev.on, dev.sandbox, dev.origin], [at(), true, false, undefined])
+  writeFileSync(at('fetch.sh'), 'echo \'{"n": 5}\'\n')
+  await until(async () => /n=5/.test(await rig.rpc('widgetRender', { id: 'ext' })), 'its edit runs')
+  assert.equal((await find('ext')).on, true)
+  await rig.rpc('widgetDev', { off: 'ext' })
+  assert.deepEqual([(await find('ext')).sandbox, (await find('ext')).origin.git], [true, true])
+  await assert.rejects(rig.rpc('widgetInstall', { source: url, id: 'laki' }), /taken|no widget\.json/)
+  await assert.rejects(rig.rpc('widgetInstall', { source: `${url}#main:ext`, id: 'laki' }), /laki is taken/)
+})
+
 test('F300: refused: a link out of its folder, a bundle with a link or a path out of it, no widget.json, a URL with a token or of another kind; nothing is left behind', async t => {
   const { rig, url, at, commit, ext, repo, git } = await world(t)
   const left = () => [...readdirSync(rig.data).filter(n => n.startsWith('.ext-')), ...(existsSync(join(rig.data, 'widgets')) ? readdirSync(join(rig.data, 'widgets')) : [])]
@@ -132,7 +167,28 @@ test('F300: refused: a link out of its folder, a bundle with a link or a path ou
   execFileSync('tar', ['-czPf', tgz, join(box, 'widget.json')])
   await no(tgz, /not an extension's bundle: it has \//)
   await no(join(repo, 'README.md'), /where from\?/)
+  // one that unpacks to 40 MB, its owner's name made to read as a small size in the listing
+  const head = Buffer.alloc(512)
+  const put = (at: number, s: string) => head.write(s, at, 'latin1')
+  put(0, 'big'), put(100, '0000644\0'), put(108, '0000000\0'), put(116, '0000000\0'), put(124, `${(40 << 20).toString(8).padStart(11, '0')}\0`), put(136, '00000000000\0'), put(148, '        '), put(156, '0'), put(257, 'ustar\x0000'), put(265, 'x 1 Jan  1 '), put(297, 'g')
+  put(148, `${head.reduce((n, b) => n + b, 0).toString(8).padStart(6, '0')}\0 `)
+  writeFileSync(tgz, gzipSync(Buffer.concat([head, Buffer.alloc((40 << 20) + 1024)])))
+  await no(tgz, /16 MB at most/)
   // an id whose settings or secrets are still there isn't given again
   await assert.rejects(rig.rpc('widgetInstall', { source: `${url}:ext`, id: 'ok' }), /ok is taken/)
   assert.deepEqual(left(), ['ok'])
+})
+
+test('F300: one with an odd size in its widget.json installs and shows as any: it never takes the window’s view down', async t => {
+  const rig = await fresh(t)
+  const box = join(rig.home, 'box')
+  mkdirSync(box)
+  const tgz = join(rig.home, 'odd.laki-ext.tgz')
+  for (const [i, size] of [5, { w: 2, h: 1 }, null].entries()) {
+    writeFileSync(join(box, 'widget.json'), JSON.stringify({ name: 'Odd', size }))
+    execFileSync('tar', ['-czf', tgz, '-C', box, 'widget.json'])
+    const r = await rig.rpc('widgetInstall', { source: tgz, id: `odd-${i}` })
+    assert.deepEqual([r.widget.on, r.widget.size], [false, [1, 1]], JSON.stringify(size))
+  }
+  assert.equal((await rig.rpc('state')).widgets.length, 3)
 })

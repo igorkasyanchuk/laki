@@ -15,7 +15,7 @@ import { agentRoots, binOn, configOf, dataOf, devRoots, type Entry, envOf, fetch
 import { isObj } from '../shared/small.ts'
 import { stopStream, streaming, streamOf, streamSync } from './widgetEvents.ts'
 import { agentCaller, changed, sessions, settingsSet, shellCwd, state } from './core.ts'
-import { heldNamed, scriptText } from './widgetEnv.ts'
+import { heldBy, heldNamed, scriptText } from './widgetEnv.ts'
 import { filesIn, statOf } from './widgetFiles.ts'
 import { pageErrOf } from './widgetLogs.ts'
 import { pickProblems } from './widgetPicks.ts'
@@ -285,8 +285,8 @@ async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Pr
   for (const b of needs.bins.filter(b => !binOn(b))) say('warn', `${head} needs`, `${b} isn't on this Mac's PATH (what its commands get)`)
   if (needs.bins.length && needs.bins.every(binOn) && used.every(b => needs.bins.includes(b))) say('ok', `${head} needs`, `${needs.bins.join(', ')}: on this Mac`)
   if (here) for (const p of pickProblems(here)) say('warn', `${head} config.${p.key}`, p.text) // F263
-  const its = { dir: x.d, m: m as Manifest }
-  for (const k of heldNamed(its, ...cmds, scriptText(its))) say('warn', `${head} needs`, `${k}: Hide secrets keeps it from its commands: add it ("needs": { "env": [${[...needs.env, k].map(n => JSON.stringify(n)).join(', ')}] }) if it uses this Mac's`)
+  const its = { ...here, dir: x.d, m: m as Manifest }
+  for (const k of heldNamed(its, ...cmds, scriptText(its))) say('warn', `${head} needs`, `${k}: ${heldBy()} keeps it from its commands: add it ("needs": { "env": [${[...needs.env, k].map(n => JSON.stringify(n)).join(', ')}] }) if it uses this Mac's`)
   if (typeof m.script === 'string') {
     const p = resolve(x.d, m.script)
     if (!p.startsWith(x.d + '/')) say('error', 'widget.json script', `${m.script} isn't in the extension's folder`)

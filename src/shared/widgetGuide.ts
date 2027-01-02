@@ -53,8 +53,8 @@ number; put the words in \`tip\`. Add them only when the user asks.
   \`{ "type": "markdown", "value": "{{text}}" }\`, no fetch at all), \`{ "kind": "file", "path": "~/notes/today.md" }\` or
   \`{ "kind": "url", "url": "https://…" }\` (read each \`every\` minutes: JSON is the data, anything else \`{ text }\`; a path
   or URL may say \`{{config.repo}}\`, \`{{workspace.path}}\`). A public JSON API needs no fetch: a URL source.
-  One with a token neither: \`"headers": { "Authorization": "Bearer {{config.api_key}}" }\` (api_key a setting of \`"type": "secret"\`: in
-  headers only), \`"method": "POST"\` with a \`"body"\` (GraphQL), \`"pick": "data.viewer.issues.nodes"\` keeps that part of its answer.
+  Nor with a token: \`"headers": { "Authorization": "Bearer {{config.key}}" }\` (a \`"type": "secret"\` setting),
+  \`"method": "POST"\` and \`"body"\`, \`"pick": "data.issues"\`: the part to keep.
   \`{ "kind": "ai", "prompt": "Sum up #eng on Slack since yesterday: decisions, questions for me", "tools": "mcp__slack" }\`:
   an agent makes its data (Settings › Extensions' agent profile, claude or codex; \`"profile"\` names another), with the
   user's own MCP servers (Slack, Linear, Gmail…) and the tools named in \`tools\` (claude's, comma-separated: it may use

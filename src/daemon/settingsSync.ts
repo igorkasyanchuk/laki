@@ -14,13 +14,13 @@ import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { READS_ENV, secretsIn } from '../shared/secrets.ts'
 import { SECRET_FIELD } from '../shared/env.ts'
-import type { Settings } from '../shared/types.ts'
+import type { Settings, WidgetOrigin } from '../shared/types.ts'
 import { exec, git as gitAt, log, save, settingsOk, settingsSet, state } from './core.ts'
 import { restoring } from './dataBackup.ts'
 import { dir } from './dir.ts'
 import { SAFE_GIT, safeGitEnv } from './gitFence.ts'
 import { policy } from './policy.ts'
-import { scanWidgets, widgetHome } from './widgets.ts'
+import { readStore, scanWidgets, widgetHome, writeStore } from './widgets.ts'
 
 export const syncDir = () => join(dir, 'sync')
 // this Mac's own: paths, its remote access and tunnels, keys and secrets' stores, where windows sit, what it was asked
@@ -45,7 +45,25 @@ const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v &&
 
 // what's here, into the clone: one key a line or so, sorted, so two Macs' changes to different settings merge
 const settingsText = () => `${JSON.stringify(sorted(Object.fromEntries(Object.entries(state.settings ?? {}).filter(([k, v]) => synced(k) && v !== undefined))), null, 2)}\n`
+// F300: where its installed extensions came from, by id (extensions.json): without it, someone else's would be one of yours on
+// the other Mac, with no look and no sandbox
+const ORIGINS = 'extensions.json'
+const exts = () => (existsSync(widgetHome()) ? readdirSync(widgetHome()).filter(n => isDir(join(widgetHome(), n))) : [])
+const originsText = () => (o => (Object.keys(o).length ? `${JSON.stringify(sorted(o), null, 2)}\n` : ''))(Object.fromEntries(exts().flatMap(id => (from => (from ? [[id, from]] : []))(readStore(id).origin))))
+function originsIn(src: string) {
+  const f = join(src, ORIGINS)
+  if (!existsSync(f) || isLink(f)) return
+  const theirs = JSON.parse(readFileSync(f, 'utf8')) as Record<string, Record<string, unknown> | undefined>
+  for (const id of exts()) {
+    const o = Object.hasOwn(theirs, id) ? theirs[id] : undefined
+    if (!o || typeof o !== 'object') continue
+    const words = Object.fromEntries(['url', 'ref', 'subdir', 'commit', 'file'].flatMap(k => (typeof o[k] === 'string' ? [[k, o[k]]] : [])))
+    writeStore(id, { ...readStore(id), origin: { ...words, at: Number(o.at) || Date.now() } as WidgetOrigin })
+  }
+}
 function writeOut() {
+  rmSync(join(syncDir(), ORIGINS), { force: true })
+  if (originsText()) writeFileSync(join(syncDir(), ORIGINS), originsText())
   rmSync(join(syncDir(), 'settings.json'), { force: true }) // a link an older clone has there: never written through
   writeFileSync(join(syncDir(), 'settings.json'), settingsText())
   for (const [name, from] of folders()) {
@@ -62,7 +80,7 @@ function hashIn(h: Hash, f: string, rel: string): Hash {
 }
 // what writeOut would write, as one hash: the same as at the last look, nothing here changed since
 function hereKey() {
-  const h = createHash('sha1').update(settingsText())
+  const h = createHash('sha1').update(settingsText()).update(originsText())
   for (const [name, from] of folders()) if (existsSync(from)) hashIn(h, from, name)
   return h.digest('hex')
 }
@@ -91,6 +109,7 @@ function readIn(src = syncDir()) { // src: the clone, or a copy aside() kept (F9
     prune(from, into)
     if (isDir(from)) copy(from, into)
   }
+  originsIn(src)
   scanWidgets()
 }
 

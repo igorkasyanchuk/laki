@@ -7,7 +7,7 @@
 // alone (gates.ts): git asks with your own credentials. widgets.ts re-exports it.
 // ponytail: a one-file extension has no folder to install (copy the file); a huge repo is still fetched, one commit deep
 import { execFile } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { move } from '../shared/conn.ts'
@@ -17,8 +17,8 @@ import { dir, inRig } from './dir.ts'
 import { SAFE_GIT } from './gitFence.ts'
 import { fetching, freeId, idFree, KEPT, snapshot, statOf } from './widgetFiles.ts'
 import { sinceDir } from './widgetSince.ts'
-import { ownFile, shareNames } from './widgetTrust.ts'
-import { find, home, manifestOf, readStore, scanWidgets, secretsOf, under, widgetHome, widgets, widgetsView, wLog, writeStore } from './widgets.ts'
+import { isState, ownFile, shareNames } from './widgetTrust.ts'
+import { type Entry, find, home, manifestOf, readStore, scanWidgets, secretsOf, under, widgetHome, widgets, widgetsView, wLog, writeStore } from './widgets.ts'
 
 const FILES = 2000
 const BYTES = 16 << 20
@@ -75,7 +75,7 @@ async function fromBundle(file: string, tmp: string) {
   const names = (await tar(['-tzf', file], 60_000)).split('\n').filter(Boolean)
   const bad = names.find(n => isAbsolute(n) || n.split('/').includes('..'))
   if (bad) throw new Error(`not an extension's bundle: it has ${bad}`)
-  const listed = (await tar(['-tvzf', file], 60_000, { LC_ALL: 'C' })).split('\n').filter(Boolean)
+  const listed = (await tar(['--numeric-owner' /* a name there could read as a size */, '-tvzf', file], 60_000, { LC_ALL: 'C' })).split('\n').filter(Boolean)
   if (listed.some(l => !/^[-d]/.test(l))) throw new Error("not an extension's bundle: it has a link, or something not a file or folder")
   if (listed.length > FILES * 2 || listedBytes(listed.join('\n')) > BYTES) throw new Error(TOO_BIG)
   const d = join(tmp, 'b')
@@ -133,7 +133,7 @@ export async function widgetInstall(o: { source: string; id?: string }) {
 }
 
 // Check for update: the newest commit of its ref; another one's files go in, and scanWidgets turns it off when one that
-// counts changed. Its settings, data and secrets stay, its own node_modules too
+// counts changed. Its settings, data and secrets stay, its own node_modules and what it wrote in its folder (its state) too
 export async function widgetUpdate(o: { id: string }) {
   const w = find(String(o.id))
   const { url, ref, subdir, commit } = w.s.origin ?? {}
@@ -145,15 +145,29 @@ export async function widgetUpdate(o: { id: string }) {
     if (fetching(w.id)) throw new Error(`${w.m.name || w.id} is fetching: try again in a moment`)
     const was = !!readStore(w.id).on
     snapshot(w.id, d)
-    for (const n of readdirSync(d)) if (!KEPT.test(n) || existsSync(join(got.d, n))) rmSync(join(d, n), { recursive: true, force: true })
+    clear(w, d, got.d)
     cpSync(got.d, d, { recursive: true, verbatimSymlinks: true })
     const st = readStore(w.id)
     writeStore(w.id, { ...st, origin: { ...st.origin!, commit: got.commit, at: Date.now() } })
     scanWidgets()
     const now = widgetsView().find(x => x.id === w.id)
-    wLog({ id: w.id }, `updated from ${commit?.slice(0, 12)} to ${got.commit?.slice(0, 12)}`)
+    wLog({ id: w.id }, `updated from ${commit?.slice(0, 12) ?? 'the version you went back to'} to ${got.commit?.slice(0, 12)}`)
     return { id: w.id, updated: true, commit: got.commit, ...(was && !now?.on && { off: true }), widget: now }
   })
+}
+
+// the old version's files go, but what stays: never a link, nor anything where the new one has something of that name (the new
+// files would go in through it)
+function clear(w: Entry, d: string, now: string, rel = '') {
+  for (const e of readdirSync(join(d, rel), { withFileTypes: true })) {
+    const n = join(rel, e.name)
+    const at = statOf(join(now, n))
+    if (!at && ((!rel && KEPT.test(n)) || (!e.isSymbolicLink() && isState(w, n, e.isDirectory())))) continue
+    if (e.isDirectory() && (!at || at.isDirectory())) {
+      clear(w, d, now, n)
+      if (!at && !readdirSync(join(d, n)).length) rmdirSync(join(d, n))
+    } else rmSync(join(d, n), { recursive: true, force: true })
+  }
 }
 
 // Export: its folder's files as one bundle, in Downloads (out: where, a full path). Not its settings, data, log or secrets

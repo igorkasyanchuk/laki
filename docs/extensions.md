@@ -1180,7 +1180,7 @@ laki widget export triage [--out <file>]        # one bundle, in Downloads
   *Turn on* shows what it runs, as a repo's does ([Share with your team](#share-with-your-team)): its files, commands and events.
   Any change to them turns it off again. Nothing of the repo runs as it's installed (no hook, filter or submodule).
 - **Update** (its page's *Manage ▾* › *Check for update*) puts the new version in. When what it runs changed it goes off, and the
-  sheet starts with the diff since your last yes. Its settings, data and secrets stay; *Undo* brings the version before back. Changes you made
+  sheet starts with the diff since your last yes. Its settings, data, secrets and what its `state` names stay; *Undo* brings the version before back. Changes you made
   to its files by hand go with the old version: *Remix* it to keep your own.
 - **Export** (*Manage ▾* › *Export bundle…*) makes `<id>.laki-ext.tgz`: its folder's files, without its settings, data and secrets, a
   secret's default in widget.json, hidden files (`.git`, `.env`), `node_modules` and what its `state` names. A file with one of its
@@ -1223,11 +1223,13 @@ laki widget export triage [--out <file>]        # one bundle, in Downloads
 A repo's extension, an installed one and one an agent linked run in a sandbox (macOS's `sandbox-exec`, `bwrap` on Linux): their fetch, actions, gates, tools, stream
 and terminals. Yours don't, unless you turn *Sandbox* on for one (its page's settings).
 
-- **Shut**: your keys and sign-ins (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.gnupg`, `~/.netrc`, `~/.npmrc`, the Keychain's files, cloud CLIs'), browsers' data, the agents' own settings, and
-  Laki's data folder but for the extension's own files. So `$LAKI_CLI` and `laki …` don't work from inside: they need Laki's token.
-- **Written**: its folder, the temp folders, its store (`store` in a script, `$LAKI_WIDGET_KV`) and its workspaces' files. Nothing else, a workspace's code neither:
+- **Shut**: your keys and sign-ins (`~/.ssh` and your ssh-agent, `~/.aws`, `~/.kube`, `~/.gnupg`, `~/.netrc`, `~/.npmrc`, the Keychain's files, cloud CLIs'), this Mac's secret-looking variables but the ones its `needs.env` names, browsers' data, the
+  agents' own settings, and Laki's data folder but for the extension's own files and the workspace it runs for. A *File* source is read from inside it too. So `$LAKI_CLI` and `laki …` don't work from inside: they need Laki's token.
+- **Written**: its folder (a one-file one: its file), the temp folders, its store (`store` in a script, `$LAKI_WIDGET_KV`) and its workspaces' files. Nothing else, a workspace's code neither:
   an action that changes that needs *Sandbox* off. `$LAKI_WIDGET_FILE` is there to read.
 - **gh**: say `"needs": { "bins": ["gh"] }` and it gets your sign-in as `GH_TOKEN` (the sheet says so). Any other token: a secret setting of its own.
+- **Other apps**: `open`, `osascript` and `launchctl` start or drive nothing from inside, as that would run outside. A link: give the action an `"open"` in its JSON.
+  Docker's socket is still there: a script that may use Docker can reach past the sandbox.
 - **The network** is as it was: this stops a script reading your keys, not sending what it can read.
 - One it stops says what it couldn't reach. *Sandbox* off is yours alone, asked first for someone else's code. No `sandbox-exec` or `bwrap` there: it doesn't run until you
   install it or turn Sandbox off. On Linux a script's `store.set` fails inside it, for one that isn't per workspace.

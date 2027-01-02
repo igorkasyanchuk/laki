@@ -223,7 +223,7 @@ export function widgetUndo(o: { id: string; after?: number; agent?: boolean }) {
   }
   for (const n of all.filter(n => n >= at)) rmSync(join(histDir(o.id), String(n)), { recursive: true, force: true })
   hist.delete(o.id)
-  if (existsSync(storePath(o.id))) (st => writeStore(o.id, { ...st, on: !!st.on && (!o.agent || (!!runs && runs === runsOf(d))) }))(readStore(o.id)) // on stays on (the user's Undo), an agent's only while what it runs is the same
+  if (existsSync(storePath(o.id))) (st => writeStore(o.id, { ...st, ...(st.origin && { origin: { ...st.origin, commit: undefined } }) /* F300: an update undone is there to take again */, on: !!st.on && (!o.agent || (!!runs && runs === runsOf(d))) }))(readStore(o.id)) // on stays on (the user's Undo), an agent's only while what it runs is the same
   scanWidgets()
   wLog({ id: o.id }, `undone: back to before ${new Date(at).toLocaleTimeString()}`)
   return { ok: true, at, gone: !widgets.has(o.id) }
@@ -251,7 +251,7 @@ export function widgetRemix(o: { id: string; newId?: string }) {
 }
 // a new one's id from the first words of its first ask: lowercase, dashes, free (no extension, folder or chat of it)
 // its secrets and settings of before count too: a new one never takes up what another left
-export const idFree = (id: string) => ID.test(id) && !widgets.has(id) && !statOf(join(widgetHome(), id)) && !existsSync(storePath(id)) && !Object.keys(secretsOf(id)).length && !statOf(join(dir, 'widget-data', `widget:${id}.chat.json`))
+export const idFree = (id: string) => ID.test(id) && id !== 'laki' /* widget-data/laki is $LAKI_CLI */ && !widgets.has(id) && !statOf(join(widgetHome(), id)) && !existsSync(storePath(id)) && !Object.keys(secretsOf(id)).length && !statOf(join(dir, 'widget-data', `widget:${id}.chat.json`))
 export const freeId = (base: string) => {
   const b = base.slice(0, 34).replace(/-+$/, '') || 'extension'
   for (let i = 1; ; i++) {

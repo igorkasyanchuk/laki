@@ -243,7 +243,7 @@ export const secretKeys = (config: unknown) => Object.entries(config && typeof c
 // F301: what a URL source sends and keeps of the answer: why it can't be, or nothing. A secret setting goes in a header only
 // (never the URL, which logs and errors name, nor the body); a token written out would show in the view, which agents read
 const HEADERS_NO = /^(host|connection|content-length|transfer-encoding|upgrade|te|trailer|expect|keep-alive|proxy-.*)$/i
-const TOKENISH = /authorization|cookie|token|secret|api-?key/i
+const TOKENISH = /auth(?!ors?\b)|cookie|token|secret|passw|key\b/i // X-Auth-Key, DD-APPLICATION-KEY too
 export function urlBad(o: Record<string, unknown>, secrets: string[] = []): string | undefined {
   const { method, headers, body, pick } = o
   if (method !== undefined && method !== 'GET' && method !== 'POST') return 'method: GET or POST'

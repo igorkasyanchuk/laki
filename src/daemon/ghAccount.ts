@@ -66,7 +66,17 @@ function tokenNow(login: string): string {
   kept.set(login, { at: Date.now(), token, p: Promise.resolve(token) })
   return token
 }
-export const ghBox = (login = '') => tokenNow(login) // F302: a sandboxed extension's (widgetBox.ts)
+// F302: a sandboxed extension's (widgetBox.ts), at each run of it: a no is kept a minute, so a gh that hangs never holds the daemon at every one
+const boxNo = new Map<string, number>()
+export function ghBox(login = ''): string {
+  if (Date.now() - (boxNo.get(login) ?? 0) < 60_000) throw refused(login)
+  try {
+    return tokenNow(login)
+  } catch (e) {
+    boxNo.set(login, Date.now())
+    throw e
+  }
+}
 export function ghTab(ws: Workspace): { GH_TOKEN?: string } {
   const login = ghAs(ws)
   const env = projectConfig(ws).env

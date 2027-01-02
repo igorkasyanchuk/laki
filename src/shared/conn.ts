@@ -45,6 +45,7 @@ export function tabToken(): string {
     }
   return tokenRead.get(f)!
 }
+export const NO_EXT = "Laki can't be reached from this extension: its sandbox keeps it out (turn Sandbox off on its page if it needs laki)"
 export const NO_START = "Laki's daemon isn't running, and laki in a Laki tab never starts one: open Laki"
 
 let infoCache: { path: string; ino: number; mtime: number; size: number; info: DaemonInfo } | undefined
@@ -254,6 +255,7 @@ export async function ensureDaemon(env: Record<string, string> = {}, asApp = fal
   else if (asClient() instanceof Error) throw asClient() // T1: its file unreadable: said, not a daemon started
   if (await alive()) return paired(daemonInfo()!)
   if (inTab()) throw new Error(NO_START)
+  if (process.env.LAKI_WIDGET) throw new Error(NO_EXT) // the daemon runs (it started this): on Linux the sandbox's data folder is empty, and a second one there would answer with nothing in it
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 })
   const logPath = join(dataDir(), 'daemon.log')
   rotateLog(logPath) // and each hour as it runs (main.ts' logTick)

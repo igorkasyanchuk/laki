@@ -2,11 +2,14 @@
 // script's store helper, laki widget store, the trash taking it, an agent's write asked
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { kvFile } from '../src/shared/kvFile.ts'
 import { storeLine } from '../src/shared/widgetWords.ts'
 import { connect, fresh, sleep, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 const make = (rig: any, id: string, m: object, files: Record<string, string> = {}) => {
   const d = join(rig.data, 'widgets', id)
@@ -14,6 +17,18 @@ const make = (rig: any, id: string, m: object, files: Record<string, string> = {
   writeFileSync(join(d, 'widget.json'), JSON.stringify(m))
   for (const [f, t] of Object.entries(files)) writeFileSync(join(d, f), t)
 }
+
+test('a store file follows no link its sandboxed script left: neither read, nor written through', t => {
+  const d = tmp(t, 'kv')
+  const [file, other] = [join(d, 'a.kv.json'), join(d, 'other.json')]
+  writeFileSync(other, '{"token":"fake"}')
+  const kv = kvFile(fs, file, 1000)
+  symlinkSync(other, `${file}.${process.pid}`) // where edit writes first
+  kv.edit(o => void (o.n = 1))
+  assert.deepEqual([kv.read(), readFileSync(other, 'utf8')], [{ n: 1 }, '{"token":"fake"}'])
+  rmSync(file), symlinkSync(other, file)
+  assert.throws(() => kv.read(), /ELOOP/)
+})
 
 test('the store: get, set, delete, keys, all; on ones only; keys and size checked; a script’s store; the trash takes it', async t => {
   const rig = await fresh(t)

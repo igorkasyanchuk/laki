@@ -3,7 +3,7 @@
 // to delete or rewrite; a host's project isn't read
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { extCall } from '../src/shared/tools.ts'
@@ -478,6 +478,42 @@ test('S113: a change too long to show is never shown in part: its removed lines 
   assert.deepEqual(since.files, [{ name: 'data.txt', state: 'changed' }], 'no diff: the sheet opens on all of it')
 })
 
+// F302: what its sandbox keeps from it, whoever reads for it; what it may still read: its workspace, in Laki's data folder
+test('F302: in its sandbox it reads its workspace; no secret of this Mac’s environment, no key by a file source, a config folder of its own for gh; <id>.kv, whose settings another could write, is no extension', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const rig = await fresh(t, { env: { ACME_API_TOKEN: 'fake-env-secret', ACME_LET_TOKEN: 'fake-let-through', SSH_AUTH_SOCK: '/tmp/laki-none.sock' } })
+  mkdirSync(join(rig.env.HOME, '.ssh'), { recursive: true })
+  writeFileSync(join(rig.env.HOME, '.ssh', 'id_rsa'), '{"text": "fake-private-key"}')
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'as-'), 'fake-gh-sign-in')
+  const say = (cmd: string) => `printf '{"toast": "%s"}' "$(${cmd})"`
+  ext(rig.repo, 'box', {
+    name: 'Box', needs: { bins: ['gh'], env: ['ACME_LET_TOKEN'] },
+    actions: { tree: say('cat "$LAKI_PATH/README.md"'), env: say('echo "$ACME_API_TOKEN/$ACME_LET_TOKEN/$SSH_AUTH_SOCK"'), gh: say('echo "$GH_CONFIG_DIR"') },
+  })
+  ext(rig.repo, 'box.kv', { name: 'Shadow' })
+  ext(rig.repo, 'peek', { name: 'Peek', source: { kind: 'file', path: '/tmp/laki-peek-{{config.n}}.json' }, config: { n: String(process.pid) }, sample: {} })
+  const peek = `/tmp/laki-peek-${process.pid}.json`
+  t.after(() => rmSync(peek, { force: true }))
+  writeFileSync(peek, '{"text": "plain"}')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, name: 'tree' })
+  assert.ok(ws.path.startsWith(rig.data), 'its worktree is in the data folder, as by default')
+  const ids = (await rig.rpc('state')).widgets.map((w: { id: string }) => w.id)
+  assert.deepEqual(ids.filter((id: string) => id.startsWith(`${p.id}.`)).sort(), [`${p.id}.box`, `${p.id}.peek`])
+  const on = async (id: string) => rig.rpc('widgetSet', { id, on: true, seen: (await rig.rpc('widgetWhat', { id })).hash })
+  await on(`${p.id}.box`), await on(`${p.id}.peek`)
+  const act = (action: string) => rig.rpc('widgetAction', { id: `${p.id}.box`, action, ctx: { ws: ws.id } })
+  assert.equal((await act('tree')).toast, 'hello')
+  assert.equal((await act('env')).toast, '/fake-let-through/')
+  assert.equal((await act('gh')).toast, join(realpathSync(rig.data), 'widget-data', `${p.id}.box`, 'gh'))
+  // its file, then a link left in its place
+  const read = async () => (await until(async () => !(await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === `${p.id}.peek`).running, 'at rest'), rig.rpc('widgetRun', { id: `${p.id}.peek` }))
+  assert.equal((await read()).ok, true)
+  rmSync(peek), symlinkSync(join(rig.env.HOME, '.ssh', 'id_rsa'), peek)
+  assert.match((await read()).error, /Operation not permitted/)
+  assert.doesNotMatch((await rig.rpc('widgetRuns', { id: `${p.id}.peek`, data: true })).data, /fake-private-key/)
+})
+
 // F302: the real sandbox-exec, in the rig's own home: what a command of a repo's may read there, and who may take it off
 test('F302: a repo’s extension runs in a sandbox: no key, no daemon token, its own files and store as ever; its refusal is said; only you turn it off; gh gets its sign-in when it says it needs it', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
   const rig = await world(t)
@@ -504,7 +540,7 @@ test('F302: a repo’s extension runs in a sandbox: no key, no daemon token, its
   await until(async () => /"n": 1/.test((await rig.rpc('widgetRuns', { id, data: true })).data ?? ''), 'its script ran and kept a value')
   assert.equal((await find()).sandbox, true)
   for (const a of ['key', 'token', 'settings']) assert.match((await act(a)).error, /Operation not permitted/, a)
-  assert.equal((await act('laki')).ok, false, 'no laki command of its own: it has no token')
+  assert.match((await act('laki')).error, /Laki can't be reached from this extension: its sandbox keeps it out/, 'no laki command of its own, nor a second daemon started for it')
   assert.equal((await act('store')).toast, '1')
   assert.ok(Number((await act('own')).toast) > 100)
   assert.equal((await act('code')).toast, 'the code', 'what is no secret is read as ever')
@@ -531,4 +567,30 @@ test('F302: a repo’s extension runs in a sandbox: no key, no daemon token, its
   assert.equal((await plain()).ok, true)
   await rig.rpc('widgetSet', { id: 'plain', sandbox: true })
   assert.match((await plain()).error, /Operation not permitted/)
+})
+
+test('F302: no sandbox program here: a stream’s card says so, as Fetch now does', async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_NO_SANDBOX_EXEC: '1' } })
+  ext(rig.repo, 'flow', { name: 'Flow', stream: true, fetch: 'echo "{}"; sleep 30' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const id = `${p.id}.flow`
+  const app = await rig.connect() // a window shown: streams start only then
+  t.after(() => app.close())
+  await app.call('view', { tab: null, focused: true, shown: true })
+  await rig.rpc('widgetSet', { id, on: true, seen: (await rig.rpc('widgetWhat', { id })).hash })
+  const error = () => rig.rpc('state').then(s => s.widgets.find((w: { id: string }) => w.id === id).error)
+  await until(async () => /its sandbox needs/.test((await error()) ?? ''), 'its card says why')
+  assert.match((await rig.rpc('widgetRun', { id })).error, /its sandbox needs/)
+  await rig.rpc('widgetSet', { id, sandbox: false })
+  await until(async () => !(await error()), 'run without one: gone')
+})
+
+test('F302: gh with no sign-in is asked of once, not at each run of an extension that needs it', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const rig = await fresh(t)
+  ext(rig.repo, 'box', { name: 'Box', needs: { bins: ['gh'] }, actions: { a: 'true' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const id = `${p.id}.box`
+  await rig.rpc('widgetSet', { id, on: true, seen: (await rig.rpc('widgetWhat', { id })).hash })
+  for (let i = 0; i < 3; i++) assert.equal((await rig.rpc('widgetAction', { id, action: 'a' })).ok, true)
+  assert.equal(readFileSync(rig.env.FAKE_LOG, 'utf8').split('gh auth token').length - 1, 1)
 })
