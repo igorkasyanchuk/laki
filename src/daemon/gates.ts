@@ -708,6 +708,9 @@ export const GATES: Record<string, Gate> = {
   widgetFromTerm: { who: 'from', agent: { no: "make an extension from a terminal's command and what it printed (the user does, from the tab)" }, remote: 'no' },
   widgetFull: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   gateStop: { who: 'from', agent: { no: "cancel an extension's check before a step (the user does)" }, remote: 'full' }, // F127
+  widgetInstall: { who: 'from', agent: { no: "install an extension: it's someone else's code (the user does, in Settings › Extensions)" }, remote: 'no' }, // F300
+  widgetUpdate: { who: 'from', agent: { no: 'update an installed extension (the user does, on its page)' }, remote: 'no' },
+  widgetExport: { who: 'from', agent: { no: 'export an extension (the user does, on its page)' }, remote: 'no' },
   widgetGrantRm: { who: 'from', agent: 'own', remote: 'full' },
   widgetLog: { who: 'open', agent: 'ok', remote: 'full' },
   widgetLogClear: { who: 'from', agent: 'ok', remote: 'full' },

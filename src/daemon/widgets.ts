@@ -19,7 +19,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { homedir, tmpdir } from 'node:os'
 import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
-import { AI_SOURCE_EVERY, type AiCall, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
+import { AI_SOURCE_EVERY, type AiCall, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetOrigin, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
 import { codexCost } from '../shared/prices.ts'
 import { pageOf } from '../shared/widgetPage.ts'
 import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
@@ -52,6 +52,7 @@ import { isPick, pickedOf, pickId } from './widgetPicks.ts'
 import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NAME, toolsOf, ungrant, widgetToolCall } from './widgetTools.ts'
 import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './widgetTrust.ts'
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
+import { originSaid } from './widgetInstall.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { netCsp, netOf, type WidgetNet } from '../shared/widgetNet.ts'
 import { dataSchemaBad, type Schema, schemaAsk, schemaCheck } from '../shared/jsonSchema.ts'
@@ -61,6 +62,7 @@ export * from './widgetEvents.ts'
 export * from './widgetTools.ts'
 export * from './widgetTrust.ts'
 export * from './widgetFiles.ts'
+export * from './widgetInstall.ts'
 export * from './widgetDev.ts'
 
 // widget.json; config: its settings, each a default (text; a number, true/false or a list make that kind) or a Spec,
@@ -76,7 +78,7 @@ export type Manifest = { history?: unknown /* F131 */; name?: string; timeout?: 
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
-type Store = { awake?: true /* F130: fetched with no window shown too, yours to set */; spent?: Spent; dropped?: { day: string; n: number } /* U244 */; capUsd?: number; fails?: number; failTold?: true /* U243 */; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
+type Store = { origin?: WidgetOrigin /* F300 */; awake?: true /* F130: fetched with no window shown too, yours to set */; spent?: Spent; dropped?: { day: string; n: number } /* U244 */; capUsd?: number; fails?: number; failTold?: true /* U243 */; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
   place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
@@ -250,9 +252,9 @@ export const instOk = (x: Workspace) => !x.archived && !x.host && !state.project
 export const inProj = (w: Entry, x?: Workspace) => !w.project || x?.project === w.project
 export const projName = (w: Entry) => state.projects.find(p => p.id === w.project)?.name ?? w.project
 // on only after a look (seen), off again once its files change: a repo's, or one in a folder an agent linked
-export const guarded = (w: Entry) => !!w.project || !!w.agentDev
-export const whence = (w: Entry) => (w.project ? `comes with ${projName(w)}'s repo` : 'is in a folder an agent linked')
-export const where = (w: Entry) => (w.project ? `in ${projName(w)}'s repo` : 'in the folder an agent linked')
+export const guarded = (w: Entry) => !!w.project || !!w.agentDev || !!w.s.origin /* F300: installed */
+export const whence = (w: Entry) => (w.project ? `comes with ${projName(w)}'s repo` : w.agentDev ? 'is in a folder an agent linked' : `was installed from ${originSaid(w.s.origin!)}`)
+export const where = (w: Entry) => (w.project ? `in ${projName(w)}'s repo` : w.agentDev ? 'in the folder an agent linked' : 'since you looked')
 export const repoSays = (w: Entry, what: string) => `${w.m.name || w.id} is in ${projName(w)}'s .laki/extensions: ${what} there`
 // the workspace a call names: required for a scope workspace one, refused for a global one
 export function wsOf(w: Entry, ws: unknown): Workspace | undefined {
@@ -642,8 +644,8 @@ function untrust(e: Entry, names?: string[]) {
   stopStream(e.id)
   stopAgents(e.id)
   ungrant(e.id)
-  wLog(e, `its files changed ${e.project ? `in ${projName(e)}'s .laki/extensions` : 'in the folder an agent linked'}${which}: off until you look`, 'warn')
-  broadcast({ ev: 'widget-say', widget: e.id, notify: `${e.project ? `from ${projName(e)} changed` : 'changed in the folder an agent linked'}${which}: off until you look` }) // App: a toast and a notification, its name first
+  wLog(e, `its files changed ${e.project ? `in ${projName(e)}'s .laki/extensions` : where(e)}${which}: off until you look`, 'warn')
+  broadcast({ ev: 'widget-say', widget: e.id, notify: `${e.project ? `from ${projName(e)} changed` : `changed ${where(e)}`}${which}: off until you look` }) // App: a toast and a notification, its name first
 }
 // each project's .laki watched (recursive; while it's missing, the project's folder, flat), a second after a change
 // under extensions/ read again (scanWidgets: a changed one goes off, a branch without it drops them, one back reads
@@ -919,6 +921,7 @@ export const widgetsView = (): WidgetView[] =>
     project: w.project,
     repo: w.project && projName(w),
     agentDev: w.agentDev,
+    origin: w.s.origin && { from: originSaid(w.s.origin), ...(w.s.origin.url && { git: true as const }), ...(w.s.origin.commit && { commit: w.s.origin.commit }) },
     changed: (guarded(w) && w.s.changed) || undefined,
     ...(w.dir === join(widgetHome(), w.id) && (h => h.length && { history: h })(historyOf(w.id))),
     dev: w.dev || undefined,

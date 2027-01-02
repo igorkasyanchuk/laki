@@ -1146,6 +1146,32 @@ and commit it. Folders and one-file extensions both work.
 - It's read from the project's own folder: a branch's change to `.laki/extensions` in a worktree shows once it reaches
   that folder. A project on an SSH host isn't read.
 
+## Install, update, export
+
+Somebody else's extension, from Settings › Extensions › *New ▾* › *Install…*, or:
+
+```bash
+laki widget install acme/laki-triage            # GitHub, its default branch
+laki widget install acme/tools#v1.4.0:ext/triage  # a tag, branch or whole commit, and a folder of the repo
+laki widget install https://git.example.com/team/triage.git
+laki widget install ~/Downloads/triage.laki-ext.tgz
+laki widget update triage                       # or --all: the newest commit of its ref
+laki widget export triage [--out <file>]        # one bundle, in Downloads
+```
+
+- **Off until you look.** It's someone else's code and would run as you, so it lands off, in Laki's own folder, and its first
+  *Turn on* shows what it runs, as a repo's does ([Share with your team](#share-with-your-team)): its files, commands and events.
+  Any change to them turns it off again. Nothing of the repo runs as it's installed (no hook, filter or submodule).
+- **Update** (its page's *Manage ▾* › *Check for update*) puts the new version in. When what it runs changed it goes off, and the
+  sheet starts with the diff since your last yes. Its settings, data and secrets stay; *Undo* brings the version before back. Changes you made
+  to its files by hand go with the old version: *Remix* it to keep your own.
+- **Export** (*Manage ▾* › *Export bundle…*) makes `<id>.laki-ext.tgz`: its folder's files, without its settings, data and secrets, a
+  secret's default in widget.json, hidden files (`.git`, `.env`), `node_modules` and what its `state` names. A file with one of its
+  secrets' values in it is refused, by name.
+- Refused: a link out of its folder (any link in a bundle), over 2,000 files or 16 MB, a URL with a password or a query, anything but https. A
+  private repo is read with your own git credentials. One-file extensions: copy the file.
+- Only you install, update or export: an agent is refused.
+
 ## Managing them
 
 - Settings › Extensions: each one's switch; a click opens its page: the preview (live or with its sample), its place,

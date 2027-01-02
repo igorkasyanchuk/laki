@@ -5,7 +5,7 @@ import type { UiProblem } from '../../shared/widgetUi'
 import type { Settings, StudioChat, View, WidgetLogLine, WidgetRuns, WidgetView } from '../../shared/types'
 import type { WidgetsApi } from './Settings'
 import { api, bridge } from './api'
-import { ask, type MenuItem } from './ui'
+import { ask, askText, type MenuItem } from './ui'
 import { type Dialog, extKey, extOf, type Where } from './appCtx'
 import { hasCap } from '../../shared/caps'
 import type { Call } from '../../shared/api'
@@ -31,6 +31,7 @@ export type ExtCfgIn = {
 
 export function extCfgOf(r: ExtCfgIn) {
   const { call, copy, dialog, done, editLayout, openInItems, openMenu, repoSheet, setDialog, setStudioChats, settings, studioChats, studioOn, toast, view } = r
+  const oops = (e: unknown) => toast(String((e as Error)?.message ?? e), undefined, undefined, false, true)
   // Settings › Extensions' and the Extension page's: each one's settings, page, folder, logs
   const extCfg: WidgetsApi = {
     editLayout: hasCap(view, 'widget.order') ? () => editLayout(true) : undefined,
@@ -44,7 +45,7 @@ export function extCfgOf(r: ExtCfgIn) {
     // it runs first (repoSheet), on only for the files shown
     set: async (id, o) => {
       const rw = view?.widgets?.find(x => x.id === id)
-      if (o.on && !o.seen && (rw?.project || rw?.agentDev)) {
+      if (o.on && !o.seen && (rw?.project || rw?.agentDev || rw?.origin)) {
         const seen = await repoSheet(rw)
         if (!seen) return
         o = { ...o, seen }
@@ -77,6 +78,24 @@ export function extCfgOf(r: ExtCfgIn) {
     reload: () => call('widgetReload'),
     page: id => setDialog({ extension: id, back: dialog }),
     remix: bridge && ((id: string) => api.call<{ id: string }>('widgetRemix', { id }).then(r => setDialog({ extension: r.id, back: dialog }), e => toast(String(e?.message ?? e), undefined, undefined, false, true))), // a copy to change, on its page
+    // F300: somebody's: its page, then what it runs, as its Turn on shows it
+    install: bridge && (async () => {
+      const source = (await askText('Install an extension', { text: 'owner/repo on GitHub, an https Git URL (either with #tag and :folder), or the path of a bundle (x.laki-ext.tgz). It stays off until you have seen what it runs.', placeholder: 'owner/repo#v1.2:folder', ok: 'Install' }))?.trim()
+      if (!source) return
+      const r = await api.call<{ id: string; widget: WidgetView }>('widgetInstall', { source }).catch(oops)
+      if (!r) return
+      setDialog({ extension: r.id, back: dialog })
+      const seen = await repoSheet(r.widget)
+      if (seen) await extCfg.set(r.id, { on: true, seen }).catch(oops)
+    }),
+    update: bridge && (async id => {
+      const r = await api.call<{ updated: boolean; off?: boolean }>('widgetUpdate', { id }).catch(oops)
+      if (r) done(!r.updated ? 'Up to date' : r.off ? 'Updated: off until you look at what changed' : 'Updated')
+    }),
+    share: bridge && (async id => {
+      const r = await api.call<{ path: string }>('widgetExport', { id }).catch(oops)
+      if (r) done(`Exported to ${r.path}`)
+    }),
     undo: bridge && ((id, after) => api.call('widgetUndo', { id, after })),
     tryOnce: (id, ws) => api.call<{ ok: boolean; error?: string }>('widgetRun', { id, once: true, ws }),
     folder: (id, e) => {

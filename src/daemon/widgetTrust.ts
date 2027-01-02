@@ -168,6 +168,8 @@ const filesUnder = (d: string, max = 500, skip: string[] = [], keep: string[] = 
   walk('', new Set())
   return out
 }
+// F300: an extension's files to share: as its hash has them, so nothing hidden, no node_modules, nothing it writes
+export const shareNames = (w: Entry, max: number) => filesUnder(w.dir, max, [...STATE, ...stateOf(w.m)], ['widget.json', w.m.script ?? '', ...cmdNames(w.m).filter(n => SCRIPT.test(n))])
 // a repo's extension, what trusting it covers (#4): every file under its folder, what git tracks, what it doesn't and
 // what the repo ignores (git ls-files --stage and --others --directory: a submodule (a gitlink) and an untracked folder,
 // a nested repo too, walked file by file), but its state: what widget.json's "state" names (globs, relative to its
@@ -204,7 +206,8 @@ export function repoFiles(w: Entry): { names: string[]; bad?: string } {
   const stats = new Map<string, Stats | undefined>()
   const file = (n: string) => (stats.has(n) ? stats.get(n) : (st => (stats.set(n, st), st))(statSync(join(d, n), { throwIfNoEntry: false }))) // each file once a scan
   const runs = new Set(['widget.json', w.m.script ?? '', ...named.filter(n => SCRIPT.test(n) || ((file(n)?.mode ?? 0) & 0o111) !== 0)].filter(n => n && file(n)?.isFile())) // a cache.json a command cats isn't code
-  const globs = [...STATE, ...(w.agentDev ? [] : ['node_modules/']), ...stateOf(w.m)]
+  const alien = !!w.agentDev || (!!w.s.origin && !w.project) // code could hide in a hidden file or node_modules there
+  const globs = [...STATE, ...(alien ? [] : ['node_modules/']), ...stateOf(w.m)]
   const kept = (n: string) => runs.has(n) || (file(n)?.isFile() && ((file(n)?.mode ?? 0) & 0o111) !== 0) || !stateHas(globs, n)
   const names = new Set<string>()
   let bad: string | undefined
@@ -271,7 +274,7 @@ export function repoFiles(w: Entry): { names: string[]; bad?: string } {
     }
     return { names: [...names] }
   }
-  walk('', new Set(), !!w.agentDev)
+  walk('', new Set(), alien)
   return { names: [...names], bad }
 }
 // a repo's files that git ignores, of those it's trusted as: repoShown names them (a change turns it off; what it writes

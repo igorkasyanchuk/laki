@@ -177,8 +177,8 @@ export function widgetWrite(o: { id: string; files: Record<string, unknown>; age
 // before each write: the folder as it was, <data>/widget-data/<id>.history/<ms>/ (none yet: an empty one with .none),
 // the last HISTORY. widgetUndo puts one back
 const HISTORY = 20
-const KEPT = /^(\.git|node_modules)$/ // a folder's own, never in its versions: a snapshot, Undo and Remix leave them be
-const fetching = (id: string) => [...running].some(k => k === id || k.startsWith(`${id}@`)) // it, or one of its instances
+export const KEPT = /^(\.git|node_modules)$/ // a folder's own, never in its versions: a snapshot, Undo and Remix leave them be
+export const fetching = (id: string) => [...running].some(k => k === id || k.startsWith(`${id}@`)) // it, or one of its instances
 const histDir = (id: string) => join(dir, 'widget-data', `${id}.history`)
 const hist = new Map<string, number[]>() // read once per id, then kept in step by snapshot, widgetUndo and widgetRm
 export const historyOf = (id: string) => {
@@ -250,11 +250,13 @@ export function widgetRemix(o: { id: string; newId?: string }) {
   return { id }
 }
 // a new one's id from the first words of its first ask: lowercase, dashes, free (no extension, folder or chat of it)
-const freeId = (base: string) => {
+// its secrets and settings of before count too: a new one never takes up what another left
+export const idFree = (id: string) => ID.test(id) && !widgets.has(id) && !statOf(join(widgetHome(), id)) && !existsSync(storePath(id)) && !Object.keys(secretsOf(id)).length && !statOf(join(dir, 'widget-data', `widget:${id}.chat.json`))
+export const freeId = (base: string) => {
   const b = base.slice(0, 34).replace(/-+$/, '') || 'extension'
   for (let i = 1; ; i++) {
     const id = i === 1 ? b : `${b}-${i}`
-    if (!widgets.has(id) && !statOf(join(widgetHome(), id)) && !statOf(join(dir, 'widget-data', `widget:${id}.chat.json`))) return id
+    if (idFree(id)) return id
   }
 }
 export const widgetSlug = (o: { text?: string }) => ({

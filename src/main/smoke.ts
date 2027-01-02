@@ -1077,6 +1077,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.palette-item', 'Calendar'), 'Calendar in ⌘K')
       await clickText('.palette-item', 'Calendar')
     }, '.cal-main'],
+    // F300: New ▾ › Install…: a bundle's path, its page opens off, and the sheet says where it's from and what it runs; Turn on
+    ['ext-install', async () => {
+      const d = join(dataDir(), 'smoke-bundle')
+      mkdirSync(d, { recursive: true })
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke triage', fetch: 'echo "{\\"n\\": 3}"', ui: { type: 'stat', value: '{{n}}' }, sample: { n: 1 } }))
+      spawnSync('tar', ['-czf', join(dataDir(), 'triage.laki-ext.tgz'), '-C', d, 'widget.json'])
+      await link('laki://settings/widgets')()
+      await waitFor(() => hasText('.settings-main button', 'New ▾'), 'its New ▾')
+      await clickText('.settings-main button', 'New ▾')
+      await waitFor(() => hasText('.menu-item', 'Install…'), 'Install…')
+      await clickText('.menu-item', 'Install…')
+      await waitFor(() => has('.ask-box input'), 'where from')
+      await typeIn('.ask-box input', join(dataDir(), 'triage.laki-ext.tgz'))
+      await clickText('.ask-box button', 'Install')
+      await waitFor(() => hasText('.ask-box', 'Turn on Smoke triage?'), 'what it runs', 20_000)
+    }, async () => (await hasText('.ask-box', "Installed from triage.laki-ext.tgz: someone else's code")) && (await hasText('.ask-box', 'It runs this')) && !(await rpc<View>('state')).widgets?.find(x => x.id === 'triage')?.on],
+    ['ext-installed', async () => (await clickText('.ask-box button', 'Turn on'), await waitFor(async () => !!(await rpc<View>('state')).widgets?.find(x => x.id === 'triage')?.on, 'on'), await waitFor(() => hasText('.ext button', 'Manage').then(async x => x || (await hasText('button', 'Manage'))), 'its page'), await clickText('button', 'Manage'), await waitFor(() => has('.menu-item'), 'its menu')), async () => (await hasText('.menu-item', 'Export bundle…')) && !(await hasText('.menu-item', 'Check for update'))],
+    ['ext-install-off', async () => (await key('Escape')(), await rpc('widgetRm', { id: 'triage' }), await link('laki://settings')()), async () => !(await rpc<View>('state')).widgets?.some(x => x.id === 'triage')],
     // V29: My Desk: an extension's tile, expanded over the window in the top layer (its frame the same one), and back
     ['desk-expand', async () => {
       const root = join(dataDir(), 'smoke-ext')

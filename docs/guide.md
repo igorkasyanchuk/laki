@@ -2457,6 +2457,10 @@ workspace; `{"ok": false, "why": …}` holds it (*Not shipped*, with why), whate
 anyway* or ask the agent to fix it. Merge when green held waits for a push; `laki ship` and `laki archive` exit 1 with
 the reasons (`--force`: yours, never an agent's). Its Settings card says *Can hold: ship, merge*.
 
+**Somebody else's**: *New ▾* › *Install…* (`laki widget install`) takes one from GitHub (`owner/repo`, with `#tag` and `:folder`), an https Git
+URL or a bundle (`x.laki-ext.tgz`). It stays off until you've seen what it runs. Its page's *Manage ▾* has *Check for update* (off again when what it
+runs changed, with what's new shown first) and *Export bundle…* (one file to share, with no settings or secrets).
+
 **From the repo**: a project's `.laki/extensions/` holds its team's extensions (`laki widget new "Deploys" --dir
 .laki/extensions/deploys`, then commit it). They're listed under *From <project>* as `<project>.<id>`, off: turning one
 on shows what it runs first, and a change in the repo turns it off again (*changed*) until you look. They show and run

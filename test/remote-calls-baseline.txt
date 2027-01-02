@@ -70,8 +70,11 @@ ExtCfg.tsx widgetCheck: the button only with the bridge
 ExtCfg.tsx widgetFileSave: the button only with the bridge
 ExtCfg.tsx widgetMock: the button only with the bridge
 ExtCfg.tsx widgetNew: the button only with the bridge
+ExtCfg.tsx widgetExport: the button only with the bridge
+ExtCfg.tsx widgetInstall: the button only with the bridge
 ExtCfg.tsx widgetRemix: the button only with the bridge
 ExtCfg.tsx widgetRestore: the button only with the bridge
+ExtCfg.tsx widgetUpdate: the button only with the bridge
 ExtCfg.tsx widgetRm: the button only with the bridge
 ExtCfg.tsx widgetUndo: the button only with the bridge
 FolderGone.tsx folderMove: the button only with the bridge

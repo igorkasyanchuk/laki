@@ -55,6 +55,9 @@ export type WidgetsApi = {
   check?: (id: string, run: boolean, ws?: string) => Promise<{ problems: UiProblem[] }> // the inspector's Check (run: its fetch once)
   mayMute?: boolean // U344: this daemon keeps its notifications' switch
   revoke?: (id: string, action: string, ws: string) => Promise<unknown> // a tool's Always in a workspace taken back (widgetGrantRm)
+  install?: () => void // F300: asks where from, then its page and what it runs
+  update?: (id: string) => void
+  share?: (id: string) => void
   remix?: (id: string) => Promise<unknown> // a copy of any one, yours, opened on its page
   undo?: (id: string, after?: number) => Promise<unknown> // its page's Undo (after: a chat turn's Undo to here)
   tryOnce?: (id: string, ws?: string) => Promise<{ ok: boolean; error?: string }> // its page's Try it live: its fetch once while off
@@ -654,6 +657,7 @@ function WidgetList({ api }: { api: WidgetsApi }) {
     openMenu(e, [
       { label: 'With Laki AI…', icon: 'ai', sub: 'describe it, see it on sample data; or the prompt for any AI chat', run: () => api.page('') },
       ...(api.make ? [{ label: 'From a starter…', icon: 'panel' as const, sub: `${STARTER_KINDS.length} to pick from, each shown on its sample data`, run: () => setStarters(true) }] : []),
+      ...(api.install ? [{ label: 'Install…', icon: 'download' as const, sub: 'from GitHub, a Git URL or a bundle; off until you look', run: api.install }] : []),
     ])
   return (
     <>
@@ -701,7 +705,7 @@ function WidgetList({ api }: { api: WidgetsApi }) {
                 </span>
               )}
               <span className="sched-tags">
-                {w.changed && !w.on && <span className="tag tag-closed" data-tip={`Its files changed ${w.repo ? 'in the repo' : 'in the folder an agent linked'}: off until you look`}>changed</span>}
+                {w.changed && !w.on && <span className="tag tag-closed" data-tip={`Its files changed ${w.repo ? 'in the repo' : w.agentDev ? 'in the folder an agent linked' : 'since you looked'}: off until you look`}>changed</span>}
                 {w.dev && <span className={`tag ${w.devError ? 'bad' : ''}`} data-tip={w.devError ? `Last good version kept: ${w.devError}` : 'Linked by laki widget dev: your folder, watched'}>dev</span>}
                 {w.awake && w.on && <span className="tag" data-tip="It fetches with Laki's window closed too">always on</span>}
                 <DroppedChip n={w.dropped} />

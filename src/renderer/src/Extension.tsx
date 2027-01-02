@@ -83,7 +83,7 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
     return () => window.removeEventListener('keydown', f)
   }, [])
   const mine = !!w && !!cfg.home && w.dir === `${cfg.home}/${w.id}`
-  const guarded = !!(w?.project || w?.agentDev) // a repo's or an agent-linked folder's: turned on through App's repoSheet (every file it runs), never run once while off
+  const guarded = !!(w?.project || w?.agentDev || w?.origin) // a repo's, an agent-linked folder's or an installed one: turned on through App's repoSheet (every file it runs), never run once while off
   const aiOn = ai?.on !== false
   const [pick, setPick] = useState<Pick>()
   // a rewrite: its sample again (Try it live's data was the version before)
@@ -153,6 +153,8 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
       { label: 'Edit files', icon: 'code' as const, sub: 'its widget.json and scripts, here', run: () => setTab('files') },
       ...(cfg.folder ? [{ label: 'Open folder', icon: 'folder' as const, sub: 'in Finder, an editor or a terminal', run: () => cfg.folder!(w.id, at) }] : []),
       { label: 'Logs', icon: 'file' as const, run: () => setTab('logs') },
+      ...(cfg.update && w.origin?.git ? [{ label: 'Check for update', icon: 'refresh' as const, sub: `from ${w.origin.from}`, run: () => cfg.update!(w.id) }] : []),
+      ...(cfg.share && !w.oneFile ? [{ label: 'Export bundle…', icon: 'download' as const, sub: 'one file to share: no settings, data or secrets', run: () => cfg.share!(w.id) }] : []),
       null,
       ...extMenuItems(w, cfg).slice(1), // [0] is Turn on/off: the head's switch, which shows what it runs first
     ])
@@ -827,7 +829,7 @@ function InspectHead({ w, cfg, tab, setTab, wsName, build }: { w: WidgetView; cf
         <div className="ext-note bad">
           <Icon name="conflict" />
           <span className="grow">
-            <b>Its files changed {w.repo ? `in ${w.repo}'s repo` : 'in the folder an agent linked'}:</b> off until you look at what it runs now
+            <b>Its files changed {w.repo ? `in ${w.repo}'s repo` : w.agentDev ? 'in the folder an agent linked' : 'since you looked'}:</b> off until you look at what it runs now
           </span>
           <button className="sm" onClick={() => void cfg.set(w.id, { on: true }).catch(() => {})}>
             Look…

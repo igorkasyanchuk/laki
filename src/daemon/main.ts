@@ -140,7 +140,7 @@ import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowS
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
-import { eventsWait, factsTick, widgetFace, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetContext, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, writerOf, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
+import { eventsWait, factsTick, widgetFace, scanWidgets, stopAgents, widgetInstall, widgetUpdate, widgetExport, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetContext, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, writerOf, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
@@ -1000,7 +1000,7 @@ const api = {
   widgetRestore: (p: In<typeof widgetRestore>) => widgetRestore(p), // Undo of a delete, laki widget restore
   widgetTrash: () => widgetTrash(), // laki widget trash
   widgetUndo: ({ from, ...p }: In<typeof widgetUndo>) => widgetUndo({ ...p, agent: !!core.agentCaller(from) }), // the studio's Undo and Undo to here
-  widgetRemix: (p: In<typeof widgetRemix>) => widgetRemix(p), // Remix: a copy of any one, yours, Laki AI may change it
+  widgetInstall: (p: In<typeof widgetInstall>) => widgetInstall(p), widgetUpdate: (p: In<typeof widgetUpdate>) => widgetUpdate(p), widgetExport: (p: In<typeof widgetExport>) => widgetExport(p), widgetRemix: (p: In<typeof widgetRemix>) => widgetRemix(p), // F300; Remix: a copy of any one, yours, Laki AI may change it
   widgetSlug: (p: In<typeof widgetSlug>) => widgetSlug(p), // the studio's first ask: a new one's id
   studioChats: () => studioChats(), // the studio's chats, newest first: the app shows where you left off
   studioChatRm: (p: In<typeof studioChatRm>) => studioChatRm(p),

@@ -119,6 +119,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
   else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear', '--full', '--theme'].includes(a)) flags[k] = a === '--clear' || a === '--full' ? true : (argv[++i] ?? '') // A71: wait's and mock's
+  else if (!textOnly && ['widget', 'widgets', 'ext'].includes(args[0]) && ['install', 'update', 'export'].includes(args[1]) && ['--id', '--out', '--all'].includes(a)) flags[k] = a === '--all' ? true : (argv[++i] ?? '') // F300
   else if (!textOnly && args[0] === 'browser' && (a === '--leave' || a === '--ref')) a === '--ref' ? (flags.ref = argv[++i] ?? '') : (flags.leave = true) // laki browser's: past a page that asks to stay; A6: an element by snapshot's ref
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'glance' && ['--title', '--ui', '--check', '--link'].includes(a)) (a === '--check' ? (v: string) => cardChecks.push(v) : a === '--link' ? (v: string) => cardLinks.push(v) : (v: string) => (flags[k] = v))(argv[++i] ?? '') // F283
@@ -2272,6 +2273,27 @@ async function main() {
         if (!id) throw new Error('usage: laki widget restore <trash-id> (laki widget trash lists them)')
         const w = await rpc<WidgetView & { note?: string }>('widgetRestore', { trash: id, from: caller() })
         return out(w, `restored ${w.id}${w.dir ? ` in ${w.dir}` : ''}${w.on ? ', on' : ''}${w.note ? `\n${w.note}` : ''}`)
+      }
+      // F300: from GitHub, a Git URL or a bundle; its update; a bundle of one
+      if (sub === 'install') {
+        if (!id) throw new Error('usage: laki widget install <owner/repo[#ref][:folder] | https Git URL | file.laki-ext.tgz> [--id <id>]')
+        const source = id.endsWith('.tgz') && !id.startsWith('~') ? resolve(id) : id
+        const r = await rpc<{ id: string; from: string; commit?: string }>('widgetInstall', { source, ...(typeof flags.id === 'string' && { id: flags.id }), from: caller() }, 300_000)
+        return out(r, `installed ${r.id} from ${r.from}${r.commit ? ` at ${r.commit.slice(0, 12)}` : ''}, off: laki widget what ${r.id} shows what it runs, then laki widget on ${r.id} --seen <hash>`)
+      }
+      if (sub === 'update') {
+        const all = flags.all ? ((await rpc<{ widgets?: WidgetView[] }>('state', { pick: ['widgets'] })).widgets ?? []).filter(w => w.origin?.git).map(w => w.id) : id ? [id] : []
+        if (!flags.all && !id) throw new Error('usage: laki widget update <id> | --all')
+        if (!all.length) return out([], 'none was installed from Git')
+        const rows: { id: string; updated?: boolean; commit?: string; off?: boolean; error?: string }[] = []
+        for (const x of all) rows.push(await rpc<{ id: string; updated: boolean; commit?: string; off?: boolean }>('widgetUpdate', { id: x, from: caller() }, 300_000).catch((e: Error) => ({ id: x, error: e.message })))
+        if (rows.some(r => r.error)) process.exitCode = 1
+        return out(flags.all ? rows : rows[0], rows.map(r => (r.error ? `✗ ${r.id}: ${r.error}` : !r.updated ? `${r.id}: up to date (${r.commit?.slice(0, 12)})` : `${r.id}: updated to ${r.commit?.slice(0, 12)}${r.off ? `, off until you look: laki widget what ${r.id}` : ''}`)).join('\n'))
+      }
+      if (sub === 'export') {
+        if (!id) throw new Error('usage: laki widget export <id> [--out <file.laki-ext.tgz>]')
+        const r = await rpc<{ path: string; bytes: number; files: number }>('widgetExport', { id, ...(typeof flags.out === 'string' && { out: resolve(flags.out) }), from: caller() }, 120_000)
+        return out(r, `${r.path} (${r.files} files, ${Math.ceil(r.bytes / 1024)} KB): laki widget install it on another Mac`)
       }
       if (sub === 'remix') {
         if (!id) throw new Error('usage: laki widget remix <id> [new-id]')
