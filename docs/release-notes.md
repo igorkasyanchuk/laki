@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.122.0 · Jan 2, 2027
 
 - A restore cut off by a power cut ends as Laki starts again: taken back or finished, never half of two days, with a notice. The day's copies of state.json from before it go aside with the rest.
 - Ship's own title and description come from the branch: the workspace's name or the commit's subject, the list of commits and the diff's size. Never from the chat, so a compacted session's recap can't land in a public PR.
