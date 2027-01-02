@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { move as moveFile } from '../shared/conn.ts'
 import type { Workspace } from '../shared/types.ts'
-import { changed, dropWs, findWs, log, rmStorage, save, state, storageFull } from './core.ts'
+import { alone, changed, dropWs, findWs, log, rmStorage, save, state, storageFull } from './core.ts'
 import { dir } from './dir.ts'
 import { archiveHas, archivePatch } from './files.ts'
 import * as cs from './codespace.ts'
@@ -92,13 +92,12 @@ async function tidyNow(now: number, over?: number) {
     if (now < due || (what.length && now < ws.soon.at + DAY)) continue // its own: a full day's notice first
     if (!state.workspaces.includes(ws) || !ws.archived) continue // restored or deleted while git ran
     let trashed = ''
-    if (what.length)
-      try {
-        trashed = await trashSaved(ws, now)
-      } catch (e) {
-        log(`${ws.id}: kept, its files couldn't go to the trash (${(e as Error).message})`)
-        continue // never deleted with them lost
-      }
+    try {
+      trashed = await alone(ws, async () => (what.length ? await trashSaved(ws, now) : '')) // R385: not while it's restored, nor a Restore meanwhile
+    } catch (e) {
+      log(`${ws.id}: kept, it or its files couldn't go to the trash (${(e as Error).message})`)
+      continue // never deleted with them lost
+    }
     dropWs(ws)
     rmStorage(ws) // kept (C5), or gone; one in the trash already isn't there
     n++

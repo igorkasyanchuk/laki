@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot that waits on several agents together no longer loses the first ones' results when more than 20 other updates pile up while it's paused, resting or at its limit.
 - A chat you come back to opens where the agent's new words begin, under a *New* line, not at the end of a long answer. *Latest* goes to the end; a short answer opens there as before.
 - *Go back* brings your data back also when Laki's background process was slow to answer or was told to stop twice; before, it quietly kept today's. On Linux the process stops before the app is swapped, and one that won't stop says so and swaps nothing.
+- Restore, Delete and the trash's own cleaning no longer cross on one workspace: the second says the first is still at work, so its uncommitted files can't be lost between them. A crash in the middle of a delete leaves the workspace in the trash.
 
 ## 0.122.0 · Jan 2, 2027
 

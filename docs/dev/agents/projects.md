@@ -114,6 +114,10 @@ refused in words, untouched. The later steps are safe to repeat: `copyIncludes` 
 does nothing. `wsTrashRestore` too (R131): `leftThere` with the workspace its record makes, which joins the state with its
 tabs, its record out, only once its files are back, in one save.
 
+R385: one thing at a time per workspace. `wsRestore` and `wsTrashRestore` refuse one being archived or deleted (`leavingNo`),
+as `alone` refuses one being restored (the archive's days go through it too); `wsTrashRm` refuses one coming back, Delete all
+and `wsTrashTidy` leave it. `trashKeep` writes its record to disk before the teardown: a crash in it leaves the workspace in the trash.
+
 R130: a Restore puts the workspace's own files back first, then `copyIncludes`, which fills what's missing (its unrestored
 ones and their folders left out, so *Try again* finds nothing in its way).
 
