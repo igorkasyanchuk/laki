@@ -214,6 +214,8 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
   for (const k of Object.keys(env)) if (k.startsWith('CLAUDE') || k.startsWith('ELECTRON_') || k === 'TMUX' || k.startsWith('LAKI_TAB_TOKEN') || k.startsWith('LAKI_HOOK') || k.startsWith('LAKI_CLIENT_TOKEN') || k === 'CODEX_HOME' || k.startsWith('ANDROID_') || /^(ANTHROPIC|OPENAI|GEMINI)_API_KEY$/.test(k) || k === 'ANTHROPIC_BASE_URL' || k === 'FORCE_COLOR' || STARTER_ENV.test(k)) delete env[k] // U4: doctor's signed in by a key in the env; ANTHROPIC_BASE_URL: a Claude Code session's (claudeProxy.ts goes by it); FORCE_COLOR: node --test's, on a terminal: a node the daemon runs would print in color (an extension's console.log of a number) // ANDROID_HOME: the Simulator's adb, never this Mac's // STARTER_ENV: as the daemon drops them (starterEnv.ts); o.env may set one on purpose
   Object.assign(env, o.env)
   mkdirSync(join(home, 'bin'))
+  // F302: a repo's extension runs in a sandbox: in a container with no bubblewrap, a pass-through one (what it shuts is checked on a Mac)
+  if (process.platform === 'linux' && !existsSync('/usr/bin/bwrap')) writeFileSync(join(home, 'bin', 'bwrap'), '#!/bin/sh\n[ "$1" = --args ] && shift 2\nexec "$@"\n', { mode: 0o755 })
   cpSync(repoFor(o.config, env), repo, { recursive: true, preserveTimestamps: true })
   mark('repo')
 

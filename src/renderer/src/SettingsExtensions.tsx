@@ -5,7 +5,7 @@ import { STARTER_KINDS, type StarterKind } from '../../shared/widgetStarters'
 import { ICONS } from '../../shared/icons'
 import { UI_TYPES, type UiProblem } from '../../shared/widgetUi'
 import { type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { Icon, IconButton, Switch, useMenu } from './ui'
+import { ask, Icon, IconButton, Switch, useMenu } from './ui'
 import { api as daemon, bridge } from './api'
 import { ChipsInput } from './ChipsInput' // Ship's Reviewers too
 import { Group, Says } from './SettingsKit'
@@ -22,7 +22,7 @@ import { WidgetNetPick } from './WidgetNet'
 export type WidgetsApi = {
   list: WidgetView[]
   home?: string // Laki's own widgets folder
-  set: (id: string, p: { awake?: boolean; capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
+  set: (id: string, p: { awake?: boolean; sandbox?: boolean; capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
   desk?: boolean // Desk is on: a place too
   nowhere?: boolean // the daemon takes the none place (widget.none)
   ungated?: number // S8: claude tabs started before a tool gate was on
@@ -55,6 +55,9 @@ export type WidgetsApi = {
   check?: (id: string, run: boolean, ws?: string) => Promise<{ problems: UiProblem[] }> // the inspector's Check (run: its fetch once)
   mayMute?: boolean // U344: this daemon keeps its notifications' switch
   revoke?: (id: string, action: string, ws: string) => Promise<unknown> // a tool's Always in a workspace taken back (widgetGrantRm)
+  install?: () => void // F300: asks where from, then its page and what it runs
+  update?: (id: string) => void
+  share?: (id: string) => void
   remix?: (id: string) => Promise<unknown> // a copy of any one, yours, opened on its page
   undo?: (id: string, after?: number) => Promise<unknown> // its page's Undo (after: a chat turn's Undo to here)
   tryOnce?: (id: string, ws?: string) => Promise<{ ok: boolean; error?: string }> // its page's Try it live: its fetch once while off
@@ -149,6 +152,41 @@ function WidgetOptionField({ o, value, of, onSet }: { of?: string /* F263: a bra
   )
 }
 
+// F301: a URL's method, headers, body and the part of its answer to keep, saved together; what can't be is said, not saved
+function UrlMore({ src, set }: { src: WidgetSource; set: (s: WidgetSource) => Promise<unknown> }) {
+  const f = useRef<HTMLFormElement>(null)
+  const [err, setErr] = useState('')
+  const [post, setPost] = useState(src.method === 'POST')
+  const save = () => {
+    const v = new FormData(f.current!)
+    const t = (k: string) => String(v.get(k) ?? '').trim()
+    const lines = t('headers').split('\n').map(l => l.trim()).filter(Boolean)
+    const bad = lines.find(l => !/^[^\s:]+:/.test(l))
+    if (bad) return setErr(`${bad}: a header is Name: value`)
+    const headers = Object.fromEntries(lines.map(l => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]))
+    setErr('')
+    set({ kind: 'url', url: src.url, ...(post && { method: 'POST' as const, ...(t('body') && { body: t('body') }) }), ...(lines.length && { headers }), ...(t('pick') && { pick: t('pick') }) }).catch(e => setErr(String((e as Error)?.message ?? e)))
+  }
+  return (
+    <details open={!!(src.method || src.headers || src.pick)}>
+      <summary className="small">Its request and answer</summary>
+      <form ref={f} className="wc-src" onSubmit={e => (e.preventDefault(), save())}>
+        <div className="row wc-ai">
+          <select aria-label="Method" style={{ flex: 'none', width: 'auto' }} value={post ? 'POST' : 'GET'} onChange={e => setPost(e.target.value === 'POST')}>
+            <option>GET</option>
+            <option>POST</option>
+          </select>
+          <input name="pick" className="mono" aria-label="The part of its JSON to keep" defaultValue={src.pick} placeholder="Keep all its JSON, or a path in it: data.viewer.issues" spellCheck={false} />
+          <button type="submit" className="sm">Save</button>
+        </div>
+        <textarea name="headers" className="mono" rows={2} aria-label="Headers, one a line" defaultValue={Object.entries(src.headers ?? {}).map(([k, v]) => `${k}: ${v}`).join('\n')} placeholder="Authorization: Bearer {{config.api_key}}" spellCheck={false} />
+        {post && <textarea name="body" className="mono" rows={5} maxLength={65536} aria-label="Body" defaultValue={src.body} placeholder={'{ "query": "{ viewer { id } }" }'} spellCheck={false} />}
+        {err ? <span className="err small">{err}</span> : <span className="muted small">A token goes in a secret setting of its widget.json, named here as {'{{config.api_key}}'}: sent to this host only, never shown.</span>}
+      </form>
+    </details>
+  )
+}
+
 // where an extension's data comes from: its fetch, a text typed in, a file or a URL (each read as it fetches)
 const SOURCES: [WidgetSource['kind'], string, string][] = [
   ['fetch', 'Own script', 'What its own command or script (widget.json’s fetch or script) prints'],
@@ -221,7 +259,8 @@ export function SourceField({ w, api }: { w: WidgetView; api: WidgetsApi }) {
           <span className="muted small">Runs as you, with your own MCP servers{w.every ? `, every ${w.every} min while on` : ''}; it's told to change nothing. Each run costs: Laki AI's Calls lists them.</span>
         </>
       )}
-      {pick === 'url' && <input key={`${w.id}:${src.url ?? ''}`} className="mono" type="url" defaultValue={src.url ?? ''} placeholder="https://status.example.com/api/v2/summary.json" spellCheck={false} onKeyDown={enter} onBlur={e => e.target.value.trim() && e.target.value.trim() !== (src.url ?? '') && save({ kind: 'url', url: e.target.value.trim() })} />}
+      {pick === 'url' && <input key={`${w.id}:${src.url ?? ''}`} className="mono" type="url" defaultValue={src.url ?? ''} placeholder="https://status.example.com/api/v2/summary.json" spellCheck={false} onKeyDown={enter} onBlur={e => e.target.value.trim() && e.target.value.trim() !== (src.url ?? '') && save({ ...(src.kind === 'url' && src), kind: 'url', url: e.target.value.trim() })} />}
+      {src.kind === 'url' && pick === 'url' && !!src.url && <UrlMore key={`${w.id}:${JSON.stringify(src)}`} src={src} set={s => api.set(w.id, { source: s })} />}
     </div>
   )
 }
@@ -484,6 +523,11 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
               </label>
             </WcRow>
           )}
+          {w.sandbox !== undefined && (
+            <Switch className="switch-row" on={w.sandbox} onChange={async on => (on || !(w.project || w.agentDev || w.origin) || (await ask(`Run ${w.name} with no sandbox?`, { text: 'It is someone else’s code. Its commands could then read your keys and sign-ins, and change any file of yours.', ok: 'Turn off', danger: true }))) && void api.set(w.id, { sandbox: on })}>
+              <Says title="Sandbox" hint="Its commands read none of your keys, sign-ins, browsers or Laki's data, and write only in its folder and temp files. On for one that isn't yours" />
+            </Switch>
+          )}
           {w.awake !== undefined && (
             <Switch className="switch-row" on={w.awake} onChange={on => void api.set(w.id, { awake: on })}>
               <Says title="Always on" hint="It fetches with Laki's window closed too, every 5 minutes at most, within its hours, and its notifications still come. Off: only while the window is open" />
@@ -654,6 +698,7 @@ function WidgetList({ api }: { api: WidgetsApi }) {
     openMenu(e, [
       { label: 'With Laki AI…', icon: 'ai', sub: 'describe it, see it on sample data; or the prompt for any AI chat', run: () => api.page('') },
       ...(api.make ? [{ label: 'From a starter…', icon: 'panel' as const, sub: `${STARTER_KINDS.length} to pick from, each shown on its sample data`, run: () => setStarters(true) }] : []),
+      ...(api.install ? [{ label: 'Install…', icon: 'download' as const, sub: 'from GitHub, a Git URL or a bundle; off until you look', run: api.install }] : []),
     ])
   return (
     <>
@@ -701,7 +746,7 @@ function WidgetList({ api }: { api: WidgetsApi }) {
                 </span>
               )}
               <span className="sched-tags">
-                {w.changed && !w.on && <span className="tag tag-closed" data-tip={`Its files changed ${w.repo ? 'in the repo' : 'in the folder an agent linked'}: off until you look`}>changed</span>}
+                {w.changed && !w.on && <span className="tag tag-closed" data-tip={`Its files changed ${w.repo ? 'in the repo' : w.agentDev ? 'in the folder an agent linked' : 'since you looked'}: off until you look`}>changed</span>}
                 {w.dev && <span className={`tag ${w.devError ? 'bad' : ''}`} data-tip={w.devError ? `Last good version kept: ${w.devError}` : 'Linked by laki widget dev: your folder, watched'}>dev</span>}
                 {w.awake && w.on && <span className="tag" data-tip="It fetches with Laki's window closed too">always on</span>}
                 <DroppedChip n={w.dropped} />

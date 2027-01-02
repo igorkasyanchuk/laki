@@ -1593,7 +1593,7 @@ const once = <T>(f: (id: string) => Promise<T>, did = new Map<string, Promise<T>
 async function runMany(rpc: Rpc, v: View, refs: string[], text: string) {
   const out: Record<string, unknown>[] = []
   const shells: string[] = []
-  const atPrompt = (x: View['tabs'][number]) => x.kind === 'shell' && !x.runs && x.status !== 'running' && x.status !== 'exited'
+  const atPrompt = (x: View['tabs'][number]) => x.kind === 'shell' && !x.runs && x.status === 'idle' // waiting: its command asks something (U378)
   let made = false
   const tell = once((tab: string) => rpc<object>('send', { target: tab, text, agent: true, whenIdle: v.tabs.find(x => x.id === tab)?.status === 'running' }).catch((e: Error) => ({ error: e.message }))) // A124
   for (const ref of [...new Set(refs)].slice(0, 12)) {

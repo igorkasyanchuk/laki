@@ -7,6 +7,7 @@
 // A32: or one of a project's servers, linked (fromProject): as the project has it now, for a bot that works there, in
 // the bot's sandbox all the same
 // ponytail: an address speaks MCP's Streamable HTTP only (no old SSE endpoint, no messages it sends unasked, no OAuth)
+import { abortAfter } from '../shared/conn.ts'
 import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
@@ -56,6 +57,7 @@ function linked(b: Bot, x: BotTool): BotTool & { env?: Record<string, string> } 
   const s = p.config?.mcp?.find(m => m.name === f.server)
   if (!s) throw new Error(`${x.name}: ${p.name} has no server ${f.server} now`)
   const own = Object.entries(s.env ?? {}).filter(([k]) => k !== x.token)
+  if (!x.token && Object.values(s.headers ?? {}).some(Boolean)) throw new Error(`${x.name}: its sign-in is a secret of ${p.name}. Add its token to ${b.name}'s Vault, and pick it here`) // C68
   const secret = own.find(([k, v]) => secretLooking(k) || secretValue(v))
   if (secret) throw new Error(`${x.name}: ${secret[0]} is a secret of ${p.name}. Add one named ${secret[0]} to ${b.name}'s Vault, and pick it here`)
   const { args } = mcpHomed({ name: s.name, args: s.args }, homedir())
@@ -309,7 +311,7 @@ function httpMcp(sock: Duplex, name: string, url: string, token?: { name: string
     let id: unknown
     try {
       id = (JSON.parse(line) as { id?: unknown }).id
-      const r = await send('POST', AbortSignal.any([ctl.signal, AbortSignal.timeout(CALL_MS)]), line)
+      const r = await send('POST', abortAfter(CALL_MS, ctl.signal), line)
       session = r.headers.get('mcp-session-id') ?? session
       if (!r.ok) throw (void r.body?.cancel().catch(() => {}), new Error(`HTTP ${r.status}`))
       for await (const m of messages(r)) answer(m)

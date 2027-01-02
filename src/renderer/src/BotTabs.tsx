@@ -3,7 +3,7 @@
 // in Finder, Delete its own), Routines (its scheduled tasks: On, Run now, Skip next, New routine with starters); and two
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
-import { BOT_ACTS } from '../../shared/actMay'
+import { BOT_ACTS, HANDED } from '../../shared/actMay'
 import type { Call } from '../../shared/api'
 import { WHY_WORDS } from '../../shared/botWhy'
 import type { BotSpendBy } from '../../shared/types'
@@ -11,7 +11,7 @@ import { monthLeft } from './botFields'
 import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
-import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, byTask, type View } from '../../shared/types'
 import type { AiMsg, BotBatchView, BotShelf as BotShelfItem, BotTurnLine, Plan, Preset, ProjectConfig, VaultUse } from '../../shared/types'
 import { fenced } from '../../shared/fence'
@@ -1020,15 +1020,23 @@ export function BotPermissions({ b, permMax }: { b: BotView; permMax?: string })
       )}
       <h4 className="muted small">On its own work</h4>{/* A189 */}
       {BOT_ACTS.map(k => (
-        <label key={k} className="row small">
-          <span className="grow">{{ merge: 'Merge', ship: 'Ship', archive: 'Archive' }[k]}</span>
-          <select value={b.acts?.[k] ?? ''} disabled={!bridge} aria-label={`${k} by itself`} onChange={e => void set(b, { acts: { ...b.acts, [k]: e.target.value || undefined } }, setErr)}>
-            <option value="">{k === 'merge' ? 'By itself, asks when there are no checks' : 'By itself'}</option>
-            {k === 'merge' && <option value="self">By itself, checks or not</option>}
-            <option value="ask">Asks me</option>
-            <option value="never">Never</option>
-          </select>
-        </label>
+        <Fragment key={k}>
+          <label className="row small">
+            <span className="grow">{{ merge: 'Merge', ship: 'Ship', archive: 'Archive' }[k]}</span>
+            <select value={b.acts?.[k] ?? ''} disabled={!bridge} aria-label={`${k} by itself`} onChange={e => void set(b, { acts: { ...b.acts, [k]: e.target.value || undefined } }, setErr)}>
+              <option value="">{k === 'merge' ? 'By itself, asks when there are no checks' : 'By itself'}</option>
+              {k === 'merge' && <option value="self">By itself, checks or not</option>}
+              <option value="ask">Asks me</option>
+              <option value="never">Never</option>
+            </select>
+          </label>
+          {HANDED.filter(h => h === k && (b.acts?.[h] ?? 'self') === 'self').map(h => (
+            <label key={h} className="row small" data-tip={`Only a workspace this bot started${h === 'merge' ? ', never a PR with failing or running checks' : ', never one that would lose files'}. Off: another bot's ask is a card for you`}>
+              <input type="checkbox" checked={!!b.acts?.handed?.[h]} disabled={!bridge} onChange={e => void set(b, { acts: { ...b.acts, handed: { ...b.acts?.handed, [h]: e.target.checked || undefined } } }, setErr)} />
+              <span className="grow">Also when another bot asks</span>
+            </label>
+          ))}
+        </Fragment>
       ))}
       <p className="muted small">Your own words in its chat always go.</p>
       <h4 className="muted small">Agents it starts</h4>{/* A85: their mode, under your ceiling (the window's alone) */}

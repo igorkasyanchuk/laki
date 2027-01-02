@@ -3,6 +3,25 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A terminal whose program asks you something (*Publish? [y/N]*, *(yes/no)*, a password) shows as waiting for you: its badge, a notification, the phone, Needs you with *Yes* and *No*, and the bot that waits on it. Yes and No are typed only at your click, and only while that line is still the last one; a password is typed in the terminal.
+- A bot that asked another for something no longer hears “isn't done: its workspace was archived” after it got the result, as an answer, a message or a *Done:* on any line. One whose PR merged says so instead, and work archived with nothing delivered is still said once.
+- Plan limits no longer say *~22 min left* of a week at 41%: a window's pace is what's used beside the part of it that passed (*5% in reserve · lasts until reset*), and *Runs out in 45 min* shows only when it would be full before its reset.
+- A bot can merge and archive its own workspaces also when another bot asks: tick *Also when another bot asks* in its Settings › Permissions › *On its own work* (off until you do). Never a PR with failing or running checks, never an archive that would lose files, and each is in its Activity with who asked. A bot that won't merge a PR without checks says where you can allow it.
+- Adding a project in a folder that iCloud Drive, Dropbox, Google Drive or OneDrive syncs asks first: syncing can rename or remove files git needs. *Add anyway* adds it; `laki project add` and `laki doctor` say it too.
+- While you were away and the daily summary in Telegram or Slack count what a bot's workspaces spent, not only its own calls: the same dollars as its *Spend a day*. *~* marks a guess.
+- A server that stops answering mid-call no longer holds your app's bot webhooks, Telegram, a bot's HTTP tools or dictation until Laki restarts: each call's time limit now always ends it.
+- A bot that waits on several agents together no longer loses the first ones' results when more than 20 other updates pile up while it's paused, resting or at its limit.
+- A chat you come back to opens where the agent's new words begin, under a *New* line, not at the end of a long answer. *Latest* goes to the end; a short answer opens there as before.
+- *Go back* brings your data back also when Laki's background process was slow to answer or was told to stop twice; before, it quietly kept today's. On Linux the process stops before the app is swapped, and one that won't stop says so and swaps nothing.
+- Restore, Delete and the trash's own cleaning no longer cross on one workspace: the second says the first is still at work, so its uncommitted files can't be lost between them. A crash in the middle of a delete leaves the workspace in the trash.
+- A workspace you give to a bot, or one bot gives to another, now counts toward that bot's *Spend a day* and month from then on, and is held by that bot's limit, not by the one that started it. Taken back, it's let go. A workspace its bot's day holds has *Raise $5 and continue* in Needs you.
+- Install an extension from GitHub (`owner/repo#tag:folder`), a Git URL or a bundle: Settings › Extensions › *New ▾* › *Install…*, or `laki widget install`. It stays off until you've seen what it runs. Its *Manage ▾* has *Check for update*, which shows the diff before it's on again, and *Export bundle…* to share one.
+- An extension can read an API that wants a token with no script: its URL source takes a method, headers (a secret setting fills them in), a body for GraphQL and the part of the answer to keep. The token goes to that host only and never shows in an error, a log or the sheet.
+- Someone else's extension (a repo's, an installed one, one an agent linked) now runs in a sandbox: its commands can't read your keys, sign-ins, browsers or Laki's data, and write only in its own folder and temp files. One that needs *gh* says so in its `needs` and gets your GitHub sign-in; one that changes your code, or runs `laki`, `open` or `osascript`, needs *Sandbox* off on its page. Yours run as before.
+- An MCP server at a URL can have a *Bearer token* or *Custom headers* (Linear, Sentry, Context7…): Settings › Agents & profiles › MCP servers, or a project's. Their values are kept in the Keychain, shown as •••, and given to Claude Code, Codex and OpenCode out of sight. *Import from your agents…* brings in the servers that have them too.
+
 ## 0.122.0 · Jan 2, 2027
 
 - A restore cut off by a power cut ends as Laki starts again: taken back or finished, never half of two days, with a notice. The day's copies of state.json from before it go aside with the rest.

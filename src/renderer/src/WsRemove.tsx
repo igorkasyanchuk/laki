@@ -175,7 +175,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
   }
   // a terminal closes as a tab does: asked only while something runs in it (an agent, a command, a server) or it keeps artifacts
   const closeTerm = async (w: WorkspaceView) => {
-    const busy = w.ports.length > 0 || (!!w.artifacts && view?.settings?.keepStorage === false) || (view?.tabs ?? []).some(t => t.workspace === w.id && t.status !== 'exited' && (t.kind === 'agent' || t.status === 'running' || !!t.runs))
+    const busy = w.ports.length > 0 || (!!w.artifacts && view?.settings?.keepStorage === false) || (view?.tabs ?? []).some(t => t.workspace === w.id && t.status !== 'exited' && (t.kind === 'agent' || t.status !== 'idle' || !!t.runs))
     if (busy && !(await ask(`Close ${wsName(w)}?`, { text: 'What runs in it stops.', ...(await rmFacts(w)), ok: 'Close', danger: true }))) return
     if (!(await busyWith([w.id], 'closing', () => call('wsRm', { id: w.id }).then(() => true, () => false)))) return
     done(`Closed ${wsName(w)}`)

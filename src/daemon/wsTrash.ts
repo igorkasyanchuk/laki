@@ -16,13 +16,13 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { HOME_ACCOUNT, isAgent, type Tab, TRASH_FAILED, type TrashedTab, WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
-import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, prs, queued, save, state, uniqueWsId, wsLog, wsPeek } from './core.ts'
+import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, prs, queued, save, saveFlush, state, uniqueWsId, wsLog, wsPeek } from './core.ts'
 import { sparseAdd } from './sparse.ts'
 import { archivedRef, archiveKeep, gitWhy, unrestoredTidy } from './files.ts'
 import { branchGone } from './branchTidy.ts'
 import { asleep } from './resources.ts'
 import { transcriptOf } from './share.ts'
-import { begun, filesBack, leftThere, mayStop, startAgain, stopWsWait, unrestoredSay } from './wsArchive.ts'
+import { begun, filesBack, leavingNo, leftThere, mayStop, startAgain, stopWsWait, unrestoredSay } from './wsArchive.ts'
 
 const DAY = 86400e3
 export const trashRef = (id: string) => `refs/laki/trash/${id}`
@@ -36,6 +36,7 @@ const repoGit = (repo: string, args: string[]) => new Promise<string>((ok, no) =
 // first, its ref copied and read back before the old one goes, so the two are kept side by side. Throws as a failed keep
 async function aside(id: string) {
   for (const r of (state.wsTrash ?? []).filter(x => x.id === id)) {
+    if (restoring.has(id)) throw new Error(`an earlier ${id} in the trash is being restored right now`) // R385: its ref is being read
     const proj = state.projects.find(p => p.id === r.project)
     const to = await uniqueWsId(id, proj)
     const sha = proj ? await refAt(proj.path, trashRef(id)) : '' // its project gone from Laki: no repo to look in, only its record
@@ -97,6 +98,7 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
     const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(ws.unrestored && { unrestored: ws.unrestored }), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }), ...(ws.madeBranch && { madeBranch: true }), ...(ws.imported && { imported: true }), ...(ws.paths && { paths: ws.paths }), ...(ws.fork && { fork: true }), ...(ws.forkHeld && { forkHeld: ws.forkHeld }), ...((ws.merged || ws.mergedAt || prs.get(ws.id)?.state === 'MERGED') && { prMerged: true }) }
     state.wsTrash = [...(state.wsTrash ?? []).filter(x => x.id !== ws.id), rec]
     wsLog(ws, `deleted: its files and commits kept at ${trashRef(ws.id)} for ${trashDays()} days`)
+    save(), await saveFlush() // R385: on disk before its folder goes (a teardown may take a minute): a crash meanwhile leaves it in the trash
     return true
   } catch (e) {
     log(`trash: ${ws.id}'s files weren't kept: ${(e as Error).message}`)
@@ -121,6 +123,7 @@ const recOf = (id: unknown) => {
 const restoring = new Map<string, Promise<Workspace>>() // asked twice at once: one Restore (as wsArchive.ts')
 export function wsTrashRestore(o: { id: string }): Promise<Workspace> {
   const r = recOf(o.id)
+  leavingNo(r.id, r.name) // R385: its record is there while its folder still goes
   const p = restoring.get(r.id) ?? fromTrash(r).finally(() => restoring.delete(r.id))
   restoring.set(r.id, p)
   return p
@@ -166,9 +169,10 @@ async function fromTrash(r: WsTrashed) {
   return ws
 }
 
-// one, or all; its ref with it
+// one, or all; its ref with it. R385: one being restored is refused (all: left there), its ref is what the Restore reads
 export async function wsTrashRm(o: { id?: string; all?: boolean }) {
-  const gone = o.all === true ? [...(state.wsTrash ?? [])] : [recOf(o.id)]
+  const gone = o.all === true ? (state.wsTrash ?? []).filter(r => !restoring.has(r.id)) : [recOf(o.id)]
+  if (restoring.has(gone[0]?.id)) throw new Error(`${gone[0].name ?? gone[0].id} is being restored right now`)
   await drop(gone)
   return gone.length
 }
@@ -188,7 +192,7 @@ async function drop(gone: WsTrashed[], forGood = true) {
 // Restore couldn't put back too (R115), and the card that names them
 export async function wsTrashTidy(now = Date.now()) {
   const days = trashDays()
-  await drop(days ? (state.wsTrash ?? []).filter(r => now - r.deletedAt > days * DAY) : [])
+  await drop(days ? (state.wsTrash ?? []).filter(r => now - r.deletedAt > days * DAY && !restoring.has(r.id)) : [])
   if (!days) return
   const before = now - days * DAY
   for (const p of state.projects) if (!p.host && !p.kind && p.git !== false && existsSync(p.path)) await unrestoredTidy(p.path, before).catch(e => log(`trash: ${p.name}: ${gitWhy(e)}`))

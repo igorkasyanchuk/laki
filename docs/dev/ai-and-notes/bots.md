@@ -82,7 +82,7 @@ wherever that is, by a follow (below), no `wakes` counted; its agent's tells cap
 (`laki bot tell <text>`, `botTell`: its own tab by `from`; none works with it: refused), a line of the same queue: an event
 line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what
 happened, the agent's words, a check's output and its CI's check names fenced as `shared/fence.ts` `fenced`, up to
-400 characters) queued for the bot (A352: the same words about the same workspace, not gone out yet, in the earlier one's place; `EVENTS_MAX` 20, the oldest go, and one line first says how many: `cut`, R75), then `botsWake`: a bot whose chat is free, with no question of its
+400 characters) queued for the bot (A352: the same words about the same workspace, not gone out yet, in the earlier one's place; `EVENTS_MAX` 20, the oldest go (R391: never a join's held ones, let go or not (`joined`), 60 of their own, nor those a turn reads now), and one line first says how many: `cut`, R75), then `botsWake`: a bot whose chat is free, with no question of its
 open (`asksYou`: Laki's message would pass it by; your answer's turn ends and wakes it) and with a free one of
 `AI_AT_ONCE` gets one turn (`aiAsk` with `laki`, on the Mac's rpc: its tools kept to its projects as
 always) with them all as one message, `[Laki] …` and `untrusted('Quoted text')` first; several while it worked: one.
@@ -326,7 +326,7 @@ midnight, in memory, the file read once a bot): the list's "n on its own today".
 `BotActivity`): by day, a click opens the workspace or a merge's PR, an archive's Restore while it's archived.
 
 **Costs** (Part 4): `AiCall.bot` (a bot chat's asks; `plan` a CLI's: no dollars, Usage's "on your plan") and the usage
-ledger's `bot` (`meters.ts` `botMark`: a chat of a workspace a bot started, set as a Laki tab claims it, kept after the
+ledger's `bot` (`meters.ts` `botMark`: a chat of its workspace (R390: ../ai-and-notes.md), set as a Laki tab claims it, kept after the
 workspace is gone; `daysRows` and Today carry it). Usage (`Usage.tsx`: `ai:bots:<id>` a row per bot in Where it went, the
 *Bots* table: its asks, its workspaces, the total, by group); `laki usage`'s Bots lines; `botCost` (Settings › Limits:
 today and this month, apart). **Spend a day** (`cap.ts` `botSpent`: its asks' `Bot.spent` and `botToday`, its

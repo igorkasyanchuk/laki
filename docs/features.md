@@ -8,6 +8,7 @@ short version.
 - **Workspaces**: a worktree, branch and `$PORT` per task, with setup and teardown scripts (a repo's `.laki.json` once you trust it) and your `.env` copied in (one the checkout changed since says so on the workspace, with Update; one changed in both only with a yes);
   worktrees in a folder you pick, for all projects or one, and a branch prefix per project (`feature/`) over the global one. Start one from a prompt, a GitHub issue, a branch you already have or a PR (a fork's: from origin's or upstream's), with the
   agent's model, effort, permission mode (auto, accept edits, plan, bypass), fast mode and sandbox picked under the prompt (a model the installed Claude Code is too old for leaves the menus, with a warning on one you typed). Commits only on your local main (a new worktree would carry them) are counted on New workspace, with *Sync* (to `main-backup`, main to origin's) and *Undo*; the menu's starred models sit at the top under *Favorites*, *Refresh models* asks the agent again, and every agent (Antigravity, Grok, OpenCode, Pi too) lists its own. The same model menu picks every model in Laki: profiles, Laki AI, bots and their fallbacks, groups, workflows and the Done check. Plain folders work too; worktrees made outside Laki come in from a project's ⋯ › *Import worktrees…*. On a Mac, worktrees stay out of Time Machine and Spotlight.
+- **A project in a synced folder**: adding one that iCloud Drive, Dropbox, Google Drive or OneDrive syncs asks first (syncing can rename or remove files git needs); `laki doctor` lists them.
 - **Status**: running, needs you, done (and how far along, by the agent's own estimate), on every tab and row; notifications with a button per choice an agent asks you to make (for Claude's permission asks, the command or file it wants to touch, and *Allow always* with the rule it grants named whole: a broad one, a wildcard, a folder or a whole tool, amber and in words, never picked by Allow all; an edit's or write's change in red and green on Reader's, Needs you's and the notch's cards; a command's ? (or E) has Laki AI say in a sentence what it will do, whether it can't be undone or reaches outside the workspace, only on your click; a workspace, timer or reminder marked important comes as a card at the bottom right over every app instead, until you answer or close it),
   a Dock and menu bar count (a click on the menu bar icon can open an Inbox: what waits on you with its choices, what's at work, New task…; ↑ ↓ pick a card, 1–9, E, R and ⏎ act on it; *Allow N safe* for the plain permission asks, a *Filter* with four cards or more), floating bubbles over other apps (agents working or waiting, recent ones too, each card with its diff and cost; click one to jump there, say a prompt to one, or right-click to reply to it), or an island in the notch that opens into a card when an agent asks or finishes, pushes to your phone (ntfy, Slack, Telegram; answer from them with Telegram's or ntfy's buttons; in Telegram, /menu's buttons open any workspace, its 💬 Talk here takes typed or spoken tasks, 🤖 Laki AI answers there too, and agents' Markdown reads as bold, code and links), a follow-up queue and
   messages sent later (in 2h, at 3pm; to Laki AI too; shown under the tab they go to, to send now, edit or cancel). *Needs you* at the top of the sidebar answers a waiting agent
@@ -253,7 +254,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **MCP servers**: one list for every project's agents (Settings › Agents & profiles), a project's own on top; *Import*
   copies what Claude Code, Codex, Antigravity and OpenCode already have, never changing their configs; *Playwright
   browser* adds a browser of the agents' own, signed in once for every workspace. Claude Code,
-  Codex and OpenCode get them as they start (Pi has no MCP). *One process for every agent* on a server: Laki starts it once and every
+  Codex and OpenCode get them as they start (Pi has no MCP). A URL server takes a Bearer token or headers of its own, kept in the Keychain. *One process for every agent* on a server: Laki starts it once and every
   agent talks to it, instead of ten agents starting ten copies (a browser, a database connection), on a Mac in macOS's sandbox unless you turn it off; its status, calls and errors on its row, *Logs* and *Restart*, stopped after 30 minutes with no call.
 
 ## The Reader and prompts
@@ -300,6 +301,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   on; never while it asks you something or is over a spend cap.
 - **Hidden characters stripped**: a paste or drop loses invisible characters that can carry instructions (tag
   characters, zero-width spaces, direction marks), and the box says how many; *Keep them* undoes it.
+- **Back at a finished chat**: it opens where the agent's new words begin, under a *New* line, not at their end, when they're longer than the view.
 - **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself). *Send and next* (⌥⌘⏎, or Send ▾): sends, then opens the next tab that needs you; in an agent's terminal it presses ⏎ and moves on.
 - **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
   link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
@@ -343,6 +345,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Wait for background work** (Settings › Notifications, off by default): a Claude Code turn that ends while its
   background shells or tasks still run says *Working in the background*; its done (notification, sound, phone push,
   Needs you, the Dock count) comes once they end, or 20 minutes on. A failed turn or a limit tells you at once.
+- **A terminal that asks**: a command stopped at *Publish? [y/N]*, *(yes/no)* or a password shows as waiting for you, with a notification and
+  *Yes* / *No* in Needs you (none for a password: you type it there). Typed only at your click; a bot sees it, never answers it.
 
 ## Terminals, hosts and browsers
 
@@ -507,6 +511,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
   a count, a click that runs something), each fed by a command on a schedule (within working hours, if
   you like), with a full view a click away; their buttons answer with toasts and dialogs; a JS one reaches the web only if you allow it.
   Drawn with the UI kit (60 JSON elements: stats, lists, tables, charts, boards, calendars, chats, PRs, logs, diffs, pipelines, switches, forms; Settings › Extensions › *UI kit*, with its typography, colors and 330+ icons); edit an extension's files right in Laki; its data from a fetch, a file, a URL or an agent with your MCP servers (*sum up Slack since yesterday*, every hour); `laki widget new` starts one from a starter, `laki widget dev` reloads yours as you save, `laki widget check` says what's wrong; one can be per workspace (its branch, its server, its PR), answer events (a turn done, a PR's checks failing), run in the background with no look (a notification, a dialog or a card on your screen when it has something; the UI kit's *What it can do* tries each), stream, take `laki widget push`, or give your agents tools (asked first). With Laki AI, its page makes one from a sentence, on sample data beside its settings, with Undo and *Try it live*. The SDK: [extensions.md](extensions.md).
+- **An API in an extension with no script**: a URL source takes a method, headers with a secret setting, a body (GraphQL) and the part of the answer to keep.
+- **Someone else's extension in a sandbox**: a repo's or an installed one can't read your keys, sign-ins or browsers, and writes only in its own folder.
+- **Install an extension**: from GitHub (`owner/repo#tag:folder`), a Git URL or a bundle, off until you've seen what it runs; *Check for update* shows the diff first; *Export bundle…* makes one to share.
 - **Drop on the menu bar icon**: text, files or pictures dropped on Laki's mark open the quick bar with them, quoted,
   as paths or as pictures; nothing goes until ⏎.
 - **Screenshots to agents**: from the menu bar, drawn on (crop, arrows, text, boxes) with a note, straight to a new

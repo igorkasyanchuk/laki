@@ -123,7 +123,7 @@ function scratchFiles(all: boolean, seen?: Set<string>) {
 }
 
 // the system's tar; COPYFILE_DISABLE: macOS's tar adds no ._ copies of extended attributes
-function tar(args: string[], ms = 10 * 60_000, env: NodeJS.ProcessEnv = {}): Promise<string> {
+export function tar(args: string[], ms = 10 * 60_000, env: NodeJS.ProcessEnv = {}): Promise<string> {
   return new Promise((res, rej) => {
     const p = spawn('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'], timeout: ms })
     let out = ''

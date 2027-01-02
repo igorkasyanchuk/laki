@@ -49,7 +49,7 @@ value that is one whatever its name (env.ts `secretValue`: `URL_CREDS`, a URL wi
 secrets.ts' `secretsIn` shapes; a null already kept, or one the store has or couldn't give, stays its) in
 Settings' env, a profile's, a project's or one of its MCP servers', and the phone push's URL and reply topic, kept the
 same way (account `env:<NAME>`, `env:profile:<name>:<NAME>`, `env:project:<id>:<NAME>`,
-`env:project:<id>:mcp:<server>:<NAME>`, `push:url`, `push:replyTopic`; without the Keychain a 0600 file each in
+`env:project:<id>:mcp:<server>:<NAME>` (a URL server's headers by the same names, each one a secret), `push:url`, `push:replyTopic`; without the Keychain a 0600 file each in
 `<data>/env-keys`, named by the account's hash). state.json keeps the name with `null`. In memory the state is whole,
 so childEnv, scripts, ai.ts and the rest read it as before: `load()` fills each null from the store (`envRestore`; one
 the store didn't give: `''` in memory, still null on disk, never removed, until set again or read: `envRetry`, core's

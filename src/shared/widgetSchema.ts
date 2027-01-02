@@ -194,7 +194,7 @@ export const MANIFEST: Record<string, J> = {
     type: 'object',
     additionalProperties: false,
     required: ['kind'],
-    properties: { kind: { enum: ['fetch', 'static', 'file', 'url', 'ai'], description: 'fetch: its own fetch or script; static: the text below; file: a file read each time (JSON, else { "text" }); url: an http(s) page read each time; ai: an agent (claude or codex, with the user’s own MCP servers) answers prompt, its last ```json block the data' }, text: str('With static: JSON, or words (its data: { "text" })'), path: str('With file: its path (~ is home; relative: the extension’s folder; {{config.x}}, {{workspace.path}})'), url: str('With url: the address ({{config.x}} too)'), prompt: str('With ai: what the agent finds and sums up ({{config.x}}, {{workspace.branch}} too); it answers in the shape of sample'), tools: str('With ai, claude: the tools it may use unasked, by name, comma-separated (mcp__slack, WebFetch, Bash(gh pr list:*)); others are refused'), profile: str('With ai: a claude or codex profile of Settings › Agents & profiles (unset: Settings › Extensions’ agent)'), schema: { type: 'object', description: 'With ai: a JSON Schema (an object or a list) its answer has to match. One that doesn’t: the last data stays, the error says where; it isn’t asked again. Unset: its last ```json block, else { "text" }' } },
+    properties: { kind: { enum: ['fetch', 'static', 'file', 'url', 'ai'], description: 'fetch: its own fetch or script; static: the text below; file: a file read each time (JSON, else { "text" }); url: an http(s) page read each time; ai: an agent (claude or codex, with the user’s own MCP servers) answers prompt, its last ```json block the data' }, text: str('With static: JSON, or words (its data: { "text" })'), path: str('With file: its path (~ is home; relative: the extension’s folder; {{config.x}}, {{workspace.path}})'), url: str('With url: the address ({{config.x}} too, never a secret one)'), method: { enum: ['GET', 'POST'], description: 'With url: GET unless it says POST' }, headers: { type: 'object', maxProperties: 16, additionalProperties: { type: 'string' }, description: 'With url: sent with it, to that host only ({ "Authorization": "Bearer {{config.api_key}}" }: a setting of type secret goes here)' }, body: str('With url and POST: what it sends ({{config.x}} too, never a secret one): JSON, a GraphQL query'), pick: str('With url: the part of its JSON answer to keep, by path (data.viewer.assignedIssues.nodes)'), prompt: str('With ai: what the agent finds and sums up ({{config.x}}, {{workspace.branch}} too); it answers in the shape of sample'), tools: str('With ai, claude: the tools it may use unasked, by name, comma-separated (mcp__slack, WebFetch, Bash(gh pr list:*)); others are refused'), profile: str('With ai: a claude or codex profile of Settings › Agents & profiles (unset: Settings › Extensions’ agent)'), schema: { type: 'object', description: 'With ai: a JSON Schema (an object or a list) its answer has to match. One that doesn’t: the last data stays, the error says where; it isn’t asked again. Unset: its last ```json block, else { "text" }' } },
     description: 'Where its data comes from at first: the user picks another on its card (Own script, Static, File, URL, AI)',
   },
   when: { type: 'object', additionalProperties: false, properties: { project: str('Only in this project’s workspaces (its id or name)'), branch: str('Only on a branch that matches this glob (feat/*, release-*)'), pr: { type: 'boolean', description: 'true: only with a PR; false: only without one' }, agent: { enum: [...WHEN_AGENT], description: 'Only while an agent there is running, waiting for you, or idle' } }, description: 'Show it only when the selected workspace matches (the user’s choice in Settings wins); all that are set must hold' },
@@ -239,6 +239,28 @@ export const WIDGET_SCHEMA = {
 }
 
 // what has data to show before it runs: a fetch, a script, a file, a URL or an agent (a text typed in is its own)
+export const secretKeys = (config: unknown) => Object.entries(config && typeof config === 'object' ? config : {}).flatMap(([k, v]) => ((v as { type?: unknown } | null)?.type === 'secret' ? [k] : []))
+// F301: what a URL source sends and keeps of the answer: why it can't be, or nothing. A secret setting goes in a header only
+// (never the URL, which logs and errors name, nor the body); a token written out would show in the view, which agents read
+const HEADERS_NO = /^(host|connection|content-length|transfer-encoding|upgrade|te|trailer|expect|keep-alive|proxy-.*)$/i
+const TOKENISH = /auth(?!ors?\b)|cookie|token|secret|passw|key\b/i // X-Auth-Key, DD-APPLICATION-KEY too
+export function urlBad(o: Record<string, unknown>, secrets: string[] = []): string | undefined {
+  const { method, headers, body, pick } = o
+  if (method !== undefined && method !== 'GET' && method !== 'POST') return 'method: GET or POST'
+  if (body !== undefined && (typeof body !== 'string' || body.length > 64 << 10)) return 'body: a text, 64 KB at most'
+  if (body && method !== 'POST') return 'body: with "method": "POST" only'
+  if (pick !== undefined && (typeof pick !== 'string' || !/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,19}$/.test(pick))) return 'pick: a path in its answer (data.viewer.issues, items.0.name)'
+  if (headers !== undefined) {
+    if (!headers || typeof headers !== 'object' || Array.isArray(headers) || Object.keys(headers).length > 16) return 'headers: { "Name": "value" }, 16 at most'
+    for (const [k, v] of Object.entries(headers)) {
+      if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,100}$/.test(k) || HEADERS_NO.test(k)) return `headers: ${k.slice(0, 100)} can't be set`
+      if (typeof v !== 'string' || v.length > 4096 || /[^\t\x20-\x7e\x80-\xff]/.test(v)) return `headers: ${k}: a line of text, 4 KB at most`
+      if (TOKENISH.test(k) && !v.includes('{{')) return `headers: ${k}: its token goes in a setting of "type": "secret" ("${k}": "Bearer {{config.api_key}}"), never written out`
+    }
+  }
+  const named = secrets.find(s => new RegExp(`\\{\\{[^}]*\\bconfig\\.${s}\\b`).test(`${o.url ?? ''}\n${body ?? ''}`))
+  return named && `${named} is a secret: in headers only, never in its url or body`
+}
 export const needsSample = (m: Record<string, unknown>) => !!(m.fetch || m.script) || ['file', 'url', 'ai'].includes(String((m.source as { kind?: unknown } | undefined)?.kind))
 // laki.d.ts: window.laki for a JS page (widget.html with a <script>), and the UI kit's elements as types
 const tsOf = (k: Kind): string =>
@@ -434,6 +456,7 @@ export function manifestCheck(m: Record<string, unknown>, repo = false): UiProbl
     else if (src.kind === 'ai' && src.schema !== undefined && dataSchemaBad(src.schema)) say('error', 'widget.json source.schema', dataSchemaBad(src.schema)!)
     else if (src.kind === 'fetch' && !m.fetch && !m.script) say('error', 'widget.json source', 'fetch: but no fetch nor script')
     else if (src.kind === 'url' && typeof src.url === 'string' && !/^https?:\/\//i.test(src.url) && !src.url.includes('{{')) say('error', 'widget.json source', 'url: http or https')
+    else if (src.kind === 'url' && urlBad(src, secretKeys(m.config))) say('error', 'widget.json source', urlBad(src, secretKeys(m.config))!)
     else if (src.kind === 'static' && (typeof (src.text ?? '') !== 'string' || String(src.text ?? '').length > 64 << 10)) say('error', 'widget.json source', 'static: a text, 64 KB at most')
     // F281: its sample is what the agent is told and what the preview shows: it has to match too
     if (src?.kind === 'ai' && src.schema !== undefined && m.sample !== undefined && !dataSchemaBad(src.schema)) for (const e of schemaErrors(src.schema as Schema, m.sample).slice(0, 5)) say('error', 'widget.json sample', `doesn’t match source.schema: ${e}`)

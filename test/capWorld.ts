@@ -8,14 +8,14 @@ import { fresh, until } from './helpers.ts'
 
 const usage = (id: string, output: number) => `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id, model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: output } } })}\n` // $25 a million
 
-export async function world(t: TestContext) {
-  const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
+export async function world(t: TestContext, env: Record<string, string> = {}) {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200', ...env } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const dir = join(rig.home, '.claude/projects/-tmp-repo')
   mkdirSync(dir, { recursive: true })
   let n = 0
-  const agent = async (name: string) => {
-    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, noSetup: true })
+  const agent = async (name: string, o: object = {}) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, noSetup: true, ...o })
     const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
     const chat = `chat-${++n}`
     const file = join(dir, `${chat}.jsonl`)

@@ -1,6 +1,7 @@
 // an extension's files: read and written (Laki AI's, MCP's, the inspector's), each write undoable (the studio's
 // history), a copy to change (Remix), and the trash. widgets.ts re-exports it.
 
+import { boxedOf } from './widgetBox.ts'
 import { sinceDir } from './widgetSince.ts'
 import { pointsPath } from './widgetPoints.ts'
 import { runsNow, runsPath } from './widgetRunsFile.ts'
@@ -177,8 +178,8 @@ export function widgetWrite(o: { id: string; files: Record<string, unknown>; age
 // before each write: the folder as it was, <data>/widget-data/<id>.history/<ms>/ (none yet: an empty one with .none),
 // the last HISTORY. widgetUndo puts one back
 const HISTORY = 20
-const KEPT = /^(\.git|node_modules)$/ // a folder's own, never in its versions: a snapshot, Undo and Remix leave them be
-const fetching = (id: string) => [...running].some(k => k === id || k.startsWith(`${id}@`)) // it, or one of its instances
+export const KEPT = /^(\.git|node_modules)$/ // a folder's own, never in its versions: a snapshot, Undo and Remix leave them be
+export const fetching = (id: string) => [...running].some(k => k === id || k.startsWith(`${id}@`)) // it, or one of its instances
 const histDir = (id: string) => join(dir, 'widget-data', `${id}.history`)
 const hist = new Map<string, number[]>() // read once per id, then kept in step by snapshot, widgetUndo and widgetRm
 export const historyOf = (id: string) => {
@@ -223,7 +224,7 @@ export function widgetUndo(o: { id: string; after?: number; agent?: boolean }) {
   }
   for (const n of all.filter(n => n >= at)) rmSync(join(histDir(o.id), String(n)), { recursive: true, force: true })
   hist.delete(o.id)
-  if (existsSync(storePath(o.id))) (st => writeStore(o.id, { ...st, on: !!st.on && (!o.agent || (!!runs && runs === runsOf(d))) }))(readStore(o.id)) // on stays on (the user's Undo), an agent's only while what it runs is the same
+  if (existsSync(storePath(o.id))) (st => writeStore(o.id, { ...st, ...(st.origin && st.origin.at >= at && { origin: { ...st.origin, commit: undefined } }) /* F300: an update undone is there to take again (an edit since: its commit stays) */, on: !!st.on && (!o.agent || (!!runs && runs === runsOf(d))) }))(readStore(o.id)) // on stays on (the user's Undo), an agent's only while what it runs is the same
   scanWidgets()
   wLog({ id: o.id }, `undone: back to before ${new Date(at).toLocaleTimeString()}`)
   return { ok: true, at, gone: !widgets.has(o.id) }
@@ -244,17 +245,19 @@ export function widgetRemix(o: { id: string; newId?: string }) {
     const m = JSON.parse(readFileSync(join(d, 'widget.json'), 'utf8'))
     writeFileSync(join(d, 'widget.json'), `${JSON.stringify({ ...m, name: `${m.name || w.id} (copy)` }, null, 2)}\n`)
   } catch {} // its scan says what's wrong
-  writeStore(id, { on: false, aiMay: Date.now() })
+  writeStore(id, { on: false, aiMay: Date.now(), ...(boxedOf(w) && { sandbox: true }) /* F302: still someone else's code, till you say */ })
   scanWidgets()
   wLog({ id }, `a copy of ${w.id}`)
   return { id }
 }
 // a new one's id from the first words of its first ask: lowercase, dashes, free (no extension, folder or chat of it)
-const freeId = (base: string) => {
+// its secrets and settings of before count too: a new one never takes up what another left
+export const idFree = (id: string) => ID.test(id) && id !== 'laki' /* widget-data/laki is $LAKI_CLI */ && !widgets.has(id) && !statOf(join(widgetHome(), id)) && !existsSync(storePath(id)) && !Object.keys(secretsOf(id)).length && !statOf(join(dir, 'widget-data', `widget:${id}.chat.json`))
+export const freeId = (base: string) => {
   const b = base.slice(0, 34).replace(/-+$/, '') || 'extension'
   for (let i = 1; ; i++) {
     const id = i === 1 ? b : `${b}-${i}`
-    if (!widgets.has(id) && !statOf(join(widgetHome(), id)) && !statOf(join(dir, 'widget-data', `widget:${id}.chat.json`))) return id
+    if (idFree(id)) return id
   }
 }
 export const widgetSlug = (o: { text?: string }) => ({

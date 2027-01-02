@@ -33,6 +33,9 @@ expands it). *Playwright browser* (beside *Add a server*, while none is named pl
 default is one per workspace: a sign-in each); one browser at a time. Its uploads, as Claude in Chrome's, take only the
 agent's workspace's files: `LAKI_NOTE` (core.ts) tells every agent to copy a file in first, `botSystem` a bot to give
 its full path.
+C68: a URL server's `headers` (16 at most, `headersNo`): all secrets whatever their names (envKeys.ts `spots`), masked by types.ts `maskMcp`, a Bearer as `Bearer •••` so the form (SettingsProject.tsx `McpAuth`) knows
+its kind; one with no value yet is kept and never sent (`headersOf`). claude: in its 0600 file; OpenCode: its inline config; codex: `bearer_token_env_var` for a Bearer, `env_http_headers` for the rest (codex merges them with a server of that name in its own config), the values in
+its environment (`LAKI_MCP_<i>_BEARER`, `_H_<j>`), never argv. A bot's linked server can't use them: its vault's token (botTools.ts `linked`). Settings Sync stops at one with a value, as at a secret env's (settingsSync.ts `secretsOf`).
 `mcpImport` (sees.ts, the user's: AGENT_NO, REMOTE_NO) lists the agents' own (claude's `~/.claude.json` user servers,
 codex's `config.toml`, agy's `~/.gemini/settings.json`, opencode's `opencode.json`; `mcpFrom` in Laki's shape) masked,
 then copies the picked ones (`pick`: `agent:name`) whole, daemon side; theirs are never written. A claude profile's
@@ -113,6 +116,10 @@ daemon stopped after `git worktree add`): a folder at its path that the repo lis
 refused in words, untouched. The later steps are safe to repeat: `copyIncludes` skips what's there, `archiveBack` with no ref
 does nothing. `wsTrashRestore` too (R131): `leftThere` with the workspace its record makes, which joins the state with its
 tabs, its record out, only once its files are back, in one save.
+
+R385: one thing at a time per workspace. `wsRestore` and `wsTrashRestore` refuse one being archived or deleted (`leavingNo`),
+as `alone` refuses one being restored (the archive's days go through it too); `wsTrashRm` refuses one coming back, Delete all
+and `wsTrashTidy` leave it. `trashKeep` writes its record to disk before the teardown: a crash in it leaves the workspace in the trash.
 
 R130: a Restore puts the workspace's own files back first, then `copyIncludes`, which fills what's missing (its unrestored
 ones and their folders left out, so *Try again* finds nothing in its way).

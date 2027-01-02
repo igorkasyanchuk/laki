@@ -12,8 +12,39 @@ export const inSight = (o: { drawer: boolean; page: boolean; tab: string | null;
 export type ReadPlace = { n: number; text: string; off: number; left: LeftAt | null; limit?: number }
 export const readPlaces = new Map<string, ReadPlace>()
 
-// a tab's Reader going away: at its end it keeps nothing. top: the first message in sight (its place in said) and its offset
-export function readKeep(tab: string, pinned: boolean, top: { i: number; off: number } | undefined, now: { said: ReaderLine[]; earlier: number; left: LeftAt | null; limit?: number }) {
+// U376: the last thing you saw of a chat you left at its end: its message (n, text: as ReadPlace's), how long it was and how
+// many blocks of it were drawn (an agent's next words may join it)
+export type SeenAt = { n: number; text: string; len: number; blocks: number }
+export const seenPlaces = new Map<string, SeenAt>()
+export const seenOf = (said: ReaderLine[], earlier: number, blocks: number): SeenAt | undefined => (l => l && { n: earlier + said.length - 1, text: l.text.slice(0, 80), len: l.text.length, blocks })(said.at(-1))
+// where what the agent said since begins: its message among the ones loaded, and the block of it when you saw its start.
+// None: nothing of the agent's came, or the chat is another one now
+export function newFrom(s: SeenAt | undefined, said: ReaderLine[], earlier: number): { i: number; block?: number } | undefined {
+  if (!s) return
+  const at = s.n - earlier, was = said[at]
+  if (!was?.text.startsWith(s.text)) return
+  if (was.who === 'agent' && was.text.length > s.len) return { i: at, block: s.blocks }
+  const i = said.findIndex((x, j) => j > at && x.who === 'agent')
+  return i < 0 ? undefined : { i }
+}
+// drawn: a message's blocks, its Markdown's own children
+export const blocksIn = (row: Element | null | undefined) => row?.querySelector(':scope > .md')?.children.length ?? 0
+// the element that begins it in the chat's box, when it and all below are taller than the box: there's more than it shows
+export function newIn(box: HTMLElement, at: { i: number; block?: number }): HTMLElement | undefined {
+  const rows = [...box.querySelectorAll<HTMLElement>('.rd-agent[data-i]')].filter(x => Number(x.dataset.i) >= at.i)
+  for (const x of rows) x.style.contentVisibility = 'visible' // its real height, not the guess of one not drawn yet
+  const block = at.block !== undefined && rows[0]?.dataset.i === String(at.i) ? (rows[0].querySelector(':scope > .md')?.children[at.block] as HTMLElement | undefined) : undefined
+  const el = at.block !== undefined && rows[0]?.dataset.i === String(at.i) ? (block ?? rows[1]) : rows[0]
+  const tall = !!el && box.getBoundingClientRect().top - box.scrollTop + box.scrollHeight - el.getBoundingClientRect().top > box.clientHeight
+  for (const x of rows) x.style.contentVisibility = ''
+  return tall ? el : undefined
+}
+
+// a tab's Reader going away: at its end it keeps what you had seen (seen), else where you were. top: the first message in
+// sight (its place in said) and its offset
+export function readKeep(tab: string, pinned: boolean, top: { i: number; off: number } | undefined, now: { said: ReaderLine[]; earlier: number; left: LeftAt | null; limit?: number }, seen?: SeenAt) {
+  if (pinned && seen) seenPlaces.set(tab, seen)
+  else seenPlaces.delete(tab)
   if (pinned || !top || !now.said[top.i]) return void readPlaces.delete(tab)
   readPlaces.set(tab, { n: now.earlier + top.i, text: now.said[top.i].text.slice(0, 80), off: top.off, left: now.left, ...(now.limit && { limit: now.limit }) })
 }

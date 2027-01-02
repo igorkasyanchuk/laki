@@ -1,31 +1,53 @@
-// shared/forecast.ts: a plan limit's minutes until 100% from its last readings (test:fast)
+// shared/forecast.ts: a plan limit's minutes until 100% when that comes before its reset, and its pace (test:fast)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FORECAST_GAP, FORECAST_KEEP, forecast, keep } from '../src/shared/forecast.ts'
+import { FORECAST_GAP, FORECAST_KEEP, forecast, keep, paceText } from '../src/shared/forecast.ts'
 
 const M = 60_000
-test('forecast: the pace of its readings, minutes until 100%; none with one reading, no pace or a reset first', () => {
-  const t0 = 1_000_000
-  // 10% in 10 minutes: 1% a minute, 50% left: 50 minutes from the last reading
-  assert.equal(forecast([{ at: t0, used: 40 }, { at: t0 + 10 * M, used: 50 }], t0 + 10 * M), 50)
-  // time since the last reading counts
-  assert.equal(forecast([{ at: t0, used: 40 }, { at: t0 + 10 * M, used: 50 }], t0 + 15 * M), 45)
-  assert.equal(forecast([{ at: t0, used: 40 }], t0), undefined, 'one reading')
-  assert.equal(forecast([{ at: t0, used: 40 }, { at: t0 + 10 * M, used: 40 }], t0 + 10 * M), undefined, 'no pace')
-  assert.equal(forecast([{ at: t0, used: 40, resets: t0 + 20 * M }, { at: t0 + 10 * M, used: 50, resets: t0 + 20 * M }], t0 + 10 * M), undefined, 'it resets in 10, before the 50 it needs')
-  assert.equal(forecast([{ at: t0, used: 40, resets: t0 + 90 * M }, { at: t0 + 10 * M, used: 50, resets: t0 + 90 * M }], t0 + 10 * M), 50, 'resets later: counts')
+const H = 60 * M
+const WEEK = 7 * 24 * 60
+// one reading of a window: gone minutes of its mins passed at NOW
+const NOW = 1_000 * H
+const at = (used: number, mins: number, gone: number, ago = 0) => ({ at: NOW - ago * M, used, resets: NOW + (mins - gone) * M })
+
+test('R380 forecast: a week at 41% with 90.5 h to go, 28 to 41 in 6 minutes: it lasts, 5% in reserve; never "~22 min left"', () => {
+  const gone = WEEK - 90.5 * 60
+  const rs = [at(28, WEEK, gone, 6), at(33, WEEK, gone, 3), at(41, WEEK, gone)]
+  assert.equal(forecast(rs, WEEK, NOW), undefined)
+  assert.equal(paceText({ ...rs[2], mins: WEEK }, NOW), '5% in reserve')
+  // the same over 20 minutes: a week has no recent pace
+  assert.equal(forecast([at(28, WEEK, gone, 20), at(33, WEEK, gone, 10), at(41, WEEK, gone)], WEEK, NOW), undefined)
 })
 
-test('forecast: a reset between readings starts it over', () => {
-  const t0 = 2_000_000
-  const rs = [
-    { at: t0, used: 80, resets: t0 + 5 * M },
-    { at: t0 + 4 * M, used: 95, resets: t0 + 5 * M },
-    { at: t0 + 10 * M, used: 2, resets: t0 + 300 * M }, // reset: used dropped, a new resets time
-    { at: t0 + 20 * M, used: 12, resets: t0 + 300 * M },
-  ]
-  assert.equal(forecast(rs, t0 + 20 * M), 88) // 1% a minute since the reset, 88 left
-  assert.equal(forecast(rs.slice(0, 3), t0 + 10 * M), undefined, 'one reading since the reset')
+test('R380 forecast: the whole window’s pace, only when it runs out before the reset', () => {
+  const week = [at(90, WEEK, WEEK / 2)]
+  assert.equal(forecast(week, WEEK, NOW), 560) // 90% in 84 h: the rest in 9 h 20
+  assert.equal(paceText({ ...week[0], mins: WEEK }, NOW), '40% in deficit')
+  assert.equal(forecast([at(23, 300, 251)], 300, NOW), undefined)
+  assert.equal(forecast([at(80, 300, 180)], 300, NOW), 45)
+  assert.equal(paceText({ ...at(51, 300, 150), mins: 300 }, NOW), 'On pace')
+  // too early, nothing used, all of it, no length, no reset, a reset gone by
+  assert.equal(forecast([at(1, WEEK, WEEK * 0.009)], WEEK, NOW), undefined)
+  assert.equal(forecast([at(30, 300, 8)], 300, NOW), undefined)
+  assert.equal(paceText({ ...at(30, 300, 8), mins: 300 }, NOW), undefined)
+  assert.equal(forecast([at(0, 300, 200)], 300, NOW), undefined)
+  assert.equal(forecast([at(100, 300, 200)], 300, NOW), undefined)
+  assert.equal(forecast([at(80, 300, 180)], undefined, NOW), undefined)
+  assert.equal(forecast([{ at: NOW, used: 80 }], 300, NOW), undefined)
+  assert.equal(forecast([{ at: NOW - H, used: 80, resets: NOW - M }], 300, NOW), undefined)
+  assert.equal(forecast([], 300, NOW), undefined)
+})
+
+test('R380 forecast: a 5-hour window takes its recent pace when it is faster: 3 readings over 15 minutes', () => {
+  const r = (used: number, ago: number) => at(used, 300, 100, ago)
+  assert.equal(forecast([r(30, 16), r(40, 8), r(50, 0)], 300, NOW), 40) // 1.25% a minute, 50 to go; the window's own: 100
+  assert.equal(forecast([r(30, 16), r(50, 0)], 300, NOW), 100, '2 readings')
+  assert.equal(forecast([r(30, 10), r(40, 5), r(50, 0)], 300, NOW), 100, '10 minutes')
+  assert.equal(forecast([r(49, 40), r(49, 20), r(50, 0)], 300, NOW), 100, 'slower than the window’s')
+  assert.equal(forecast([r(30, 21), r(40, 13), r(50, 5)], 300, NOW), 35, 'the time since the last reading counts')
+  // a reset between them starts it over: used fell, or its resets time moved on
+  assert.equal(forecast([{ ...r(20, 30), resets: NOW - 20 * M }, r(40, 8), r(50, 0)], 300, NOW), 100)
+  assert.equal(forecast([r(90, 30), r(40, 8), r(50, 0)], 300, NOW), 100)
 })
 
 test('keep: only a new reading, the newest six, FORECAST_GAP apart but the newest', () => {
@@ -43,23 +65,15 @@ test('keep: only a new reading, the newest six, FORECAST_GAP apart but the newes
   assert.equal(keep(busy, { at: t0 + 70_000, used: 3 }).length, 3, 'a drop (a reset) is always kept')
 })
 
-test('forecast: a week at 80% that read 79 a minute ago is no "~6 min left"; readings under 5 minutes give none', () => {
-  const t0 = 5_000_000
-  assert.equal(forecast([{ at: t0, used: 79 }, { at: t0 + M, used: 80 }], t0 + M), undefined)
-  assert.equal(forecast([{ at: t0, used: 79 }, { at: t0 + 4 * M, used: 83 }], t0 + 4 * M), undefined)
-  assert.equal(forecast([{ at: t0, used: 79 }, { at: t0 + 5 * M, used: 84 }], t0 + 5 * M), 16)
-})
-
-test('withForecast: each account and window its own readings; left on the window once it has a pace', async () => {
+test('withForecast: each account and window its own readings; left on the window that runs out before its reset', async () => {
   const { withForecast } = await import('../src/daemon/usage.ts')
-  const t0 = 3_000_000
-  const row = (at: number, used: number, account = 'a') => ({ agent: 'claude', account, at, windows: [{ label: '5h', used }] })
-  assert.equal(withForecast([row(t0, 40)], t0)[0].windows[0].left, undefined, 'one reading')
-  const [a, b] = withForecast([row(t0 + 10 * M, 50), row(t0 + 10 * M, 90, 'b')], t0 + 10 * M)
-  assert.equal(a.windows[0].left, 50)
-  assert.equal(b.windows[0].left, undefined, "another account's first reading")
-  // the status line's week and the endpoint's are two series: a switch between them is no pace
-  const src = (at: number, used: number, source: 'own' | 'endpoint') => ({ agent: 'claude', account: 'c', source, at, windows: [{ label: 'Weekly', used }] })
-  withForecast([src(t0, 70, 'endpoint')], t0)
-  assert.equal(withForecast([src(t0 + 10 * M, 95, 'own')], t0 + 10 * M)[0].windows[0].left, undefined)
+  const row = (used: number, ago: number, account = 'a', source?: 'own' | 'endpoint') => ({ agent: 'claude', account, ...(source && { source }), at: NOW - ago * M, windows: [{ label: '5-hour', mins: 300, used, resets: NOW + 200 * M }] })
+  const left = (x: ReturnType<typeof row>, now: number) => withForecast([x], now)[0].windows[0].left
+  left(row(30, 16), NOW - 16 * M), left(row(40, 8), NOW - 8 * M)
+  assert.equal(left(row(50, 0), NOW), 40)
+  assert.equal(left(row(50, 0, 'b'), NOW), 100, "another account's first reading: the window's pace")
+  // the status line's and the endpoint's are two series: a switch between them is no pace
+  left(row(30, 16, 'c', 'endpoint'), NOW - 16 * M), left(row(40, 8, 'c', 'endpoint'), NOW - 8 * M)
+  assert.equal(left(row(50, 0, 'c', 'own'), NOW), 100)
+  assert.equal(withForecast([{ agent: 'x', at: NOW, windows: [{ label: 'Extra', used: 80 }] }], NOW)[0].windows[0].left, undefined)
 })

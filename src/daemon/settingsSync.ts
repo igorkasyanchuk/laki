@@ -14,13 +14,14 @@ import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { READS_ENV, secretsIn } from '../shared/secrets.ts'
 import { SECRET_FIELD } from '../shared/env.ts'
-import type { Settings } from '../shared/types.ts'
+import { isObj } from '../shared/small.ts'
+import type { Settings, WidgetOrigin } from '../shared/types.ts'
 import { exec, git as gitAt, log, save, settingsOk, settingsSet, state } from './core.ts'
 import { restoring } from './dataBackup.ts'
 import { dir } from './dir.ts'
 import { SAFE_GIT, safeGitEnv } from './gitFence.ts'
 import { policy } from './policy.ts'
-import { scanWidgets, widgetHome } from './widgets.ts'
+import { readStore, scanWidgets, widgetHome, writeStore } from './widgets.ts'
 
 export const syncDir = () => join(dir, 'sync')
 // this Mac's own: paths, its remote access and tunnels, keys and secrets' stores, where windows sit, what it was asked
@@ -45,7 +46,43 @@ const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v &&
 
 // what's here, into the clone: one key a line or so, sorted, so two Macs' changes to different settings merge
 const settingsText = () => `${JSON.stringify(sorted(Object.fromEntries(Object.entries(state.settings ?? {}).filter(([k, v]) => synced(k) && v !== undefined))), null, 2)}\n`
+// F300: where its installed extensions came from, by id (extensions.json): without it, someone else's would be one of yours on
+// the other Mac, with no look and no sandbox
+const ORIGINS = 'extensions.json'
+const exts = () => (existsSync(widgetHome()) ? readdirSync(widgetHome()).filter(n => isDir(join(widgetHome(), n))) : [])
+const originsText = () => (o => (Object.keys(o).length ? `${JSON.stringify(sorted(o), null, 2)}\n` : ''))(Object.fromEntries(exts().flatMap(id => (from => (from ? [[id, from]] : []))(readStore(id).origin))))
+// read before anything of src goes in: one that doesn't read stops it, never someone else's extension in as yours
+function originsOf(src: string): Record<string, unknown> | undefined {
+  const f = join(src, ORIGINS)
+  if (!existsSync(f) || isLink(f)) return
+  let o: unknown
+  try {
+    o = JSON.parse(readFileSync(f, 'utf8'))
+  } catch {}
+  if (!isObj(o)) throw new Error(`${f} doesn't read: an object of where each extension came from. Nothing was brought in`)
+  return o
+}
+const originsNo = () => {
+  try {
+    originsOf(syncDir())
+  } catch (e) {
+    return (e as Error).message
+  }
+}
+function originsIn(src: string, theirs: Record<string, unknown>) {
+  for (const id of exts()) {
+    const o = Object.hasOwn(theirs, id) ? theirs[id] : undefined
+    if (!isObj(o)) {
+      if (src !== syncDir() && isDir(join(src, 'widgets', id)) && readStore(id).origin) writeStore(id, { ...readStore(id), origin: undefined }) // a copy of this Mac's own put back: yours then, yours again
+      continue
+    }
+    const words = Object.fromEntries(['url', 'ref', 'subdir', 'commit', 'file'].flatMap(k => (typeof o[k] === 'string' ? [[k, o[k]]] : [])))
+    writeStore(id, { ...readStore(id), origin: { ...words, at: Number(o.at) || Date.now() } as WidgetOrigin })
+  }
+}
 function writeOut() {
+  rmSync(join(syncDir(), ORIGINS), { force: true })
+  if (originsText()) writeFileSync(join(syncDir(), ORIGINS), originsText())
   rmSync(join(syncDir(), 'settings.json'), { force: true }) // a link an older clone has there: never written through
   writeFileSync(join(syncDir(), 'settings.json'), settingsText())
   for (const [name, from] of folders()) {
@@ -62,12 +99,13 @@ function hashIn(h: Hash, f: string, rel: string): Hash {
 }
 // what writeOut would write, as one hash: the same as at the last look, nothing here changed since
 function hereKey() {
-  const h = createHash('sha1').update(settingsText())
+  const h = createHash('sha1').update(settingsText()).update(originsText())
   for (const [name, from] of folders()) if (existsSync(from)) hashIn(h, from, name)
   return h.digest('hex')
 }
 // the clone's, here: its settings over ours (a synced one it lacks: gone), its workflows and extensions for ours
 function readIn(src = syncDir()) { // src: the clone, or a copy aside() kept (F97)
+  const origins = originsOf(src)
   const f = join(src, 'settings.json')
   if (existsSync(f) && !isLink(f)) {
     const theirs = JSON.parse(readFileSync(f, 'utf8')) as Settings
@@ -91,6 +129,7 @@ function readIn(src = syncDir()) { // src: the clone, or a copy aside() kept (F9
     prune(from, into)
     if (isDir(from)) copy(from, into)
   }
+  if (origins) originsIn(src, origins)
   scanWidgets()
 }
 
@@ -140,6 +179,7 @@ function aside(keep = '') { // keep: the copy being put back, never pruned under
   mkdirSync(to, { mode: 0o700 })
   try {
     writeFileSync(join(to, 'settings.json'), settingsText(), { mode: 0o600 })
+    writeFileSync(join(to, ORIGINS), originsText() || '{}\n')
     for (const [name, from] of folders()) if (existsSync(from)) copy(from, join(to, name))
   } catch (e) {
     rmSync(to, { recursive: true, force: true })
@@ -187,14 +227,18 @@ export const syncBack = (p: { at?: string; dryRun?: boolean } = {}) => one(() =>
 // variable with a value (not read from elsewhere: API_KEY=$KEY, = process.env.KEY)
 function secretsOf(diff: string) {
   const out: { file: string; kind: string }[] = []
+  const heads = (state.settings?.mcp ?? []).flatMap(s => Object.entries(s.headers ?? {}).flatMap(([k, v]) => (v.replace(/^Bearer\b/i, '').trim() ? [[k, `${JSON.stringify(k)}: ${JSON.stringify(v)}`]] : []))) // C68: a secret whatever its name
   let file = ''
   for (const l of diff.split('\n')) {
     if (l.startsWith('+++ ')) file = l.slice(6)
     else if (l.startsWith('+') && file) {
+      const n = out.length
       for (const s of secretsIn(l)) out.push({ file, kind: s.kind })
       if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(l) && !out.some(x => x.file === file && x.kind === 'private key')) out.push({ file, kind: 'private key' })
       const m = l.match(/"([A-Za-z0-9_]+)":\s*"([^"]{8,})"/) ?? l.match(/^\+?\s*(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*['"]?(?!\$)([^\s'"]{8,})/)
       if (m && !READS_ENV.test(m[2]) && SECRET_FIELD.some(re => re.test(m[1])) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
+      const head = out.length === n && heads.find(([, text]) => l.includes(text))
+      if (head) out.push({ file, kind: `${head[0]}'s value` })
     }
   }
   return out
@@ -279,7 +323,7 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
   if (!theirs) return run({ mode: 'push' }).catch(e => (stop(), Promise.reject(e))) // empty: this Mac's go up
   if (!p.first) return (gone => (stop(), { repo, ask: true, lacks: gone }))(lacks()) // Merge both or Use the repository's: Settings asks, then connects again with it
   if (p.first === 'theirs') {
-    const no = onlyHere()
+    const no = onlyHere() ?? originsNo()
     if (no) return stop(), Promise.reject(new Error(no))
     let kept: string
     try {
@@ -333,6 +377,13 @@ async function mergeIn(mode: 'both' | 'pull', ref: string, send?: boolean) {
 // a conflict waits again, a secret stops it as commit()'s does, nothing here touched. Looked at again until nothing has
 // changed since the last look: no await between that and readIn. Stopped on the way (a secret, a crash): the next sync goes on here
 async function finish(mode: 'both' | 'pull', send?: boolean) {
+  const bad = originsNo()
+  if (bad) {
+    // the merge undone, as Undo the pull does: the next sync fetches again, its fix too
+    if (state.sync?.was) await git(at(), 'reset', '-q', '--hard', state.sync.was), (state.sync = { ...state.sync, mode: undefined, mine: undefined, was: undefined }), save()
+    else stop()
+    throw new Error(bad)
+  }
   for (let n = 0; ; n++) {
     const key = hereKey()
     const r = await since(mode, send)
@@ -422,6 +473,7 @@ async function resolve(p: { undo?: boolean }) {
   } catch (e) {
     throw new Error(`settings.json doesn't read: ${(e as Error).message}`)
   }
+  originsOf(syncDir())
   // a conflict from before an update: the commit it was made from, this Mac's then
   state.sync = { ...state.sync!, mine: state.sync?.mine ?? ((await head('refs/heads/laki-here')) || (await head())) }
   await git(at(), 'add', '-A')

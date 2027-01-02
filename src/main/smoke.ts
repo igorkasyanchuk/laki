@@ -637,6 +637,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       }
       if (bad.length) throw new Error(bad.join('; '))
     }, '.settings-page'],
+    // C68: a URL server's Bearer token, in dots; another's header with no value yet says so
+    ['mcp-auth', async () => {
+      const url = 'http://127.0.0.1:9/mcp'
+      await link('laki://settings/notes')() // the list is read as its page opens
+      await rpc('settingsSet', { mcp: [{ name: 'linear', url, headers: { Authorization: 'Bearer fake-bearer' } }, { name: 'sentry', url, headers: { 'X-API-Key': '' } }] })
+      await link('laki://settings/presets?spot=MCP servers')()
+      await waitFor(() => has('.mcp-server select[aria-label="Auth"]'), 'its Auth')
+      await js("document.querySelector('.mcp-server').scrollIntoView({ block: 'center' })")
+    }, async () => (await js<boolean>("(l => l[0].value === 'bearer' && l[1].value === 'headers')([...document.querySelectorAll('.mcp-server select[aria-label=\"Auth\"]')])")) && (await js<boolean>("(e => e.type === 'password')(document.querySelector('.mcp-server input[aria-label=\"Its token\"]'))")) && (await hasText('.mcp-server', "One with no value isn't sent"))],
+    // its fields: a pasted Bearer goes once, a value keeps its space, a name HTTP refuses is said, and a URL being typed over keeps its token
+    ['mcp-auth-typed', async () => {
+      await typeIn('.mcp-server input[aria-label="Its token"]', 'Bearer fake-pasted')
+      await typeIn('.mcp-server input[aria-label="Its value"]', 'Token fake key')
+      await typeIn('.mcp-server input[aria-label="Command or URL"]', '')
+      await typeIn('.mcp-server input[aria-label="Command or URL"]', 'http://127.0.0.1:9/new')
+      await waitFor(async () => (await rpc<View>('state')).settings?.mcp?.[0]?.url?.endsWith('/new') === true, 'the new URL saved')
+      await typeIn('.mcp-server input[aria-label="Header"]', 'X-API-Key:')
+    }, async () => (await js<boolean>("(f => f('Its token') === 'fake-pasted' && f('Its value') === 'Token fake key')(l => document.querySelector(`.mcp-server input[aria-label=\"${l}\"]`).value)")) && !!(await rpc<View>('state')).settings?.mcp?.[0]?.headers?.Authorization && (await hasText('.mcp-server', "isn't saved"))],
     // Settings › Security: What's open drawn first, a profile that never asks in it (yolo, made for the shot, gone at
     // the next step) with its Change it
     ['settings-security', async () => (await rpc('presetSave', { name: 'yolo', add: true, set: { agent: 'claude', args: '--dangerously-skip-permissions' } }), await link('laki://settings/security')()), async () => (await hasText('.settings-nav > button.on', 'Security')) && (await hasText('.settings-main .open-row', 'Profile yolo'))],
@@ -1077,6 +1095,43 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.palette-item', 'Calendar'), 'Calendar in ⌘K')
       await clickText('.palette-item', 'Calendar')
     }, '.cal-main'],
+    // F300: New ▾ › Install…: a bundle's path, its page opens off, and the sheet says where it's from and what it runs; Turn on
+    ['ext-install', async () => {
+      const d = join(dataDir(), 'smoke-bundle')
+      mkdirSync(d, { recursive: true })
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke triage', fetch: 'echo "{\\"n\\": 3}"', ui: { type: 'stat', value: '{{n}}' }, sample: { n: 1 } }))
+      spawnSync('tar', ['-czf', join(dataDir(), 'triage.laki-ext.tgz'), '-C', d, 'widget.json'])
+      await link('laki://settings/widgets')()
+      await waitFor(() => hasText('.settings-main button', 'New ▾'), 'its New ▾')
+      await clickText('.settings-main button', 'New ▾')
+      await waitFor(() => hasText('.menu-item', 'Install…'), 'Install…')
+      await clickText('.menu-item', 'Install…')
+      await waitFor(() => has('.ask-box input'), 'where from')
+      await typeIn('.ask-box input', join(dataDir(), 'triage.laki-ext.tgz'))
+      await clickText('.ask-box button', 'Install')
+      await waitFor(() => hasText('.ask-box', 'Turn on Smoke triage?'), 'what it runs', 20_000)
+    }, async () => (await hasText('.ask-box', "Installed from triage.laki-ext.tgz: someone else's code")) && (await hasText('.ask-box', 'It runs this')) && !(await rpc<View>('state')).widgets?.find(x => x.id === 'triage')?.on],
+    ['ext-installed', async () => (await clickText('.ask-box button', 'Turn on'), await waitFor(async () => !!(await rpc<View>('state')).widgets?.find(x => x.id === 'triage')?.on, 'on'), await waitFor(() => hasText('.ext button', 'Manage').then(async x => x || (await hasText('button', 'Manage'))), 'its page'), await clickText('button', 'Manage'), await waitFor(() => has('.menu-item'), 'its menu')), async () => (await hasText('.menu-item', 'Export bundle…')) && !(await hasText('.menu-item', 'Check for update'))],
+    // F302: its card's Sandbox is on, as it's someone else's; off is asked first
+    ['ext-sandbox', async () => {
+      if (await has('.menu-item')) await key('Escape')()
+      await waitFor(() => hasText('.ext .switch-row', 'Sandbox'), 'its Sandbox')
+      await js("(e => (e.scrollIntoView({ block: 'center' }), e.click()))([...document.querySelectorAll('.ext .switch-row')].find(e => e.textContent.includes('Sandbox')))")
+      await waitFor(() => has('.ask-box'), 'asked first')
+    }, async () => (await hasText('.ask-box', 'with no sandbox?')) && (await rpc<View>('state')).widgets?.find(x => x.id === 'triage')?.sandbox === true],
+    // F301: its Data tab's URL with a method, headers and a path; a token written out is refused, in words
+    ['ext-url', async () => {
+      if (await has('.ask-box')) await clickText('.ask-box button', 'Cancel')
+      await clickText('.ext [role="tab"]', 'Data')
+      await rpc('widgetSet', { id: 'triage', source: { kind: 'url', url: 'http://127.0.0.1:9/none.json' } })
+      await waitFor(() => has('.wc-src details summary'), 'its request')
+      await js("document.querySelector('.wc-src details').open = true")
+      await js("(s => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'POST'); s.dispatchEvent(new Event('change', { bubbles: true })) })(document.querySelector('.wc-src select[aria-label=\"Method\"]'))")
+      await waitFor(() => has('.wc-src textarea[name="body"]'), 'its body')
+      await js("(h => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(h, 'Authorization: Bearer fake-token'); h.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.wc-src textarea[name=\"headers\"]'))")
+      await clickText('.wc-src form button', 'Save')
+    }, () => hasText('.wc-src form .err', 'never written out')],
+    ['ext-install-off', async () => (await key('Escape')(), await rpc('widgetRm', { id: 'triage' }), await link('laki://settings')()), async () => !(await rpc<View>('state')).widgets?.some(x => x.id === 'triage')],
     // V29: My Desk: an extension's tile, expanded over the window in the top layer (its frame the same one), and back
     ['desk-expand', async () => {
       const root = join(dataDir(), 'smoke-ext')
@@ -2861,6 +2916,30 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end:not(.rd-start)')")],
+    // U376: the window away with the chat at its end, a long answer meanwhile: back, it's at the answer's start with its New
+    // line, not at its end; the button takes you there and the line goes. A short one: its end, as ever
+    ['reader-since', async () => {
+      const away = (on: boolean) => js(on ? "document.hasFocus = () => false; dispatchEvent(new Event('blur'))" : "delete document.hasFocus; dispatchEvent(new Event('focus'))")
+      const atEnd = () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")
+      readerSays('user_message', 'why is the count wrong?')
+      await waitFor(() => hasText('.reader .rd-you', 'why is the count wrong?'), 'your words')
+      await nap(300)
+      await away(true)
+      readerSays('agent_message', 'A short word.')
+      await waitFor(() => hasText('.reader .rd-agent', 'A short word.'), 'the short one')
+      await away(false)
+      await nap(400)
+      if ((await has('[data-since]')) || !(await atEnd())) throw new Error('a short answer: not at its end')
+      await away(true)
+      readerSays('user_message', 'and the whole story?')
+      readerSays('agent_message', `Found why: the queue counted only the delivered ones.${Array.from({ length: 60 }, (_, i) => `\n\nStep ${i}: what it did, and what it should do.`).join('')}`)
+      await waitFor(() => hasText('.reader .rd-agent', 'Step 59'), 'the long one')
+      await away(false)
+      await waitFor(() => has('.rd-agent[data-since]'), 'its New line')
+      await nap(500)
+      if (!(await js<boolean>("(([e, b]) => e.top > b.top + 56 && e.top < b.top + b.height / 3)([document.querySelector('.rd-agent[data-since]'), document.querySelector('.reader-scroll')].map(x => x.getBoundingClientRect()))"))) throw new Error('not at its start')
+    }, () => hasText('.rd-end button', 'Latest')],
+    ['reader-since-end', click('.rd-end:not(.rd-start) button'), async () => !(await has('[data-since]')) && !(await has('.rd-end:not(.rd-start)'))],
     // U124: ten letters typed in the box draw none of the chat's lines again (React's props of each are the very ones
     // they were: a drawn line has new ones), a new message does
     ['reader-type', async () => {

@@ -15,6 +15,7 @@
 // every send, until tomorrow or you add to today's (wsCapRaise, the notice's choice). wsCapRaise: Needs you's Raise and
 // Continue, the user's alone (gates.ts)
 // ponytail: a host's tabs aren't metered
+import { spenderOf } from '../shared/botLive.ts'
 import type { DayParts, DaySpend, View } from '../shared/types.ts'
 import { type TabHold, type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, dayPartsSaid, type Project, type StopCap, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { aiDay, aiDayHooks, aiTaken } from './aiDay.ts'
@@ -158,7 +159,7 @@ export function topOf(evs: readonly Pick<Burn, 'at' | 'usd' | 'ws'>[], now: numb
   return [...by.values()].map(x => ({ name: x.name, usd: burnOf(x.evs, now) })).filter(x => x.usd > 0).sort((a, b) => b.usd - a.usd).slice(0, 3)
 }
 const topSaid = (top: { name: string; usd: number }[] | undefined) => (top?.length ? ` Most of it: ${top.map(x => `${x.name} $${x.usd.toFixed(2)}`).join(', ')}.` : '')
-const botIdOf = (w?: Workspace) => (w?.fromBot && !w.fromBot.unfollowed ? w.fromBot.id : w?.keptBy?.id)
+const botIdOf = (w?: Workspace) => w?.keptBy?.id ?? (w?.fromBot && !w.fromBot.unfollowed ? w.fromBot.id : undefined) // R390: the one it was given to first
 type Scope = { key: string; cap: number; name?: string; link: string }
 const GLOBAL_LINK = 'laki://settings/notifications?spot=Spend%20cap%20for%2010%20minutes'
 export function burnScope(w?: Pick<Workspace, 'project' | 'fromBot' | 'keptBy'>): Scope {
@@ -609,7 +610,7 @@ export function dayMore(p: { usd: number }) {
 // field raised: today's raise doesn't help. Needs you's Raise on one of its workspaces raises the bot's
 function botTick() {
   const day = today()
-  for (const w of state.workspaces) if (w.capBot && !state.bots?.some(b => b.id === w.capBot)) botLift(w.capBot) // its bot deleted: let go
+  for (const w of state.workspaces) if (w.capBot && (spenderOf(w) !== w.capBot || !state.bots?.some(b => b.id === w.capBot))) wsLift(w), lifted() // its bot deleted, or R390: another's now, or yours: let go
   for (const b of state.bots ?? []) {
     if (b.capMonth !== undefined && !b.off) monthRoll(b)
     const over = b.off ? undefined : botOver(b)
@@ -658,7 +659,7 @@ function botTick() {
       botTell(b, text, [add, LEAVE], [add], a => a === add && botRaise(b.id, b.cap!, true))
     }
     for (const w of state.workspaces)
-      if (w.fromBot?.id === b.id && !w.archived && !w.capOver) (w.capOver = b.capMonthNow?.over ?? b.capToday!.over), (w.capBot = b.id), save(), changed()
+      if (spenderOf(w) === b.id && !w.archived && !w.capOver) (w.capOver = b.capMonthNow?.over ?? b.capToday!.over), (w.capBot = b.id), save(), changed()
     for (const w of state.workspaces) if (w.capBot === b.id && w.capOver) stopTurns(w)
   }
 }
@@ -679,18 +680,18 @@ export function botRaise(id: string, usd: number, go?: boolean) {
 }
 // its workspaces let go: their queues go, and with go Continue to each agent it stopped
 function botLift(id: string, go?: boolean) {
-  for (const w of state.workspaces) {
-    if (w.capBot !== id) continue
-    const was = agents(w).filter(t => held.get(t.id) === w.capOver)
-    w.capOver = undefined
-    w.capBot = undefined
-    for (const t of agents(w)) stopped.delete(t.id)
-    if (capOver(w.id)) continue
-    for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
-    if (go) for (const t of was) held.delete(t.id), send({ target: t.id, text: 'Continue' })
-  }
-  batchHooks.free?.() // W58
-  changed()
+  for (const w of state.workspaces) if (w.capBot === id) wsLift(w, go)
+  lifted()
+}
+const lifted = () => (batchHooks.free?.() /* W58 */, save(), changed())
+function wsLift(w: Workspace, go?: boolean) {
+  const was = agents(w).filter(t => held.get(t.id) === w.capOver)
+  w.capOver = undefined
+  w.capBot = undefined
+  for (const t of agents(w)) stopped.delete(t.id)
+  if (capOver(w.id)) return
+  for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
+  if (go) for (const t of was) held.delete(t.id), send({ target: t.id, text: 'Continue' })
 }
 // Needs you's Raise +$n and Continue (the user's alone: gates.ts): today's cap when it's that one, else the workspace's
 // own in dollars; go: Continue to each agent its cap stopped, once it's under

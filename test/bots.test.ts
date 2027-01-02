@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { dayOf } from '../src/daemon/share.ts'
 import { botRoom, leftSaid } from '../src/shared/botLive.ts'
 import { changedLine } from '../src/shared/botDone.ts'
 import { botRows } from '../src/shared/botRows.ts'
@@ -950,6 +951,36 @@ test('bots digest: what each bot did since a time, from its Activity and chat; n
   assert.equal(d.failed, undefined)
   assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() + 1000 })).rows, [], 'nothing since: no rows')
   await assert.rejects(rig.rpc('botsDigest', {}), /since: a time/)
+})
+
+// A368: what its workspaces' agents spent, from the usage ledger (days): the day since falls in whole, marked as a guess;
+// older days, another bot's and a bot that only spent aren't there
+test("A368: bots digest: a bot's dollars have its workspaces' agents', as its Spend a day counts them", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [a, idle] = [await rig.rpc('botAdd', { name: 'Release' }), await rig.rpc('botAdd', { name: 'Idle' })]
+  const day = (back: number) => dayOf(Date.now() - back * 864e5)
+  const row = (cost: number) => ({ 'claude-opus-4-6': { tokens: 1000, cost, own: true } })
+  await rig.stop()
+  writeFileSync(join(rig.data, 'usage-days.json'), JSON.stringify({ v: 2, chats: {
+    one: { ws: 'gone', bot: a.id, agent: 'claude', days: { [day(0)]: row(18.5), [day(1)]: row(5), [day(3)]: row(100) } },
+    two: { ws: 'x', bot: idle.id, agent: 'claude', days: { [day(0)]: row(7) } },
+    yours: { ws: 'y', agent: 'claude', days: { [day(0)]: row(50) } },
+  } }))
+  await rig.start()
+  const start = new Date().setHours(0, 0, 0, 0)
+  or.answers.push(reply({ content: 'Done: shipped 0.1.0' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 }))
+  await rig.rpc('botAsk', { id: a.id, text: 'go' })
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${a.id}` })).busy, 'its turn ended')
+  const today = await rig.rpc('botsDigest', { since: start })
+  assert.deepEqual(today.rows.map((r: any) => [r.name, r.spend, r.guess]), [['Release', 18.52, undefined]], 'its own call and its agents; Idle only spent: no row')
+  assert.equal(today.spend, 18.52)
+  const two = await rig.rpc('botsDigest', { since: start - 3600e3 })
+  assert.deepEqual([two.rows[0].spend, two.rows[0].guess], [23.52, true], 'yesterday counts whole, and says so')
+  const { digestLine } = await import('../src/renderer/src/text.ts')
+  assert.match(digestLine(two.rows[0]), /~\$23\.52$/)
 })
 
 // A197: a thread's and a closed one's Done: too, each with its name, one that failed as well; a repeat of Laki's in the

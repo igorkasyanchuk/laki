@@ -78,6 +78,9 @@ export function startAgain(ws: Workspace) {
 // one archive, delete or restore of a workspace at a time: each waits for its terminals (R114), and another one meanwhile
 // would remove the worktree under it, and keep what is left of it over the good copy
 const leaving = new Set<string>()
+export const leavingNo = (id: string, name = id) => {
+  if (leaving.has(id)) throw new Error(`${name} is being archived or deleted already`)
+}
 export async function alone<T>(ws: Workspace, f: () => Promise<T>): Promise<T> {
   if (leaving.has(ws.id) || restoring.has(ws.id)) throw new Error(`${ws.name ?? ws.id} is being ${restoring.has(ws.id) ? 'restored' : 'archived or deleted'} already`)
   leaving.add(ws.id)
@@ -351,6 +354,7 @@ export async function wsRestore(ref: string): Promise<Workspace> {
   const ws = findWs(ref)
   const on = restoring.get(ws.id)
   if (on) return on
+  leavingNo(ws.id, ws.name) // R385: a delete of an archived one moves its kept files to the trash: put back now, they'd go with its folder
   if (!ws.archived) return ws
   const p = restore(ws).finally(() => restoring.delete(ws.id))
   restoring.set(ws.id, p)
@@ -370,6 +374,7 @@ async function restore(ws: Workspace) {
   if (proj.kind !== 'scratch') await filesBack(ws)
   if (!ws.host && proj.kind !== 'scratch') await copyIncludes(proj, ws) // archiving took them with the worktree. R130: after its own files: the checkout's copy never stands in their way
   if (!proj.host && proj.git !== false) await git(proj, 'update-ref', '-d', archivedHead(ws.id)).catch(() => {})
+  if (!state.workspaces.includes(ws)) throw new Error(`${ws.name ?? ws.id} was removed from Laki as it was restored (its project too?): its folder is at ${ws.path}`) // R385
   ws.archived = false
   ws.archivedAt = undefined
   broken.delete(ws.id) // a scan between archive's teardown and its archived flag marked it gone: away, wsPeek saw nothing and rm asked nothing

@@ -19,11 +19,11 @@ import { chatCtx } from '../shared/promptHistory.ts'
 import { aiAllow, aiEarlier, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, aiUnqueueBy, studioChatRm, studioChats } from './ai.ts'
 import { voiceLiveChunk, voiceModels, voiceSpend, voiceSuggest, voiceText, voiceWords } from './voice.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
-import { allAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
+import { allAsked, backAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, picked, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, picked, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskProject, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { BUILD, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -140,7 +140,7 @@ import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowS
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
-import { eventsWait, factsTick, widgetFace, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetContext, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, writerOf, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
+import { eventsWait, factsTick, widgetFace, scanWidgets, stopAgents, widgetInstall, widgetUpdate, widgetExport, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetContext, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, writerOf, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
@@ -163,7 +163,7 @@ import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'; import { makingDo, makingSaid } from './makingWs.ts'; import { outboxTick } from './outbox.ts'
-import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
+import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart, waits as cmdWaits } from './joinShell.ts'; import { plainTick } from './shellWaits.ts'; import { syncedAdd, syncedProjects } from './syncedFolder.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
@@ -369,7 +369,7 @@ type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters
 const api = {
   ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION, build: BUILD, from: BUILT_FROM } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
   state: async (p: { byClient?: string; pick?: readonly (keyof View)[] /* F276: only these keys, cut last of all (call) */; shells?: true /* R186: the programs in front looked at now */; from?: unknown } | undefined, c) => (await (p?.shells && core.shellTick(true)), (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view()))), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
-  projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
+  projectAdd: async (p: { path: string; ask?: unknown /* R381 */; desktop?: string; from?: unknown }) => syncedAdd(p, () => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop)), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
   projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
   projectNewIn: (p: { name?: string; into?: string }) => core.projectNewIn(p.name, p.into), projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
   briefList: (p: In<typeof briefsMod.briefList>) => briefsMod.briefList({ ws: p?.ws }), // Brief (Labs; briefs.ts)
@@ -456,7 +456,7 @@ const api = {
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
   wsArchive: (p: Parameters<typeof core.wsArchive>[1] & { id: string }) => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, allowLose: p.allowLose === true, from: p.from }), // R1: an agent's only with nothing uncommitted; allowLose: the user's (below, rpcGates agentNo); // { held }: a gate said no (force: yours only)
-  doctor: () => core.doctor(), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), ghAccounts: (p: { from?: unknown }) => (notAgent(p, 'read which GitHub accounts gh has'), ghAccounts()), // F63; C52
+  doctor: () => core.doctor().then(d => (s => (s.length ? { ...d, synced: s } : d))(syncedProjects())), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), ghAccounts: (p: { from?: unknown }) => (notAgent(p, 'read which GitHub accounts gh has'), ghAccounts()), // F63; C52
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
   agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
   agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)), skillCompare: (p: In<typeof skillCompare>) => (notAgent(p, "read what an agent sees (the user's skills)"), skillCompare(p)),
@@ -1000,7 +1000,7 @@ const api = {
   widgetRestore: (p: In<typeof widgetRestore>) => widgetRestore(p), // Undo of a delete, laki widget restore
   widgetTrash: () => widgetTrash(), // laki widget trash
   widgetUndo: ({ from, ...p }: In<typeof widgetUndo>) => widgetUndo({ ...p, agent: !!core.agentCaller(from) }), // the studio's Undo and Undo to here
-  widgetRemix: (p: In<typeof widgetRemix>) => widgetRemix(p), // Remix: a copy of any one, yours, Laki AI may change it
+  widgetInstall: (p: In<typeof widgetInstall>) => widgetInstall(p), widgetUpdate: (p: In<typeof widgetUpdate>) => widgetUpdate(p), widgetExport: (p: In<typeof widgetExport>) => widgetExport(p), widgetRemix: (p: In<typeof widgetRemix>) => widgetRemix(p), // F300; Remix: a copy of any one, yours, Laki AI may change it
   widgetSlug: (p: In<typeof widgetSlug>) => widgetSlug(p), // the studio's first ask: a new one's id
   studioChats: () => studioChats(), // the studio's chats, newest first: the app shows where you left off
   studioChatRm: (p: In<typeof studioChatRm>) => studioChatRm(p),
@@ -1675,7 +1675,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; dayHooks.lifted = () => void setImmediate(botsMod.botsWake); roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { batch: botBatch.batchPart, run: runPart, cmd: cmdPart }); endHooks.cmd = cmdEnded // A144, A116
+planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; dayHooks.lifted = () => void setImmediate(botsMod.botsWake); roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { asks: cmdWaits, batch: botBatch.batchPart, run: runPart, cmd: cmdPart }); endHooks.cmd = cmdEnded // A144, A116
  Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
@@ -2034,9 +2034,9 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (params?.byClient) clientLine(method, params)
   if (remote && !READS.has(method)) (line => line && activity({ device: deviceName(c?.device), method, line }))(remoteLine(method, params ?? {})) // D9
   // S3: the settings these answer with, whole only to you (your window, your own CLI call): an agent's, remote access's
-  // and Laki AI's get them as the view has them
-  if ((method === 'settingsSet' || method === 'presetSave') && r && !(c ? own.get(c)?.() : sock && !remote && !core.agentCaller(params?.from)))
-    return method === 'settingsSet' ? maskSettings(r as Settings) : maskSettings({ presets: r as Settings['presets'] }).presets
+  // and Laki AI's get them as the view has them; a project's (projectSet, projectAdd…) too
+  if (r && typeof r === 'object' && (method === 'settingsSet' || method === 'presetSave' || method.startsWith('project')) && !(c ? own.get(c)?.() : sock && !remote && !core.agentCaller(params?.from)))
+    return method === 'settingsSet' ? maskSettings(r as Settings) : method === 'presetSave' ? maskSettings({ presets: r as Settings['presets'] }).presets : maskProject(r)
   return remote ? farAnswer(method, params, r) : r // F284
 }
 
@@ -2490,7 +2490,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
   ticks.register('wsHide', 2000, () => hideTick(), { idle: 'keep' }) // C8: a hidden workspace back once its time passed or a tab of it asks
   ticks.register('warmCompact', 20000, () => warmTick()) // C4: a big idle Claude chat compacted before its cache goes cold (settings.warmCompact)
-  ticks.register('shellTick', 2000, () => core.shellTick(), { idle: 'pause' })
+  ticks.register('shellTick', 2000, () => core.shellTick(), { idle: 'pause' }), ticks.register('plainTick', 2000, () => plainTick()) // U378: a terminal that asks [y/N]
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick())
   ticks.register('wakeTick', Number(process.env.LAKI_WAKE_MS) || 5000, () => wakeTick()) // A36
@@ -2538,24 +2538,24 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
     })
 })
 
-// keep (R6): the pty host's terminals aren't ended: the next daemon takes them back (core.ptyAdopt)
+// keep (R6): the pty host's terminals aren't ended: the next daemon takes them back (core.ptyAdopt). back: Go back's (R257). R384:
+// once: a second stop (Go back's SIGTERM after its call wasn't answered, ⌃C twice) only says back, and one that keeps no terminals ends them still; 20 s: one step of it stuck or threw
+let shutting = false, shutBack = false
 function shutdown(keep: unknown = false, back: unknown = false) {
+  if (((shutBack ||= back === true || backAsked()), shutting)) return void (keep !== true && ptyGone().catch(() => {}))
+  ;(shutting = true), setTimeout(() => process.exit(1), 20_000).unref()
   const kept = keep === true && ptyOn() // SIGINT's name otherwise
   log(kept ? 'shutting down, the terminals kept' : 'shutting down')
-  ticks.stopAll()
-  hookStop()
+  ticks.stopAll(), hookStop()
   remoteMod.tunnelsDown() // kept in state.json: they come back with the next daemon
   remoteMod.stopShares()
   mcpShareStop(true) // #5: the shared MCP servers' processes
   voiceWarmStop() // B3: Local Whisper's warm whisper-server
-  slackMod.slackStop() // X9
-  serversMod.serversStop() // X10
-  usageScanStop() // the machine scan: what it applied saved, the ledger first
-  metersMod.daysWrite() // the Usage page's days, written a moment after each read
+  slackMod.slackStop(), serversMod.serversStop() // X9, X10
+  usageScanStop(), metersMod.daysWrite() // the machine scan: what it applied saved, the ledger first; the Usage page's days, written a moment after each read
   remoteMod.remoteDown() // kept in state.json too (D2)
   flowStopAll() // a run block's command
-  asksStop(), scheduleMod.gatherFlush() // M47; events held for one message: into their tabs' queues
-  core.flightsStop() // R177
+  asksStop(), scheduleMod.gatherFlush(), core.flightsStop() // M47; events held for one message: into their tabs' queues; R177
   aiStop({ quit: true }) // its claude -p or codex would go on, and their laki mcp start a daemon again; what waits is kept for the next start
   hostsMod.stopHosts()
   widgetsStop() // dev mode's watchers
@@ -2586,7 +2586,7 @@ function shutdown(keep: unknown = false, back: unknown = false) {
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays
   server.close()
   for (const o of [process.stdout, process.stderr]) ends.push(new Promise(r => o.write('', r)))
-  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(back === true), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
+  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(shutBack), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
 }
 process.on('SIGTERM', () => shutdown(!allAsked())) // R176: a stray one leaves the pty host's terminals running; conn.ts stopAllMark (Quit Laki Completely, laki serve's) ends them too
 process.on('SIGINT', shutdown)

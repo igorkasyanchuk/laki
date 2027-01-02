@@ -97,6 +97,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/stateDiff.ts` | E46: what one state.json lost to another, by path (`lost`): state-compat.test.ts |
 | `test/wake-on.test.ts` | A36: `laki wait-on --until` (wakeOn.ts) |
 | `test/web-pics.test.ts` | an answer's web pictures wait for a click (renderer webPics.ts) |
+| `test/save-stop.test.ts` | R384: a stop between two writes of state.json writes the one due |
 | `test/show-file.test.ts` | S51: what an agent, a bot and Laki AI may put on the screen (daemon/showFile.ts) |
 | `test/show.test.ts` | laki_show (daemon/showWhat.ts): files by a name, candidates, compare, the CLI, a bot's and Laki AI's, a form's typed answer |
 | `test/show-page.test.ts` | F35: an agent's live page: its sandbox, the bridge only with `?show=1`, whose answer counts (shared/showBridge.ts) |
@@ -107,6 +108,9 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/term-links.test.ts` | U126: renderer termLinks.ts: the rail's pick, a web address' click |
 | `test/page-auto.test.ts` | U128: renderer pageAuto.ts: which page previews run by themselves |
 | `test/bot-settings.test.ts` | U130: a bot's Settings: each field in one card, named, none lost, saved over the same RPC |
+| `test/cloud-folder.test.ts` | R381: a project in a folder a cloud service syncs: asked first, said, listed by laki doctor |
+| `test/bot-events.test.ts` | R391: a bot's queue of events past its most: a join's held results stay, the rest are cut and counted |
+| `test/bot-owes-done.test.ts` | R383: what a bot owes the one that asked ends as its result reaches it; an archive after that says nothing |
 | `test/conn-start.test.ts` | F269: conn.ts loads no undici: the hook's and the CLI's start |
 | `test/first-load.test.ts` | F272: the window's first load reaches no price table and no bot starters |
 | `test/view-facts.test.ts` | F273: the view's kept disk facts, dropped by Laki's own writes; doctor's cost of a view |

@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AcctBadge, Backdrop, Icon, IconButton, markOf, type MenuItem } from './ui'
 import type { CtxParts } from '../../shared/types'
 import { ago as agoOf } from './Info'
-import { FORECAST_WARN } from '../../shared/forecast'
+import { FORECAST_USED, FORECAST_WARN, paceText } from '../../shared/forecast'
 
 import { type Account, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type Today, type UsageWindow, usageOld } from '../../shared/types'
 import { hc, clock } from './text'
@@ -116,13 +116,13 @@ export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, 
   const known = tops.filter(p => p !== undefined)
   if (!known.length) return null // no agent has given a reading yet (a first run, signed out): no empty ring that looks like a spinner
   const top = Math.max(...known)
-  const soon = Math.min(...used.flatMap(r => r.windows.map(w => w.left ?? Infinity)))
+  const soon = Math.min(...used.flatMap(r => r.windows.map(w => (w.used >= FORECAST_USED ? w.left : undefined) ?? Infinity)))
   const tip = `Plan limits · ${used.map((r, i) => `${nameOf(r, rows)} ${tops[i] === undefined ? '–' : `${tops[i]}%${old(r, now) ? ` as of ${clock(r.at)}` : ''}`}`).join(' · ')}${or?.low ? ' · OpenRouter credits low' : ''}`
   return (
     <>
       <button className="usage-btn" data-tip={tip} aria-label={tip} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
         <Ring p={top} />
-        {soon < FORECAST_WARN && <span className="usage-soon">~{leftText(soon)} left</span>}
+        {soon < FORECAST_WARN && <span className="usage-soon">Runs out in {leftText(soon)}</span>}
       </button>
       {at && <UsagePop anchor={at} rows={rows} tabs={tabs} accounts={accounts} top={top} today={today} or={or} asks={asks} onReset={onReset && ((a, id) => onReset(a, id).finally(() => again.current()))} onAsk={onAsk && (a => onAsk(a).then(() => again.current(), () => {}))} onDays={onDays} onUse={onUse && ((a, id) => (onUse(a, id), setRows(r => r?.map(x => (x.agent === a ? { ...x, default: (x.account ?? HOME_ACCOUNT) === id } : x)) ?? r)))} onClose={() => setAt(null)} />}
     </>
@@ -136,8 +136,8 @@ const QUOTA = 'quota' // a quota source's account (Settings › Usage): its own 
 // today's, its workspaces by name
 export type Spent = Omit<Today, 'ws'> & { ws: { name: string; gone?: boolean; tokens: number; cost: number }[] } // gone: removed since
 
-// a window's forecast (shared/forecast.ts): minutes to 100% at its last readings' pace
-const leftText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`)
+// a window's forecast (shared/forecast.ts): the minutes to 100%, in hours from one on
+const leftText = (m: number) => (m < 60 ? `${m} min` : m < 360 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)} h`)
 export type UsedTab = { name: string; preset?: string /* its agent (StatusBar: tabAgent, a profile's too) */; account?: string; usage?: { tokens: number; cost?: number } }
 // ponytail: each chat's use since it began, not only in this window (no per-window split kept); the two biggest of
 // the agent's account's tabs
@@ -154,7 +154,9 @@ function windowRow(w: UsageWindow, now: number) {
   const when = w.note ?? (w.resets ? (w.resets <= now ? 'reset since' : `resets ${resetsIn(w.resets, now)}`) : '')
   const at = !w.note && w.resets && w.resets > now ? dayTime(w.resets) : ''
   // the whole line on hover (the popup's column cuts it), with the reset's day and time when it says "in 4h 30m"
-  const tip = [w.left !== undefined && `~${leftText(w.left)} left at the pace of its last readings`, at && !when.endsWith(at) ? `${when} (${at})` : when].filter(Boolean).join(' · ')
+  const pace = paceText(w, now)
+  const lasts = w.left === undefined && pace && (w.used >= 100 ? 'Limit reached' : `${pace} · lasts until reset`)
+  const tip = [pace && `${pace}: ${p}% used`, w.left !== undefined && `runs out in ~${leftText(w.left)} at this pace`, lasts && p < 100 && 'lasts until reset', at && !when.endsWith(at) ? `${when} (${at})` : when].filter(Boolean).join(' · ')
   return (
     <div key={w.label} className="usage-row">
       <span className="usage-label" data-tip={w.label.length > 28 ? w.label : undefined /* past 17em: cut, whole on hover */}>{w.label}</span>
@@ -163,8 +165,9 @@ function windowRow(w: UsageWindow, now: number) {
       </span>
       <span className="usage-pct">{p}%</span>
       <span className="muted small usage-when" data-tip={tip || undefined}>
-        {w.left !== undefined && <span className={soon ? 'usage-soon' : undefined}>~{leftText(w.left)} left · </span>}
-        {when}
+        {w.left !== undefined && <span className={soon ? 'usage-soon' : undefined}>Runs out in ~{leftText(w.left)} · </span>}
+        {lasts && `${lasts} · `}
+        {lasts && p < 100 ? when.replace(/^resets /, '') : when}
       </span>
     </div>
   )

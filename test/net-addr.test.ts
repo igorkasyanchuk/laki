@@ -5,7 +5,7 @@ import net from 'node:net'
 import { test } from 'node:test'
 import { PassThrough } from 'node:stream'
 import type { IncomingMessage } from 'node:http'
-import { addrPrivate, getFollow, getPublic, localUrl, publicAddr } from '../src/daemon/netAddr.ts'
+import { addrPrivate, type Get, getFollow, getPublic, localUrl, publicAddr } from '../src/daemon/netAddr.ts'
 import { quotaGet } from '../src/daemon/usage.ts'
 import { state } from '../src/daemon/core.ts'
 import { proxyVia } from '../src/daemon/outProxy.ts'
@@ -116,4 +116,20 @@ test('getPublic with an Outbound proxy: a CONNECT by name through it, the name c
   // none set: as before (the name's own lookup fails)
   state.settings = {}
   await assert.rejects(getPublic('https://far.example.invalid/', sig, {}), (e: Error) => !/outbound proxy/.test(e.message))
+})
+
+test('F301: getFollow with a body: a 302 goes on as a GET without it; a 307 sends it again to its own origin, never to another', async () => {
+  const signal = AbortSignal.timeout(5000)
+  const seen: { url: string; h: Record<string, string>; send?: { method?: string; body?: string | Buffer } }[] = []
+  const run = async (status: number, location: string) => {
+    seen.length = 0
+    const get: Get = async (url, _s, h, send) => (seen.push({ url, h, send }), seen.length === 1 ? answer(status, { location }) : answer(200))
+    await getFollow('https://api.example/q', signal, { 'content-type': 'application/json', 'x-team': 'core' }, { get, secret: ['content-type', 'x-team'], send: { method: 'POST', body: '{}' } })
+    return seen[1]
+  }
+  assert.deepEqual(await run(302, '/done'), { url: 'https://api.example/done', h: { 'x-team': 'core' }, send: undefined })
+  assert.deepEqual((await run(307, '/v2')).send, { method: 'POST', body: '{}' })
+  assert.deepEqual(await run(303, 'https://cdn.example/x'), { url: 'https://cdn.example/x', h: {}, send: undefined })
+  await assert.rejects(run(308, 'https://evil.example/x'), /redirect to evil\.example refused: what it sends is for api\.example/)
+  assert.equal(seen.length, 1, 'never sent there')
 })

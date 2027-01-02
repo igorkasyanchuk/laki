@@ -4,7 +4,7 @@ import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 're
 import { api, bridge } from './api'
 import { act, ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { checkState, costSays, MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
-import { actionSlug, type Agent, AGENT_NAMES, EFFORTS, PERMS, AGENT_VARS, AGENTS, CHECK_STEPS, CHECKS_AT_ONCE, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
+import { actionSlug, MASK, type Agent, AGENT_NAMES, EFFORTS, PERMS, AGENT_VARS, AGENTS, CHECK_STEPS, CHECKS_AT_ONCE, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
 import { EffortPick, ModelPicker, PermPick, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
@@ -188,13 +188,45 @@ export type ProjectInfo = { slow?: number /* R363 */; cfgBad?: string[] /* C66 *
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
 // not yet. A name that isn't one yet (typing) is kept here and saved once it is: projectSet refuses the list otherwise
 // #6: Settings' own (every project's): its title and hint, and Import, which lists the agents' own servers to copy in
-export type McpFound = { agent: string; name: string; file: string; what: string; env: string[]; has: boolean }
+export type McpFound = { agent: string; name: string; file: string; what: string; env: string[]; headers?: string[]; has: boolean }
 export type McpLogs = { lines: string[]; running: boolean }
 export type McpShareStat = { fail?: { why: string; at: number } /* A345 */; hidden?: HiddenIn /* C55 */; running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number } // daemon/mcpShare.ts'
 export type McpShare = { logs: (name: string) => Promise<McpLogs>; stats: () => Promise<Record<string, McpShareStat>>; restart: (name: string) => Promise<unknown> }
 // a shared server's status (mcpShareStats, every 5 s while shown): running or not, its calls, failed ones, a call's mean
 const statText = (x: McpShareStat) => `${x.running ? 'Running' : 'Stopped'}${x.inFlight ? ` · ${x.inFlight} running now` : ''} · ${x.calls} call${x.calls === 1 ? '' : 's'}${x.errors ? ` · ${x.errors} failed` : ''}${x.ms !== undefined ? ` · ${x.ms} ms each` : ''}`
 const statTip = (x: McpShareStat) => (x.running ? `pid ${x.pid}, started ${ago(x.at)}` : "Not running: an agent's next call starts it (it stops after 30 minutes with no call)") + (x.last ? `; last call ${ago(x.last)}` : '') + (x.toolsChangedAt ? `; its tools changed ${ago(x.toolsChangedAt)}` : '')
+// C68: a URL server's sign-in: none, a Bearer token, or headers. Your own window has its value, as an env's, in dots; a masked view (a phone's, a browser's) an empty field that says it's kept, typed over to replace it
+const HEADER = /^[\w!#$%&'*+.^`|~-]{1,100}$/ // a name HTTP takes: another is said, never saved
+function McpAuth({ value = {}, onChange }: { value?: Record<string, string>; onChange: (h: Record<string, string>) => void }) {
+  const [rows, setRows] = useState(() => Object.entries(value))
+  const [kind, setKind] = useState(() => (!rows.length ? 'none' : rows.length === 1 && rows[0][0] === 'Authorization' && /^Bearer\b/.test(rows[0][1]) ? 'bearer' : 'headers'))
+  const put = (l: [string, string][]) => (setRows(l), onChange(Object.fromEntries(l.filter(([k]) => HEADER.test(k)))))
+  const set = (i: number, r: [string, string]) => put(rows.map((x, n) => (n === i ? r : x)))
+  const pick = (k: string) => (setKind(k), put(k === 'none' ? [] : k === 'bearer' ? [['Authorization', 'Bearer ']] : rows.length ? rows : [['X-API-Key', '']]))
+  const field = (v: string, label: string, to: (v: string) => void) => <input type="password" className="mono grow" autoComplete="off" spellCheck={false} aria-label={label} value={v.endsWith(MASK) ? '' : v} placeholder={v.endsWith(MASK) ? `${MASK} (type to replace it)` : label} onChange={e => to(e.target.value) /* its ends are trimmed as it's saved: here, no space could be typed (Basic …) */} />
+  return (
+    <>
+      <div className="row">
+        <select value={kind} aria-label="Auth" onChange={e => pick(e.target.value)}>
+          <option value="none">No auth, or its own sign-in</option>
+          <option value="bearer">Bearer token</option>
+          <option value="headers">Custom headers</option>
+        </select>
+        {kind === 'bearer' && rows[0] && field(rows[0][1].replace(/^Bearer\s*/, ''), 'Its token', v => put([['Authorization', `Bearer ${v.replace(/^\s*Bearer\s+/i, '') /* pasted with it */}`]]))}
+        {kind === 'headers' && <button type="button" onClick={() => setRows([...rows, ['', '']])}>Add a header</button>}
+      </div>
+      {kind === 'headers' && rows.map(([k, v], i) => (
+        <div key={i} className="row">
+          <input className="mono" value={k} aria-label="Header" placeholder="X-API-Key" spellCheck={false} onChange={e => set(i, [e.target.value.trim(), v.endsWith(MASK) ? '' : v])} />
+          {field(v, 'Its value', x => set(i, [k, x]))}
+          <IconButton icon="trash" title="Remove the header" onClick={() => put(rows.filter((_, n) => n !== i))} />
+        </div>
+      ))}
+      {rows.some(([k, v]) => (k || v) && !HEADER.test(k)) && <div className="warn small">A header's name is letters, digits and -: one with another name isn't saved</div>}
+      {rows.some(([, v]) => !v.replace(/^Bearer/, '').trim()) && <div className="warn small">One with no value isn't sent</div>}
+    </>
+  )
+}
 export function McpServers({ list = [], profiles, onChange, title = 'MCP servers', hint, onImport, share }: { list?: McpServer[]; profiles: { name: string; agent: string }[]; onChange: (l: McpServer[]) => void; title?: string; hint?: string; onImport?: { find: () => Promise<McpFound[]>; copy: (pick: string[]) => Promise<string[]> }; share?: McpShare }) {
   const logs = share?.logs
   const [st, setSt] = useState<Record<string, McpShareStat>>({})
@@ -227,9 +259,10 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
         <div key={keys.current[i]} className="setting-box mcp-server">
           <div className="row">
             <input value={s.name} aria-label="Name" placeholder="name" spellCheck={false} className={MCP_NAME.test(s.name) ? '' : 'bad'} onChange={e => set(i, { name: e.target.value.trim() })} />
-            <input className="mono grow" value={s.url ?? s.command ?? ''} aria-label="Command or URL" placeholder="npx -y @acme/mcp, or https://…" spellCheck={false} onChange={e => (v => set(i, /^https?:\/\//i.test(v) ? { url: v, command: undefined, args: undefined } : { command: v, url: undefined }))(e.target.value)} />
+            <input className="mono grow" value={s.url ?? s.command ?? ''} aria-label="Command or URL" placeholder="npx -y @acme/mcp, or https://…" spellCheck={false} onChange={e => (v => set(i, /^https?:\/\//i.test(v) ? { url: v, command: undefined, args: undefined } : { command: v, url: undefined }))(e.target.value) /* its headers stay while another URL is typed; a command's are never saved */} />
             <IconButton icon="trash" title="Remove" onClick={() => (keys.current.splice(i, 1), put(rows.filter((_, n) => n !== i)))} />
           </div>
+          {s.url && <McpAuth value={s.headers} onChange={headers => set(i, { headers })} />}
           {!s.url && npxLoose(s.command, s.args) && <div className="warn small">npx -y with no @version: it runs whatever that package is the day an agent starts. Pin one (package@1.2.3); New workspace asks first until you do</div>}
           {!s.url && (
             <>
@@ -309,7 +342,7 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
                 <input type="checkbox" disabled={f.has} checked={f.has || pick.includes(k)} onChange={e => setPick(l => (e.target.checked ? [...l, k] : l.filter(x => x !== k)))} />
                 <span className="grow">
                   <b>{f.name}</b> <span className="muted small">{AGENT_NAMES[f.agent as Agent] ?? f.agent} · {f.has ? 'here already' : f.file}</span>
-                  <div className="mono small muted">{f.what}{f.env.length ? ` · env ${f.env.join(', ')}` : ''}</div>
+                  <div className="mono small muted">{f.what}{f.env.length ? ` · env ${f.env.join(', ')}` : ''}{f.headers?.length ? ` · headers ${f.headers.join(', ')}` : ''}</div>
                 </span>
               </label>
             )

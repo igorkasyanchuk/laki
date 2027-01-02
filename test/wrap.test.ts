@@ -3,11 +3,12 @@
 // still deliver with them; a wrapped (sandbox-exec) tab reads its own and no sibling's
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wrapped tab's profile reads its own, no sibling's", { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
   const rig = await fresh(t)
@@ -189,4 +190,68 @@ test('R97: no macOS Keychain dialog from a sandbox: its services refused, the TL
     assert.equal(w.signal, null, 'it never waits on a window')
     assert.notEqual(w.status, 0, w.stderr)
   }
+})
+
+// F302: an extension's sandbox (wrap.ts extProfile, by the real sandbox-exec; extBwrapArgv's mounts in order)
+test('F302: an extension reads no key, sign-in or file of Laki’s but its own, and writes only its folder, the temp ones, its store and instances', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { extProfile } = await import('../src/shared/wrap.ts')
+  const root = tmp(t, 'ext-box')
+  const at = (...p: string[]) => join(realpathSync(root), ...p)
+  for (const d of ['home/.ssh', 'home/.config/gh', 'home/code', 'data/widget-data/a', 'data/widget-data/b', 'ext', 'tmp']) mkdirSync(at(d), { recursive: true })
+  for (const f of ['home/.ssh/id_rsa', 'home/.netrc', 'home/.config/gh/hosts.yml', 'home/code/x', 'data/daemon.json', 'data/widget-data/a.json', 'data/widget-data/b.json', 'data/widget-data/a/1.json', 'ext/widget.json']) writeFileSync(at(f), 'fake')
+  const w = (id: string) => at('data/widget-data', id)
+  const p = extProfile({ home: at('home'), data: at('data'), tmp: [at('tmp')], dir: at('ext'), store: w('a.kv.json'), write: [w('a')], read: [w('a.json')] })
+  const ok = (sh: string) => spawnSync('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, '/bin/sh', '-c', sh], { encoding: 'utf8', cwd: at('ext') }).status === 0
+  const reads = (f: string) => ok(`cat '${at(f)}'`)
+  const writes = (f: string) => ok(`echo x > '${at(f)}'`)
+  assert.deepEqual(['home/.ssh/id_rsa', 'home/.netrc', 'home/.config/gh/hosts.yml', 'data/daemon.json', 'data/widget-data/b.json'].filter(reads), [])
+  assert.deepEqual(['home/code/x', 'data/widget-data/a.json', 'data/widget-data/a/1.json', 'ext/widget.json'].filter(f => !reads(f)), [])
+  // its settings file says whether it's on, trusted and sandboxed: never its to write
+  assert.deepEqual(['home/code/x', 'home/new', 'home/.ssh/new', 'data/new', 'data/widget-data/a.json', 'data/widget-data/b.json', 'new'].filter(writes), [])
+  assert.deepEqual(['ext/new', 'tmp/new', 'data/widget-data/a.kv.json', 'data/widget-data/a.kv.json.lock', 'data/widget-data/a/2.json'].filter(f => !writes(f)), [])
+  assert.ok(ok(`mv '${w('a.kv.json.lock')}' '${w('a.kv.json')}' && echo y > /dev/null`), 'its store, renamed into place')
+  assert.ok(!ok(`mv '${w('a.json')}' '${w('a.json.x')}'`) && !ok(`ln -s '${at('home')}' '${w('b')}/l'`))
+  // what Laki opens by name outside the sandbox: no link in its place, made there or moved in, nor its folder swapped for one
+  for (const sh of [`ln -s '${at('home')}' '${w('a.kv.json.1')}'`, `ln -s '${at('home')}' '${at('tmp/l')}' && mv '${at('tmp/l')}' '${w('a.kv.json.2')}'`, `ln -s '${at('home')}' '${w('a')}/ws'`, `mv '${w('a')}' '${at('tmp/a')}'`, `rm -rf '${w('a')}'; ln -s '${at('home')}' '${w('a')}'`]) {
+    assert.ok(!ok(sh), sh)
+    assert.ok(lstatSync(w('a')).isDirectory(), sh)
+  }
+  // a folder of its own that holds the data folder or ~ opens neither again
+  // nor does macOS start anything for it: that would run outside
+  const label = `laki-test-box-${process.pid}`
+  writeFileSync(at('tmp/x.command'), `#!/bin/sh\ntouch '${at('tmp/opened')}'\n`, { mode: 0o755 })
+  const job = ok(`launchctl submit -l ${label} -- /usr/bin/true`)
+  if (job) spawnSync('launchctl', ['remove', label])
+  assert.ok(!job && !ok(`open -g '${at('tmp/x.command')}'`) && !existsSync(at('tmp/opened')), 'no job, no app')
+  const wide = extProfile({ home: at('home'), data: at('data'), tmp: [at('tmp')], dir: at(), store: w('a.kv.json'), write: [w('a')], read: [w('a.json')] })
+  const wok = (sh: string) => spawnSync('/usr/bin/sandbox-exec', [...wide.params, '-p', wide.text, '/bin/sh', '-c', sh], { encoding: 'utf8' }).status === 0
+  assert.ok(wok(`echo x > '${at('home/code/x')}'`))
+  assert.deepEqual([`cat '${at('data/daemon.json')}'`, `echo x > '${at('data/new')}'`, `echo x > '${w('b.json')}'`, `echo x > '${at('home/.ssh/new')}'`].filter(wok), [])
+})
+test('F302: an extension reaches no socket that signs in for you: in ~/.gnupg and ~/.ssh, launchd’s ssh-agent whatever $SSH_AUTH_SOCK says; another one it does', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { createServer } = await import('node:net')
+  const { extProfile } = await import('../src/shared/wrap.ts')
+  const d = `/private/tmp/lk-${process.pid}` // short: a socket's path is 103 characters at most
+  const launchd = `/private/tmp/com.apple.launchd.laki${process.pid}`
+  t.after(() => [d, launchd].forEach(x => rmSync(x, { recursive: true, force: true })))
+  for (const x of [launchd, ...['h/.gnupg', 'h/.ssh', 'h/code', 'data', 'ext'].map(x => join(d, x))]) mkdirSync(x, { recursive: true })
+  const at = [join(d, 'h/.gnupg/S.gpg-agent.ssh'), join(d, 'h/.ssh/mux'), join(launchd, 'Listeners'), join(d, 'h/code/app.sock')]
+  const servers = await Promise.all(at.map(p => new Promise<import('node:net').Server>(ok => (s => s.listen(p, () => ok(s)))(createServer(c => c.end('in'))))))
+  t.after(() => servers.forEach(s => s.close()))
+  const p = extProfile({ home: join(d, 'h'), data: join(d, 'data'), tmp: [join(d, 'ext')], dir: join(d, 'ext'), store: join(d, 'data/s'), write: [join(d, 'data/w')], read: [join(d, 'data/r')] })
+  const js = "const c=require('net').connect(process.argv[1]);c.on('data',d=>process.stdout.write(d)).on('error',e=>process.stdout.write(e.code))"
+  const said = (path: string) => new Promise<string>(ok => (c => { let o = ''; c.stdout.on('data', x => (o += x)); c.on('close', () => ok(o)) })(spawn('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, process.execPath, '-e', js, path], { stdio: ['ignore', 'pipe', 'ignore'] })))
+  assert.deepEqual(await Promise.all(at.map(said)), ['EPERM', 'EPERM', 'EPERM', 'in'])
+})
+test('F302: extBwrapArgv: the system read-only, the data folder emptied after the temp ones, its own bound back, secrets hidden last', async () => {
+  const { extBwrapArgv } = await import('../src/shared/wrap.ts')
+  const o = { home: '/h', data: '/tmp/d', ptySock: '/tmp/pty.sock', socks: ['/tmp/agent.sock', '/tmp/gone.sock'], tmp: ['/tmp'], dir: '/p/ext', store: '/tmp/d/widget-data/a.kv.json', write: ['/tmp/d/widget-data/a'], read: ['/tmp/d/widget-data/a.json'] }
+  const a = extBwrapArgv(o, p => ['/tmp/d', '/h/.ssh', '/h/.netrc', '/tmp/pty.sock', '/tmp/agent.sock'].includes(p))
+  assert.deepEqual(a, [
+    '--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind-try', '/tmp', '/tmp', '--bind-try', '/p/ext', '/p/ext', '--tmpfs', '/tmp/d',
+    '--ro-bind-try', '/tmp/d/widget-data/a.json', '/tmp/d/widget-data/a.json', '--bind-try', '/tmp/d/widget-data/a.kv.json', '/tmp/d/widget-data/a.kv.json',
+    '--bind-try', '/tmp/d/widget-data/a', '/tmp/d/widget-data/a', '--tmpfs', '/h/.ssh', '--ro-bind', '/dev/null', '/h/.netrc', '--ro-bind', '/dev/null', '/tmp/pty.sock', '--ro-bind', '/dev/null', '/tmp/agent.sock',
+  ])
+  const inside = extBwrapArgv({ ...o, dir: '/tmp/d/widgets/a' }, () => false) // one of Laki's own folder: bound back after the data folder is emptied
+  assert.ok(inside.lastIndexOf('/tmp/d/widgets/a') > inside.indexOf('/tmp/d/widget-data/a.json'))
 })

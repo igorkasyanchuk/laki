@@ -145,3 +145,16 @@ test("laki widget remix: a copy in Laki's folder, yours and off, with Laki AI of
   assert.ok(w.dir.endsWith('/widgets/my-links'))
   assert.match((await rig.cli('widget', 'remix')).err, /usage: laki widget remix <id> \[new-id\]/)
 })
+
+test('your own extension’s laki waits for a daemon that is busy a moment: it is not in a sandbox, and is never told so', async t => {
+  const rig = await world(t)
+  const { pid } = rig.info()
+  rig.env.LAKI_WIDGET = 'mine'
+  t.after(() => void delete rig.env.LAKI_WIDGET)
+  process.kill(pid, 'SIGSTOP')
+  const ran = rig.cli('ls', '--json')
+  await sleep(2500) // past a ping's 1.5 s
+  process.kill(pid, 'SIGCONT')
+  const r = await ran
+  assert.equal(r.code, 0, r.err)
+})

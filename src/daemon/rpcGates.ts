@@ -22,9 +22,11 @@ const agentSettingsNo = (p: Record<string, unknown>) => changes(p, k => !AGENT_S
 // never ends, a project's scripts, a scheduled task. A shell tab stays (the phone's own terminal: it's the user, signed in)
 const SCRIPT_KEYS = ['setup', 'teardown', 'suspend', 'resume', 'run', 'test', 'lint', 'format', 'deploy', 'ticket', 'check', 'actions', 'env', 'mcp'] // mcp: a server is a command agents run
 // a projectSet's config replaces the whole: a key left out clears it, an env value sent back masked (S3) is the one kept
+type Server = { name?: string; env?: Record<string, unknown>; headers?: Record<string, unknown> }
+const back = (env: object, was: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(env).map(([n, y]) => [n, y === MASK || y === `Bearer ${MASK}` ? was?.[n] : y]))
+const mcpBack = (s: Server, was?: Server) => ({ ...s, ...(s?.env && typeof s.env === 'object' && { env: back(s.env, was?.env) }), ...(s?.headers && typeof s.headers === 'object' && { headers: back(s.headers, was?.headers) }) })
 const norm = (k: string, v: unknown, cur: { env?: Record<string, unknown>; mcp?: unknown } | undefined): unknown => {
-  const back = (env: object, was: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(env).map(([n, y]) => [n, y === MASK ? was?.[n] : y]))
-  const x = typeof v === 'string' ? v.trim() || undefined : k === 'env' && v && typeof v === 'object' ? back(v, cur?.env) : k === 'mcp' && Array.isArray(v) ? v.map(s => (s?.env && typeof s.env === 'object' ? { ...s, env: back(s.env, (cur?.mcp as { name?: string; env?: Record<string, unknown> }[] | undefined)?.find(c => c?.name === s.name)?.env) } : s)) : (v ?? undefined)
+  const x = typeof v === 'string' ? v.trim() || undefined : k === 'env' && v && typeof v === 'object' ? back(v, cur?.env) : k === 'mcp' && Array.isArray(v) ? v.map(s => mcpBack(s, (cur?.mcp as Server[] | undefined)?.find(c => c?.name === s?.name))) : (v ?? undefined)
   return x && typeof x === 'object' && !Object.keys(x).length ? undefined : x // none and empty alike
 }
 const scriptsChange = (p: Params) => (c => !!c && typeof c === 'object' && (cur => SCRIPT_KEYS.some(k => JSON.stringify(norm(k, (Object.entries(c).find(([x]) => x === k) ?? [])[1], cur)) !== JSON.stringify(norm(k, cur?.[k], cur))))((core.state.projects.find(x => x.id === p.id) as any)?.config))(p?.config)

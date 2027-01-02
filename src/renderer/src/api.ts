@@ -231,6 +231,9 @@ async function pinNeed(token: string): Promise<{ need: boolean; left?: number; t
 }
 
 class Api {
+  constructor() {
+    this.call = this.call.bind(this) as typeof this.call // handed on by itself too: addProject(api.call, …), useAskPop, Forward
+  }
   private last: Record<string, unknown> | null = null // P2: the last whole view, a patch's base (a new socket's first state replaces it)
   private ws: WebSocket | null = null
   private seq = 0

@@ -68,6 +68,23 @@ Each extension's card (Settings › Extensions, its page) has *Data*: pick where
 | *URL* (`{ "kind": "url", "url": "https://…" }`) | an http(s) address, read every `every` minutes (30 s, 16 MB): a public JSON API needs no fetch. `localhost`, `127.0.0.1` or `[::1]` reaches your own service on this Mac (no redirects followed); any other host must be https on the internet, never your network, and its redirects (5 at most) too |
 | *AI* (`{ "kind": "ai", "prompt": "…", "tools": "mcp__slack" }`) | an agent finds it and sums it up, every hour unless `every` says (15 minutes at least: each run costs, and its page says how much today, with a limit a day if you set one; 10 minutes a run) |
 
+A *URL* can ask an API that wants a token, with no script: `method` (`GET`, or `POST` with a `body`, 64 KB), `headers` (16 at most) and `pick`, the part of its JSON
+answer to keep, by path (a word or a number alone comes as `{ "value" }`):
+
+```json
+"config": { "api_key": { "type": "secret", "label": "Linear API key", "required": true } },
+"source": {
+  "kind": "url", "method": "POST", "url": "https://api.linear.app/graphql",
+  "headers": { "Authorization": "{{config.api_key}}" },
+  "body": "{\"query\":\"{ viewer { assignedIssues { nodes { title url } } } }\"}",
+  "pick": "data.viewer.assignedIssues.nodes"
+}
+```
+
+A secret setting goes in a header only, never in the URL or the body, and a token written out in a header is refused. Your headers go to that host alone: a
+redirect to another one drops them, and one that would send the body there is refused. Before it's turned on, the sheet names the address, the method and the headers,
+never their values.
+
 `"schema"` (a JSON Schema for an object or a list) says what the agent's answer has to be: `{ "kind": "ai", "prompt": "…",
 "schema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } }`. The agent is told
 it, and an answer that doesn't match (an apology, a renamed field) isn't kept: the last data stays, the error names where it
@@ -1126,12 +1143,12 @@ and commit it. Folders and one-file extensions both work.
   folder (`["last.txt", "cache/"]`): those aren't what it's trusted as, so writing them keeps it on (an extension in
   Laki's own folder too: any other file under it, a `lib/` its script imports included, asks again when it changes). `.DS_Store`,
   `__pycache__/`, `*.pyc` and `node_modules/` never count; a script it runs, an executable and widget.json always do.
-  Better still, keep it in `$LAKI_WIDGET_FILE`, outside the repo.
+  Better still, keep it in [its own store](#its-own-store), outside the repo.
 - **Off again when it changes.** Any change to its files in the repo (a pull, a branch switched in the project's
   folder, a new file an agent drops there) turns it off and marks it *changed*: its streams and agents stop, its tools'
   *Always* go, and you get a toast and a notification naming the files that changed. Its page says what changed;
   turning it on shows you again.
-- **Its state goes elsewhere.** An extension writes what it keeps to `$LAKI_WIDGET_FILE` (or a file the repo
+- **Its state goes elsewhere.** An extension writes what it keeps to [its own store](#its-own-store) (or a file the repo
   gitignores), never next to its code: a file it writes there that the repo doesn't ignore is a change, and turns it
   off after its first run.
 - **Only in its project.** It shows in the sidebar, the bars, the panel, the rows, the rail and the foot only while a
@@ -1145,6 +1162,33 @@ and commit it. Folders and one-file extensions both work.
   off until you look.
 - It's read from the project's own folder: a branch's change to `.laki/extensions` in a worktree shows once it reaches
   that folder. A project on an SSH host isn't read.
+
+## Install, update, export
+
+Somebody else's extension, from Settings › Extensions › *New ▾* › *Install…*, or:
+
+```bash
+laki widget install acme/laki-triage            # GitHub, its default branch
+laki widget install acme/tools#v1.4.0:ext/triage  # a tag, branch or whole commit, and a folder of the repo
+laki widget install https://git.example.com/team/triage.git
+laki widget install ~/Downloads/triage.laki-ext.tgz
+laki widget update triage                       # or --all: the newest commit of its ref
+laki widget export triage [--out <file>]        # one bundle, in Downloads
+```
+
+- **Off until you look.** It's someone else's code and would run as you, so it lands off, in Laki's own folder, and its first
+  *Turn on* shows what it runs, as a repo's does ([Share with your team](#share-with-your-team)): its files, commands and events.
+  Any change to them turns it off again. Nothing of the repo runs as it's installed (no hook, filter or submodule).
+- **Update** (its page's *Manage ▾* › *Check for update*) puts the new version in. When what it runs changed it goes off, and the
+  sheet starts with the diff since your last yes. Its settings, data, secrets and what its `state` names stay; *Undo* brings the version before back. Changes you made
+  to its files by hand go with the old version: *Remix* it to keep your own (a copy keeps the sandbox on; its page turns it off).
+  What its `state` names stays, unless the new version brings a file of that name.
+- **Export** (*Manage ▾* › *Export bundle…*) makes `<id>.laki-ext.tgz`: its folder's files, without its settings, data and secrets, a
+  secret's default in widget.json, hidden files (`.git`, `.env`), `node_modules` and what its `state` names. A file with one of its
+  secrets' values in it is refused, by name.
+- Refused: a link out of its folder (any link in a bundle), over 2,000 files or 16 MB, a URL with a password or a query, anything but https. A
+  private repo is read with your own git credentials. One-file extensions: copy the file.
+- Only you install, update or export: an agent is refused.
 
 ## Managing them
 
@@ -1175,9 +1219,25 @@ and commit it. Folders and one-file extensions both work.
   in a tab, an MCP client outside Laki) turns it off, and its network access with it, when what it runs changes (its
   commands would run outside that agent's sandbox). They never delete one.
 
+## Its sandbox
+
+A repo's extension, an installed one and one an agent linked run in a sandbox (macOS's `sandbox-exec`, `bwrap` on Linux): their fetch, actions, gates, tools, stream
+and terminals. Yours don't, unless you turn *Sandbox* on for one (its page's settings).
+
+- **Shut**: your keys and sign-ins (`~/.ssh` and your ssh-agent, `~/.aws`, `~/.kube`, `~/.gnupg`, `~/.netrc`, `~/.npmrc`, the Keychain's files, cloud CLIs'), this Mac's secret-looking variables but the ones its `needs.env` names, browsers' data, the
+  agents' own settings, and Laki's data folder but for the extension's own files and the workspace it runs for. A *File* source is read from inside it too. So `$LAKI_CLI` and `laki …` don't work from inside: they need Laki's token.
+- **Written**: its folder (a one-file one: its file), the temp folders, its store (`store` in a script, `$LAKI_WIDGET_KV`) and its workspaces' files. Nothing else, a workspace's code neither:
+  an action that changes that needs *Sandbox* off. `$LAKI_WIDGET_FILE` is there to read.
+- **gh**: say `"needs": { "bins": ["gh"] }` and it gets your sign-in as `GH_TOKEN` (the sheet says so). Any other token: a secret setting of its own.
+- **Other apps**: `open`, `osascript` and `launchctl` start or drive nothing from inside, as that would run outside. A link: give the action an `"open"` in its JSON.
+  Docker's socket is still there: a script that may use Docker can reach past the sandbox.
+- **The network** is as it was: this stops a script reading your keys, not sending what it can read.
+- One it stops says what it couldn't reach. *Sandbox* off is yours alone, asked first for someone else's code. No `sandbox-exec` or `bwrap` there: it doesn't run until you
+  install it or turn Sandbox off. On Linux a script's `store.set` fails inside it, for one that isn't per workspace.
+
 ## Safety
 
-- A fetch and an action are shell commands on your Mac, like a script you run: only turn on what you trust. One that
+- A fetch and an action are shell commands on your Mac, like a script you run: only turn on what you trust. Someone else's run in [a sandbox](#its-sandbox). One that
   Laki AI wrote is saved off.
 - One that's off runs nothing from its page (its preview): its actions, `do` buttons, links, copy and
   dialogs do nothing until you turn it on; a toast says so.

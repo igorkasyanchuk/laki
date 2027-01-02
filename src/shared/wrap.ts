@@ -156,6 +156,38 @@ export function mcpProfile(o: { home: string; data: string; ptySock?: string }):
   const text = ['(version 1)', '(allow default)', ...OWN_SIGNALS, NO_DIALOG, `(deny file-read-data ${data})`, `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`, `(deny network-outbound (remote unix-socket ${data}))`, ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []), ''].join('\n')
   return { text, params }
 }
+// F302: an extension's commands (daemon/widgetBox.ts): mcpProfile's reads, and its writes too: only its folder (dir), the temp
+// folders, its store (a prefix: its lock and the file it's renamed from sit beside it) and its instances (write). The data folder after
+// the temp ones, as it may be in one (a rig's), then what's its own there read back: dir only when it's in there (one that
+// holds the data folder or ~ would open them again). Laki opens its store and instances by name, outside the sandbox: no link
+// may take their place, nor its instances' folder be swapped for one. What macOS would start for it starts outside: no job of launchd's,
+// no app opened (open), none driven (osascript). socks: unix sockets it never reaches (your ssh-agent's)
+export type ExtBox = { home: string; data: string; ptySock?: string; socks?: string[]; tmp: string[]; dir: string; store: string; write: string[]; read: string[] }
+// a socket in a folder it can't read is still reached by its path: gpg-agent's in ~/.gnupg, ssh's open connections in ~/.ssh; launchd's ssh-agent
+// too when $SSH_AUTH_SOCK names another
+const LAUNCHD_SSH = '(deny network-outbound (remote unix-socket (path-regex #"^/private/(tmp|var/run)/com\\.apple\\.launchd\\.")))'
+const inData = (o: ExtBox) => o.dir.startsWith(`${o.data}/`)
+export function extProfile(o: ExtBox): { text: string; params: string[] } {
+  const params: string[] = []
+  const ref = (path: string, kind: 'subpath' | 'literal' | 'path-literal' | 'prefix' = 'subpath') => (k => (params.push('-D', `${k}=${path}`), `(${kind} (param "${k}"))`))(`P${params.length / 2}`)
+  const h = (rel: string) => `${o.home.replace(/\/+$/, '')}/${rel}`
+  const reads = [...SECRET_HOME, ...SECRET_FILES, ...Object.values(AGENT_WRITES).flat()].map(rel => ref(h(rel), kindOf(rel)))
+  const data = ref(o.data)
+  const its = [ref(o.store, 'prefix'), ...o.write.map(p => ref(p))].join('\n  ')
+  const own = `${inData(o) ? `${ref(o.dir)}\n  ` : ''}${its}`
+  const dev = '(literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (literal "/dev/ptmx")\n  (regex #"^/dev/tty") (regex #"^/dev/fd/")'
+  const text = [
+    '(version 1)', '(allow default)', ...OWN_SIGNALS, NO_DIALOG,
+    '(deny job-creation)', '(deny lsopen)', '(deny appleevent-send)',
+    '(deny file-write*)', `(allow file-write*\n  ${[...o.tmp, ...(inData(o) ? [] : [o.dir])].map(p => ref(p)).join('\n  ')}\n  ${dev})`, `(deny file-write* ${data})`,
+    `(deny file-write*\n  ${reads.join('\n  ')})`, `(allow file-write*\n  ${own})`,
+    ...o.write.map(p => `(deny file-write* ${ref(p, 'literal')})`), `(deny file-write-create (require-all (vnode-type SYMLINK) (require-any\n  ${its})))`,
+    `(deny file-read-data ${data})`, `(allow file-read-data\n  ${own}\n  ${o.read.map(p => ref(p)).join('\n  ')})`,
+    `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`,
+    `(deny network-outbound (remote unix-socket ${data}))`, LAUNCHD_SSH, ...[...SECRET_HOME, ...Object.values(AGENT_WRITES).flat()].filter(rel => kindOf(rel) === 'subpath').map(rel => `(deny network-outbound (remote unix-socket ${ref(h(rel))}))`), ...[o.ptySock, ...(o.socks ?? [])].flatMap(s => (s ? [`(deny network-outbound (remote unix-socket ${ref(s, 'path-literal')}))`] : [])), '',
+  ].join('\n')
+  return { text, params }
+}
 // S13: the Linux wrapper (a profile's wrap there): bubblewrap's arguments for the same rules, its mounts in order (a
 // later one on top): the system read-only, a fresh /dev and /proc (its own processes only: --unshare-pid); Laki's data
 // folder emptied (a tmpfs), then what it reads of it bound back read-only; what it writes bound writable (the worktree,
@@ -210,6 +242,22 @@ export function mcpBwrapArgv(o: { home: string; data: string; ptySock?: string }
     ...(there(data) ? ['--tmpfs', data] : []),
     ...hide.filter(rel => there(h(rel))).flatMap(rel => (kindOf(rel) === 'literal' ? ['--ro-bind', '/dev/null', h(rel)] : ['--tmpfs', h(rel)])),
     ...(pty ? ['--ro-bind', '/dev/null', pty] : []),
+  ]
+}
+// F302: extProfile's rules under bubblewrap: the system read-only, the temp folders writable, the data folder emptied, then its own there
+// bound back (only what's there: a mount needs its point), then every secret hidden as mcpBwrapArgv hides them
+export function extBwrapArgv(o: ExtBox, there: (path: string) => boolean = () => true): string[] {
+  const h = (rel: string) => `${o.home.replace(/\/+$/, '')}/${rel}`
+  const hide = [...new Set([...SECRET_HOME, ...LINUX_SECRET_HOME, ...SECRET_FILES, ...Object.values(AGENT_WRITES).flat()])]
+  const socks = [o.ptySock, ...(o.socks ?? [])].filter((s): s is string => !!s && there(s) && !s.startsWith(`${o.data}/`))
+  return [
+    ...['--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'],
+    ...[...o.tmp, ...(inData(o) ? [] : [o.dir])].flatMap(p => ['--bind-try', p, p]),
+    ...(there(o.data) ? ['--tmpfs', o.data] : []),
+    ...o.read.flatMap(p => ['--ro-bind-try', p, p]),
+    ...[...(inData(o) ? [o.dir] : []), o.store, ...o.write].flatMap(p => ['--bind-try', p, p]),
+    ...hide.filter(rel => there(h(rel))).flatMap(rel => (kindOf(rel) === 'literal' ? ['--ro-bind', '/dev/null', h(rel)] : ['--tmpfs', h(rel)])),
+    ...socks.flatMap(s => ['--ro-bind', '/dev/null', s]),
   ]
 }
 // a refused write in what a wrapped tab printed: the path, when the line says Operation not permitted (macOS's EPERM)

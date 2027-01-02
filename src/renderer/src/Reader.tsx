@@ -21,7 +21,7 @@ import type { PeekKind, PeekText } from './peek'
 import { TurnFiles } from './TurnFiles'
 import { landed, type OnWay, wayWords, workOf, workWords } from './readerTurns'
 import { ReadBar, ReadStart, readStore } from './ReaderBar'
-import { holdAt, joinTail, letGo, readAt, readKeep, readPlaces, rowKey } from './places'
+import { blocksIn, holdAt, joinTail, letGo, newFrom, newIn, readAt, readKeep, readPlaces, rowKey, type SeenAt, seenOf, seenPlaces } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
@@ -215,8 +215,34 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const pin = (on: boolean) => {
     if (on === pinned.current) return
     pinned.current = on
+    if (on) sinceOff()
+    else (left.current = undefined), (due.current = 0) // U376: you went up yourself: no jump to what's new as you come back
     setAway(on ? null : leftAt(said ?? [], (said?.length ?? 0) + earlier))
   }
+  // U376: where what came while you were away begins, its New line on it till you reach the end or send; left: what you had
+  // seen as the window went away with this chat at its end
+  const since = useRef<HTMLElement>(undefined), left = useRef<SeenAt>(undefined)
+  const sinceOff = () => (since.current?.removeAttribute('data-since'), (since.current = undefined))
+  const openNew = (was: SeenAt | undefined) => {
+    const { said, earlier } = readNow.current, s = scroll.current
+    const at = s && said && newFrom(was, said, earlier)
+    const el = at && newIn(s, at)
+    if (!el) return false
+    cancelAnimationFrame(glide.current.frame), (glide.current.frame = 0)
+    sinceOff(), (since.current = el), (el.dataset.since = '')
+    ;(pinned.current = false), setAway(leftAt(said, said.length + earlier)), holdAt(s, el, 72 /* under the glass head */)
+    return true
+  }
+  const seenNow = () => (({ said, earlier }) => said && seenOf(said, earlier, blocksIn(scroll.current?.querySelector(`.rd-agent[data-i="${said.length - 1}"]`))))(readNow.current)
+  const due = useRef(0) // back at the window: what its read brings counts as come meanwhile till then
+  useEffect(() => {
+    const out = () => void (pinned.current && (!left.current || due.current) && (document.hidden || !document.hasFocus()) && ((left.current = seenNow()), (due.current = 0))) // focus in a frame of the page's: still here
+    const back = () => !document.hidden && left.current && (openNew(left.current) ? (left.current = undefined) : (due.current = Date.now() + 3000))
+    addEventListener('blur', out)
+    addEventListener('focus', back)
+    document.addEventListener('visibilitychange', out)
+    return () => (removeEventListener('blur', out), removeEventListener('focus', back), document.removeEventListener('visibilitychange', out))
+  }, [tab.id])
   // #8: the list of your prompts by the ▲▼ (PromptPeek): opened by a hover (hover), or its button (typed: its search
   // has the keys); a pick scrolls there and outlines it
   const [peek, setPeek] = useState<false | 'hover' | 'typed'>(false)
@@ -304,7 +330,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     // the first that starts in the frame's upper half (what's above it may be another height next time), else the one across it
     const all = [...s.querySelectorAll<HTMLElement>('[data-i]')].map(el => ({ el, y: el.getBoundingClientRect().top - top }))
     const el = (all.find(x => x.y >= 0 && x.y < s.clientHeight / 2) ?? all.findLast(x => x.y < 0))?.el
-    readKeep(tab.id, pinned.current, el && { i: Number(el.dataset.i), off: el.getBoundingClientRect().top - top }, { said, ...now })
+    readKeep(tab.id, pinned.current, el && { i: Number(el.dataset.i), off: el.getBoundingClientRect().top - top }, { said, ...now }, (due.current ? undefined : left.current) ?? seenNow())
+    ;(left.current = undefined), (due.current = 0)
   }, [tab.id])
   useLayoutEffect(() => {
     const s = scroll.current
@@ -315,6 +342,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       const p = jump || jumps.has(tab.id) ? undefined : readPlaces.get(tab.id) // a search's message goes first
       const el = s.querySelector<HTMLElement>(`[data-i="${readAt(p, said, earlier)}"]`)
       if (p && el) return (pinned.current = false), setAway(p.left), holdAt(s, el, p.off)
+      if (!jump && !jumps.has(tab.id) && openNew(seenPlaces.get(tab.id))) return
+    }
+    if (left.current && due.current) {
+      const was = left.current
+      if (Date.now() > due.current || openNew(was)) (left.current = undefined), (due.current = 0)
+      if (!pinned.current) return
     }
     if (!s || !pinned.current) return
     toEnd(s, tab.status === 'running')
@@ -443,7 +476,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const quickReply = (words: string, reply: string, now: boolean) => {
     const msg = [quoteOf(words), reply].filter(Boolean).join('\n\n')
     const put = () => (setText(v => [v.trimEnd(), msg].filter(Boolean).join('\n\n')), box.current?.focus())
-    if (now) sendsToEnd(look) && pin(true), void api.send(tab.id, msg).catch(() => (setText(v => unsentInto(msg, v)), box.current?.focus()))
+    if (now) sinceOff(), sendsToEnd(look) && pin(true), void api.send(tab.id, msg).catch(() => (setText(v => unsentInto(msg, v)), box.current?.focus()))
     else put()
   }
   const reply = (who: 'you' | 'agent', words: string) => setRe(replyTo(who, words)) // Reply on a message: the strip over the box; the bar focuses it
@@ -463,6 +496,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     setText('')
     if (to) setRe('')
     setImgs([])
+    sinceOff()
     if (sendsToEnd(look)) pin(true)
     const words = withMentions(t, api.mentions?.(tab) ?? []) // a line for each @ it names
     const msg = withReply(to, withImages(words, was))

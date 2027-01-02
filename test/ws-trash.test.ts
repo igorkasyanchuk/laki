@@ -474,6 +474,71 @@ test('two archives or deletes of a workspace at once: the second is refused, the
   }
 })
 
+// R385: what slows git here: a hook of the repo's own, a second before each ref it writes while <repo>/.git/slow is there
+const slowRefs = (repo: string) => {
+  const slow = join(repo, '.git', 'slow')
+  mkdirSync(join(repo, '.git', 'hooks'), { recursive: true })
+  writeFileSync(join(repo, '.git', 'hooks', 'reference-transaction'), `#!/bin/sh\n[ "$1" = prepared ] && [ -e '${slow}' ] && sleep 1\nexit 0\n`, { mode: 0o755 })
+  return (on: boolean) => (on ? writeFileSync(slow, '') : rmSync(slow, { force: true }))
+}
+
+test('R385: an archived workspace is not restored while it is being deleted: its files are in the trash, and come back', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'race' })
+  writeFileSync(join(ws.path, 'mine.txt'), 'only here\n')
+  await rig.rpc('wsArchive', { id: ws.id })
+  const slow = slowRefs(rig.repo)
+  slow(true)
+  const going = rig.rpc('wsRm', { id: ws.id })
+  await new Promise(ok => setTimeout(ok, 400))
+  await assert.rejects(rig.rpc('wsRestore', { id: ws.id }), /race is being archived or deleted already/)
+  assert.ok(!existsSync(ws.path), 'nothing made')
+  const r = await going
+  slow(false)
+  assert.equal(r.trashed, true)
+  await rig.rpc('wsTrashRestore', { id: ws.id })
+  assert.equal(readFileSync(join(ws.path, 'mine.txt'), 'utf8'), 'only here\n')
+})
+
+test('R385: one being restored from the trash stays there till it is back: Delete says so, Delete all and the days leave it', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'coming' })
+  writeFileSync(join(ws.path, 'mine.txt'), 'only here\n')
+  await rig.rpc('wsRm', { id: ws.id })
+  execFileSync('git', ['-C', rig.repo, 'branch', '-D', ws.branch], { stdio: 'pipe' }) // made again first: a ref written
+  const slow = slowRefs(rig.repo)
+  slow(true)
+  const going = rig.rpc('wsTrashRestore', { id: ws.id })
+  await new Promise(ok => setTimeout(ok, 400))
+  await assert.rejects(rig.rpc('wsTrashRm', { id: ws.id }), /coming is being restored right now/)
+  assert.equal(await rig.rpc('wsTrashRm', { all: true }), 0)
+  await rig.rpc('wsTrashTidy', { now: Date.now() + 31 * 86400e3 })
+  assert.ok(hasRef(rig.repo, `refs/laki/trash/${ws.id}`), 'its files are still there')
+  slow(false)
+  await going
+  assert.equal(readFileSync(join(ws.path, 'mine.txt'), 'utf8'), 'only here\n')
+  assert.deepEqual(await rig.rpc('wsTrashList'), [])
+})
+
+test('R385: the trash’s record is on disk before the folder goes; not restored from there till the delete is over', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const torn = join(rig.home, 'r385-torn')
+  await rig.rpc('projectSet', { id: p.id, config: { teardown: `touch '${torn}'; sleep 1.5` } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'slow' })
+  writeFileSync(join(ws.path, 'mine.txt'), 'only here\n')
+  const going = rig.rpc('wsRm', { id: ws.id })
+  await until(() => existsSync(torn), 'its teardown runs')
+  const disk = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8'))
+  assert.deepEqual([disk.wsTrash?.map((r: { id: string }) => r.id), existsSync(join(ws.path, 'mine.txt'))], [[ws.id], true])
+  await assert.rejects(rig.rpc('wsTrashRestore', { id: ws.id }), /slow is being archived or deleted already/)
+  await going
+  await rig.rpc('wsTrashRestore', { id: ws.id })
+  assert.equal(readFileSync(join(ws.path, 'mine.txt'), 'utf8'), 'only here\n')
+})
+
 test('an archive refused once its tabs were stopped starts again what ran, never a setup or a script that had ended', async t => {
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

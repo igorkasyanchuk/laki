@@ -10,7 +10,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { dirname, join } from 'node:path'
-import { backOf, feedName, proxyOf, proxyWhy, RELEASES, type Release, releaseFor, releaseOf, UPDATE_EVERY, type UpdateState, verdict } from '../shared/update.ts'
+import { backOf, backSteps, feedName, proxyOf, proxyWhy, RELEASES, type Release, releaseFor, releaseOf, UPDATE_EVERY, type UpdateState, verdict } from '../shared/update.ts'
 import type { UpdateProxy } from '../shared/update.ts'
 import { localFeed } from './updateFeed.ts'
 import { appImageBack, appImageGet, appImageOf, appImageSwap, appImageTidy, backWhy, keptOf } from './appimage.ts'
@@ -249,13 +249,25 @@ export function updater(send: (s: UpdateState) => void) {
   }
   async function back(): Promise<string> {
     if (linux) {
-      const f = appImage()
-      const why = f ? appImageBack(f, app.getVersion(), keptLinux()) : 'Going back is for an AppImage Laki updated'
+      const f = appImage(), v = app.getVersion()
+      const why = f ? backWhy(v, keptOf(f, keptLinux())) : 'Going back is for an AppImage Laki updated'
       if (why) return set({ back: undefined }), why
-      keep({ pass: app.getVersion() }) // the version it leaves: not offered again until a newer one
-      await stopForBack().catch(() => false) // R257: the data you picked goes in now, not at some later stop
-      relaunch(f!)
-      return ''
+      // R384: the Mac's order (backSteps): the daemon stopped first, the data you picked in (R257); one that won't stop: nothing swapped
+      return (
+        (await backSteps({
+          stop: stopForBack,
+          undo: () => {},
+          swap: () => {
+            try {
+              return appImageBack(f!, v, keptLinux())
+            } catch (e) {
+              return `Couldn't go back: ${(e as Error).message}`
+            }
+          },
+          note: () => keep({ pass: v }), // the version it leaves: not offered again until a newer one
+          relaunch: () => relaunch(f!),
+        })) ?? ''
+      )
     }
     const why = await goBack(v => keep({ pass: v }))
     if (why) set({ back: undefined })

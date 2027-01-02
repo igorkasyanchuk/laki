@@ -8,9 +8,10 @@ import { execFileSync } from 'node:child_process'
 import { actionCmd, gateOf, globMatch, needsOf } from '../shared/widgetSchema.ts'
 import { hasScript } from '../shared/widget.ts'
 import { termsOf } from '../shared/widgetUi.ts'
-import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
+import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, optionsOf, originOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
 import { gatesOf } from './widgetEvents.ts'
 import { envWords } from './widgetEnv.ts'
+import { boxSaid } from './widgetBox.ts'
 import { sinceOf } from './widgetSince.ts'
 import { sinceSays } from '../shared/widgetChanges.ts'
 import { localUrl } from './netAddr.ts'
@@ -31,17 +32,21 @@ export function widgetWhat(id: string) {
   const [runs, code]: [string, string?] =
     src.kind === 'static' ? ['runs nothing: its data is typed in']
     : src.kind === 'file' ? ['reads this file', src.path]
-    : src.kind === 'url' ? [localUrl((src.url ?? '').replace(/\{\{[^{}]*\}\}/g, '0')) ? /* a setting's {{…}} as a stand-in: the host as written */ 'fetches this URL, a service on this Mac' : 'fetches this URL', src.url]
+    : src.kind === 'url' ? [localUrl((src.url ?? '').replace(/\{\{[^{}]*\}\}/g, '0')) ? /* a setting's {{…}} as a stand-in: the host as written */ 'fetches this URL, a service on this Mac' : 'fetches this URL', [`${src.method ? `${src.method} ` : ''}${src.url ?? ''}`, src.body && `\n${src.body.length > 1500 ? `${src.body.slice(0, 1500)}…` : src.body}`].filter(Boolean).join('\n')]
     : src.kind === 'ai' ? [`asks an agent this${src.tools ? `, with ${src.tools.replace(/[`*_[\]]/g, '')}` : ''}`, [src.prompt && src.prompt.length > 1500 ? `${src.prompt.slice(0, 1500)}…` : src.prompt, src.schema && (t => `Its answer: ${t.length > 1500 ? `${t.slice(0, 1500)}…` : t}`)(JSON.stringify(src.schema))].filter(Boolean).join('\n')]
     : fetch ? [`runs this${w.m.stream ? ' and keeps it running' : ''}`, fetch]
     : ['runs nothing (no fetch)']
+  // F301: what goes with it, by name: a header's value never, a secret setting it fills in by the setting's
+  const heads = src.kind === 'url' ? Object.keys(src.headers ?? {}) : []
+  const secret = heads.length ? optionsOf(w).filter(o => o.type === 'secret' && heads.some(h => new RegExp(`config\\.${o.key}\\b`).test(src.headers![h]))).map(o => o.label || o.key) : []
+  const sends = heads.length ? `\n\nIt sends these headers with it: ${heads.join(', ')}${secret.length ? `, with your secret ${secret.join(', ')}` : ''}.` : ''
   const fence = '`'.repeat(Math.max(3, ...[...(code ?? '').matchAll(/`+/g)].map(m => m[0].length + 1))) // longer than any run in it
   const events = Object.keys(w.m.on ?? {}).map(e => `\`${e.replace(/`/g, '')}\``) // its actions run on these, unclicked
   const holds = [...new Set(gatesOf(w).flatMap(([, a]) => gateOf(a)))] // its gates: it can hold these
   const terms = [...new Set(termsOf(w.m.ui).map(e => e.run))] // K1: what its terminals run as a window shows them
-  const text = `It ${runs}${code ? `:\n\n${fence}\n${code}\n${fence}` : '.'}${events.length ? `\n\nThese events run its actions too: ${events.join(', ')}.` : ''}${terms.length ? `\n\nIts terminals run these while a window shows them:\n\n${(f => `${f}\n${terms.join('\n')}\n${f}`)('`'.repeat(Math.max(3, ...[...terms.join('\n').matchAll(/`+/g)].map(m => m[0].length + 1))))}` : ''}${holds.some(g => g !== 'tool') ? `\n\nIt can hold a workspace's ${holds.filter(g => g !== 'tool').join(', ')}: its gate runs before each.` : ''}${holds.includes('tool') ? "\n\nIt sees each tool call Claude makes in a workspace, before it runs (the command, the file and what it writes): it can refuse it, or change it, which Claude then asks you about." : ''}${shown?.text ?? ''}`
+  const text = `It ${runs}${code ? `:\n\n${fence}\n${code}\n${fence}` : '.'}${sends}${events.length ? `\n\nThese events run its actions too: ${events.join(', ')}.` : ''}${terms.length ? `\n\nIts terminals run these while a window shows them:\n\n${(f => `${f}\n${terms.join('\n')}\n${f}`)('`'.repeat(Math.max(3, ...[...terms.join('\n').matchAll(/`+/g)].map(m => m[0].length + 1))))}` : ''}${holds.some(g => g !== 'tool') ? `\n\nIt can hold a workspace's ${holds.filter(g => g !== 'tool').join(', ')}: its gate runs before each.` : ''}${holds.includes('tool') ? "\n\nIt sees each tool call Claude makes in a workspace, before it runs (the command, the file and what it writes): it can refuse it, or change it, which Claude then asks you about." : ''}${shown?.text ?? ''}`
   const since = guarded(w) ? sinceOf(w) : undefined // S113: since your last yes, says: in words
-  return { ...(since && { since: { ...since, says: sinceSays(since) } }), name: w.m.name || w.id, on: onOf(w), text: text + envWords(w), hash, ...(shown?.cut.length && { cut: shown.cut }) }
+  return { ...(since && { since: { ...since, says: sinceSays(since) } }), name: w.m.name || w.id, on: onOf(w), text: text + envWords(w) + boxSaid(w), hash, ...(shown?.cut.length && { cut: shown.cut }) }
 }
 
 // a file of its folder: its bytes, none of one linked out of it
@@ -168,6 +173,8 @@ const filesUnder = (d: string, max = 500, skip: string[] = [], keep: string[] = 
   walk('', new Set())
   return out
 }
+// F300: an extension's files to share: as its hash has them, so nothing hidden, no node_modules, nothing it writes
+export const shareNames = (w: Entry, max: number) => filesUnder(w.dir, max, [...STATE, ...stateOf(w.m)], ['widget.json', w.m.script ?? '', ...cmdNames(w.m).filter(n => SCRIPT.test(n))])
 // a repo's extension, what trusting it covers (#4): every file under its folder, what git tracks, what it doesn't and
 // what the repo ignores (git ls-files --stage and --others --directory: a submodule (a gitlink) and an untracked folder,
 // a nested repo too, walked file by file), but its state: what widget.json's "state" names (globs, relative to its
@@ -194,6 +201,8 @@ function stateHas(globs: string[], n: string, dir = false) {
   const ups = parts.slice(0, dir ? parts.length : -1).map((_, i) => parts.slice(0, i + 1).join('/')) // the folders it's in (and itself)
   return globs.some(g => (g.endsWith('/') ? ups.some(u => globMatch(g.slice(0, -1), u)) : globMatch(g, n) || ups.some(u => globMatch(g, u))))
 }
+// F300: a path of its folder that is its state: an update leaves it there
+export const isState = (w: Entry, n: string, dir: boolean) => stateHas(stateOf(w.m), n, dir)
 export function repoFiles(w: Entry): { names: string[]; bad?: string } {
   const d = w.dir
   let top = d
@@ -204,7 +213,8 @@ export function repoFiles(w: Entry): { names: string[]; bad?: string } {
   const stats = new Map<string, Stats | undefined>()
   const file = (n: string) => (stats.has(n) ? stats.get(n) : (st => (stats.set(n, st), st))(statSync(join(d, n), { throwIfNoEntry: false }))) // each file once a scan
   const runs = new Set(['widget.json', w.m.script ?? '', ...named.filter(n => SCRIPT.test(n) || ((file(n)?.mode ?? 0) & 0o111) !== 0)].filter(n => n && file(n)?.isFile())) // a cache.json a command cats isn't code
-  const globs = [...STATE, ...(w.agentDev ? [] : ['node_modules/']), ...stateOf(w.m)]
+  const alien = !!w.agentDev || !!originOf(w) // code could hide in a hidden file or node_modules there
+  const globs = [...STATE, ...(alien ? [] : ['node_modules/']), ...stateOf(w.m)]
   const kept = (n: string) => runs.has(n) || (file(n)?.isFile() && ((file(n)?.mode ?? 0) & 0o111) !== 0) || !stateHas(globs, n)
   const names = new Set<string>()
   let bad: string | undefined
@@ -271,7 +281,7 @@ export function repoFiles(w: Entry): { names: string[]; bad?: string } {
     }
     return { names: [...names] }
   }
-  walk('', new Set(), !!w.agentDev)
+  walk('', new Set(), alien)
   return { names: [...names], bad }
 }
 // a repo's files that git ignores, of those it's trusted as: repoShown names them (a change turns it off; what it writes

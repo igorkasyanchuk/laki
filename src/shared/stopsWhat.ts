@@ -17,7 +17,7 @@ export function stopsWhat(v: Seen): StopRow[] {
   }
   const at = (ws?: string, project?: string) => (quiet(ws, project) ? 'a private workspace' : (w => w && wsShown(w))(v.workspaces.find(x => x.id === ws)) || undefined)
   const rows: StopRow[] = v.tabs
-    .filter(t => t.status === 'running' || (SCRIPTS.includes(t.kind) && t.status !== 'exited' && !t.asleep))
+    .filter(t => t.status === 'running' || (t.kind === 'shell' && !t.runs && t.status === 'waiting') /* U378: its command asks something */ || (SCRIPTS.includes(t.kind) && t.status !== 'exited' && !t.asleep))
     .map(t => {
       const kind = t.kind === 'agent' || t.runs ? 'agent' : SCRIPTS.includes(t.kind) ? 'server' : 'command'
       const what = kind === 'command' ? t.front || 'a command' : quiet(t.workspace) ? (kind === 'agent' ? 'An agent' : 'A script') : t.name

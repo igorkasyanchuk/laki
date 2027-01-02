@@ -8,6 +8,9 @@ import type { Bot, BotView, BotWaitOn, TabView, Workspace, WorkspaceView } from 
 // W54: what a workspace is followed by: the bot you gave it to, else the one that started it. Events, wakes and the mute
 // read this; what a bot may do there reads fromBot alone (ai.ts mine)
 export const followOf = (w?: Pick<Workspace, 'fromBot' | 'keptBy'>): NonNullable<Workspace['fromBot']> | undefined => w?.keptBy ?? w?.fromBot
+// R390: whose its agents' spend is (the ledger, a bot's Spend a day and a month): the bot it was given to (by you or by another
+// bot), else the one that started it, one it follows no more or a batch's too: its agents go on, and its cap still holds them
+export const spenderOf = (w?: Pick<Workspace, 'fromBot' | 'keptBy'>): string | undefined => followOf(w)?.id
 
 // S86: a workspace's project is one of the bot's (its list empty: every one): outside it it hears nothing, whatever it started
 export const botIn = (b: Pick<Bot, 'projects'>, project?: string) => !b.projects?.length || b.projects.includes(project ?? '')

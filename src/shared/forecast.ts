@@ -1,29 +1,48 @@
-// A plan limit's forecast: from a window's last readings (daemon/usage.ts keeps FORECAST_KEEP per account and window,
-// in memory), the pace and the minutes until it's at 100%. Undefined with fewer than 2 readings since its last reset (a
-// drop in used, or a new resets time), readings over less than FORECAST_SPAN (a whole-number percent's one step in a
-// minute read as 3% a minute: a week at 80% "~6 min left"), a pace of zero or less, or a reset that comes first. The
-// status bar's ring says "~25 min left" under FORECAST_WARN (Usage.tsx)
+// A plan limit's forecast (R380): minutes until a window is at 100%, only when that comes before its reset. Its pace is what's
+// used over the part of the window that has passed; a window of 5 hours or less takes its recent pace (daemon/usage.ts
+// keeps the last FORECAST_KEEP readings per account and window, in memory) when that's faster. None without the window's
+// length or reset, too early in it (EARLY) or with nothing used
+import type { UsageWindow } from './types.ts'
+
 export type Reading = { at: number; used: number; resets?: number }
 export const FORECAST_KEEP = 6
-export const FORECAST_WARN = 45 // minutes
-export const FORECAST_SPAN = 5 // minutes: a pace from readings over less says nothing
-export const FORECAST_GAP = 2 * 60_000 // kept readings this far apart at least, the newest aside
+export const FORECAST_WARN = 45 // minutes: the ring says it, from FORECAST_USED on
+export const FORECAST_USED = 60 // %
+const FORECAST_SPAN = 15 // minutes: a recent pace from readings over less, or from fewer than 3, is one burst's
+const FORECAST_SHORT = 300 // minutes: the longest window that takes its recent pace
+export const FORECAST_GAP = 4 * 60_000 // kept readings this far apart at least, the newest aside: six span FORECAST_SPAN
+const ON_PACE = 2 // points either way
 
-export function forecast(rs: Reading[], now = Date.now()): number | undefined {
-  // since the last reset: where used went down, or its resets time moved on
-  let from = 0
-  for (let i = 1; i < rs.length; i++) if (rs[i].used < rs[i - 1].used || (rs[i].resets && rs[i - 1].resets && rs[i].resets! > rs[i - 1].resets! + 60_000)) from = i
-  const r = rs.slice(from)
-  if (r.length < 2) return
-  const a = r[0]
-  const b = r[r.length - 1]
-  const mins = (b.at - a.at) / 60_000
-  if (mins < FORECAST_SPAN) return
-  const pace = (b.used - a.used) / mins // % a minute
-  if (!(pace > 0)) return
-  const left = Math.max(0, (100 - b.used) / pace - Math.max(0, now - b.at) / 60_000)
-  if (b.resets && now + left * 60_000 >= b.resets) return // it resets before it's full
-  return Math.round(left)
+type Window = Pick<UsageWindow, 'used' | 'mins' | 'resets'>
+// the minutes of it that passed; none when they say too little: under 3% of it, 1% of a week (whole percents on a short base)
+function passed(w: Window, now: number) {
+  if (!w.mins || !w.resets || w.resets <= now) return
+  const gone = w.mins - (w.resets - now) / 60_000
+  return gone >= w.mins * (w.mins >= 7 * 24 * 60 ? 0.01 : 0.03) ? gone : undefined
+}
+// what's used beside what passed of the window: points in reserve (over 0) or in deficit
+export function reserve(w: Window, now = Date.now()): number | undefined {
+  const gone = passed(w, now)
+  return gone === undefined ? undefined : Math.round((gone / w.mins!) * 100 - w.used)
+}
+export const paceText = (w: Window, now = Date.now()) => (r => (r === undefined ? undefined : Math.abs(r) <= ON_PACE ? 'On pace' : r > 0 ? `${r}% in reserve` : `${-r}% in deficit`))(reserve(w, now))
+
+export function forecast(rs: Reading[], mins?: number, now = Date.now()): number | undefined {
+  const b = rs.at(-1)
+  const gone = b && passed({ used: b.used, mins, resets: b.resets }, now)
+  if (!b || gone === undefined || b.used <= 0 || b.used >= 100) return
+  let left = (100 - b.used) / (b.used / gone)
+  // a week never uses the recent pace: a whole percent or two in a busy quarter of an hour would be read as the pace of days
+  if (mins! <= FORECAST_SHORT) {
+    // since the last reset: where used went down, or its resets time moved on
+    let from = 0
+    for (let i = 1; i < rs.length; i++) if (rs[i].used < rs[i - 1].used || (rs[i].resets && rs[i - 1].resets && rs[i].resets! > rs[i - 1].resets! + 60_000)) from = i
+    const r = rs.slice(from)
+    const span = (b.at - r[0].at) / 60_000
+    const pace = (b.used - r[0].used) / span // % a minute
+    if (r.length >= 3 && span >= FORECAST_SPAN && pace > 0) left = Math.min(left, Math.max(0, (100 - b.used) / pace - Math.max(0, now - b.at) / 60_000))
+  }
+  return now + left * 60_000 >= b.resets! ? undefined : Math.max(1, Math.round(left)) // it resets before it's full
 }
 
 // a reading kept: a new one only (its time or number moved), the newest FORECAST_KEEP. The newest takes the last one's

@@ -385,6 +385,28 @@ test('a daemon killed mid-turn: the adopted agent stays running and holds what y
   await until(() => kept()?.status === undefined, 'its turn over in pty.json too')
 })
 
+// U378: a shell's question isn't a turn: over while the daemon was down, its tab asks nothing afterwards
+test('a daemon killed while a shell asks [y/N], the question over before the next one starts: the shell is not left asking', async t => {
+  const rig = await fresh(t, { env: { LAKI_QUIET_MS: '600' } })
+  await until(() => existsSync(join(rig.data, 'pty.sock')), 'the pty host')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh' })
+  const sh = () => rig.tab(w.id, 'shell')
+  const shell = await until(sh, 'the shell')
+  await until(async () => (await rig.screen(shell.id)).includes('$'), 'its prompt')
+  const [go, over] = [join(rig.home, 'go'), join(rig.home, 'over')]
+  await rig.rpc('input', { tab: shell.id, data: `sh -c 'printf "Publish? [y/N] "; until [ -f ${go} ]; do sleep 0.1; done; echo; touch ${over}'\r` })
+  await until(async () => (await sh()).status === 'waiting', 'it asks', 12000)
+  await until(() => JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))[shell.id]?.status === 'waiting', 'kept')
+  const daemon = rig.info().pid
+  process.kill(daemon, 'SIGKILL')
+  await until(() => !running(daemon), 'the daemon gone')
+  writeFileSync(go, '')
+  await until(() => existsSync(over), 'the question over')
+  await rig.start()
+  await assert.rejects(rig.rpc('answer', { tab: shell.id, n: 1, label: 'Yes' }), /isn't asking anything now/)
+})
+
 // a lost connection to a pty host that still runs (a bad frame drops it; the rig's SIGUSR2 does it here): its tabs go
 // on, the lines printed meanwhile drawn once each, the same process; a host that dies ends them as before
 test('a dropped pty host connection: the tab goes on, its output whole, the same process; a dead host ends that, and the tab comes back', async t => {

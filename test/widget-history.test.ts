@@ -2,7 +2,7 @@
 // data comes, the last ones kept, in its templates and its script; none of sample data or a failed fetch; a workspace's its own
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { manifestCheck } from '../src/shared/widgetSchema.ts'
@@ -96,6 +96,34 @@ test('F131: two workspaces keep two; one gone takes its own with it', async t =>
   await rig.rpc('wsRm', { id: a.id })
   await until(() => !existsSync(file(a.id)), 'its points gone')
   assert.ok(existsSync(file(b.id)))
+})
+
+// F302: its instances' folder is its own to write, in its sandbox too (on Linux a link in it as well)
+test('a link in its instances’ folder is neither read nor written through: what it names stays as it was, and a file of its own takes its place', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a', noSetup: true })
+  make(rig, 'links', { name: 'Links', every: 1440, scope: 'workspace', fetch: 'echo \'{"n": "mine"}\'', history: { keep: 5, fields: ['n'] }, sample: { n: 'x' } }, { 'widget.html': '{{n}}' })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'links', on: true })
+  const d = join(rig.data, 'widget-data/links/ws')
+  const [data, points] = [join(d, `${ws.id}.json`), join(d, `${ws.id}.points`)]
+  const rested = () => until(async () => (await rig.rpc('widgetRun', { id: 'links', ws: ws.id })).ok, 'run')
+  await rested()
+  const out = join(rig.home, 'out')
+  mkdirSync(out)
+  const left = { [`${ws.id}.json`]: '{"data": {"n": "theirs"}, "token": "fake"}', [`${ws.id}.points`]: 'not its to write\n' }
+  for (const [n, text] of Object.entries(left)) writeFileSync(join(out, n), text), rmSync(join(d, n)), symlinkSync(join(out, n), join(d, n))
+  const same = () => assert.deepEqual(Object.keys(left).map(n => readFileSync(join(out, n), 'utf8')), Object.values(left))
+  await rested()
+  same()
+  assert.ok(lstatSync(data).isFile() && lstatSync(points).isFile())
+  assert.doesNotMatch(readFileSync(data, 'utf8'), /fake/)
+  rmSync(d, { recursive: true }), symlinkSync(out, d) // the folder itself
+  await rested()
+  same()
+  assert.ok(lstatSync(d).isDirectory())
+  assert.deepEqual(JSON.parse(readFileSync(data, 'utf8')).data, { n: 'mine' })
 })
 
 // its points and the studio's versions (widgetFiles.ts histDir) are two things of one extension: each its own place

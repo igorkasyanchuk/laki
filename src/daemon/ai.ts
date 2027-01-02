@@ -26,7 +26,7 @@ import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { chatCut, chatIn, type Earlier, keepLines, pastDir, pastList, pastName, pastRm, pastThere, readPast, shelve } from './chatKeep.ts'
 import { limitHit, limitTill } from './limits.ts'
-import type { BotActs, BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
+import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
 import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, asksLive, openAsks, passAsks, pickSaid, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
@@ -36,7 +36,7 @@ import { fileGone, keepFile } from './unsavedFiles.ts'
 import { backAdd, backAgain, backStart } from './aiBack.ts'; import { answerBack } from './askBack.ts'
 import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
-import { actGate } from '../shared/actMay.ts'
+import { actGate, type BotDoes } from '../shared/actMay.ts'
 import { archiveAct, FixtureStop, relayTo, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
@@ -1910,6 +1910,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   // several of one kind in one question (Q14): each named from Laki's own state, the same one once
   const out: string[] = []
   const left = () => (out.length ? ` Left out, tell the user: ${out.join('; ')}.` : '')
+  const loses = new Set<string>(), gone = (i: AiItem) => (i.lose?.ignored || i.lose?.subs || i.lose?.unseen) && loses.add(i.id) // A365: what an archive doesn't keep: another bot's ask is a card then
   if (act && MANY.includes(act.kind)) {
     const given = (Array.isArray(p.act!.items) ? (p.act!.items as unknown[]) : []).filter((x): x is { id: string; text?: unknown } => !!x && typeof (x as { id?: unknown }).id === 'string' && !!(x as { id: string }).id)
     // one that can't be (gone, archived already, a project's own folder) is left out and said, not the whole question
@@ -1925,6 +1926,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     })
     if (given.length && !items.length) throw new Error(out.join('; '))
     await withLose(act, items)
+    items.forEach(gone)
     if (items.length) act.id = items[0].id
     if (items.length > 1) (act.items = items), delete act.text
     else if (items.length && items[0].text !== undefined) act.text = items[0].text
@@ -1932,6 +1934,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   if (act?.kind === 'archive' && !act.items) { // A198: one alone: what its card names
     const one: AiItem = { id: act.id, label: '' }
     await withLose(act, [one])
+    gone(one)
     if (one.goes) act.goes = one.goes
   }
   if (act) act.label = whatOf(act) ?? '' // the thing itself, never the model's words: a Yes removes what it says
@@ -1952,7 +1955,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     const all = act.items ?? [{ id: act.id, label: act.label }]
     others = all.filter(i => notMine(t, wsOf(i.id))).map(i => i.id)
     const named = t.own && !neverAsks(t) && (act.items ?? [act]).some(i => i.goes) // A198: files it would lose: the card names them first
-    const ways = all.map(i => actWay(t, wsOf(i.id), 'archive', bare(i.label)))
+    const ways = all.map(i => actWay(t, wsOf(i.id), 'archive', bare(i.label), false, loses.has(i.id)))
     if (!named && ways.every(w => w === 'go')) return archiveNow(t, act, left())
     if (ways.includes('inbox')) return inboxCard(t, act, askText(act) + (others.length ? NOT_MINE : ''), askOptions(act), left())
   }
@@ -2267,7 +2270,7 @@ async function runAct(a: AiAct, rpc: Rpc): Promise<string[]> {
   const fails: string[] = []
   for (const id of a.ids ?? [a.id]) {
     const t = v.tabs.find(x => x.id === id)
-    const why = !t || t.kind !== 'shell' || t.status === 'exited' ? 'that shell is gone' : t.status === 'running' || t.runs ? `${t.name} is running ${t.front || 'something'} now: not run` : ''
+    const why = !t || t.kind !== 'shell' || t.status === 'exited' ? 'that shell is gone' : t.status === 'waiting' && !t.runs ? `${t.name} asks you something now: not run` /* U378: not its answer */ : t.status === 'running' || t.runs ? `${t.name} is running ${t.front || 'something'} now: not run` : ''
     if (why) {
       if (!a.ids) throw new Error(why)
       fails.push(why)
@@ -2390,8 +2393,8 @@ const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${p
 // unfollowed or stopped too): another's waits for the user's Yes, its card saying so; never ask refuses it (notMine)
 const mine = (t: Thread, ws?: { fromBot?: { id: string } }) => (b => !!b && ws?.fromBot?.id === b.id)(botOf(t.id))
 // A189: its Permissions' word on merge, ship and archive; ask: a card, kept in the Inbox with never ask on
-const actWay = (t: Thread, ws: { fromBot?: { id: string } } | undefined, kind: keyof BotActs, what: string, bare = false) => {
-  const g = actGate(kind, botOf(t.id), { own: !!t.own, other: notMine(t, ws), handed: !!t.hops, bare, what })
+const actWay = (t: Thread, ws: { fromBot?: { id: string } } | undefined, kind: BotDoes, what: string, bare = false, loses = false) => {
+  const g = actGate(kind, botOf(t.id), { own: !!t.own, other: notMine(t, ws), handed: !!t.hops, byBot: !!t.by && !loses, bare, what }) // A365: t.by: a bot's own message (an agent's, a report's hand-off: a card)
   if (typeof g === 'object') throw new Error(g.no)
   return g
 }

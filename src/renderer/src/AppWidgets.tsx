@@ -235,9 +235,9 @@ export function widgetsOf(r: WidgetsIn) {
     if (!what) return
     const proj = view?.projects.find(p => p.id === w.project)?.name ?? w.project
     const needs = w.options.filter(x => x.required || x.type === 'secret').map(x => `${x.label || x.key}${x.type === 'secret' ? ' (a secret, kept on this Mac)' : ''}${x.required ? ', needed' : ''}`)
-    const from = w.project ? `It comes with ${proj}'s repo (.laki/extensions)` : "An agent linked its folder (laki widget dev): its code is the agent's"
+    const from = w.project ? `It comes with ${proj}'s repo (.laki/extensions)` : w.origin ? `Installed from ${w.origin.from}${w.origin.commit ? ` (${w.origin.commit.slice(0, 7)})` : ''}: someone else's code, run as you` : "An agent linked its folder (laki widget dev): its code is the agent's"
     const bins = (w.needs ?? []).map(b => `${w.missingBins?.includes(b) ? '✗' : '✓'} ${b}`).join(', ') // R2: each on this Mac or not
-    const all = [`${from}${w.changed ? ', and its files changed there since you turned it on' : ''}.`, what.text.replace(/^`{3,}$/gm, '').replace(/\n{3,}/g, '\n\n'), bins ? `It needs: ${bins}.` : '', needs.length ? `Its settings: ${needs.join('; ')}.` : '', w.project ? 'It shows and runs only in its workspaces.' : 'It turns off again as its files change.'].filter(Boolean).join('\n\n')
+    const all = [`${from}${w.changed ? ', and its files changed since you turned it on' : ''}.`, what.text.replace(/^`{3,}$/gm, '').replace(/\n{3,}/g, '\n\n'), bins ? `It needs: ${bins}.` : '', needs.length ? `Its settings: ${needs.join('; ')}.` : '', w.project ? 'It shows and runs only in its workspaces.' : 'It turns off again as its files change.'].filter(Boolean).join('\n\n')
     // S10: a file the sheet cut is opened whole before Turn on shows (the daemon refuses it until then too)
     // S113: turned on before: what changed since, the rest a click away; all of it when a new or changed file's text isn't in that
     let whole = !what.since || what.since.files.some(f => f.state !== 'removed' && !f.diff)

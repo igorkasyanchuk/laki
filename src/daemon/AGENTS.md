@@ -191,6 +191,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgetTools.ts` | tools for agents, the asks before they run, grants, an AI source's permission asks |
 | `src/daemon/widgetEnv.ts` | F125: with Hide secrets on, what an extension's commands get of this Mac's environment (`widgetEnv`: `needs.env` let through), the held names one mentions (`heldNamed`) |
 | `src/daemon/widgetTrust.ts` | what a Yes holds for: `filesHash`, a repo extension's whole folder (`repoFiles`, `dirHash`), `widgetWhat` |
+| `src/daemon/widgetBox.ts` | F302: an extension's commands in a sandbox (`boxRun`, `boxedOf`), on for one that isn't yours; gh's token when it needs gh |
+| `src/daemon/widgetInstall.ts` | F300: an extension from GitHub, a Git URL or a bundle (`widgetInstall`), its update (`widgetUpdate`) and a bundle of one (`widgetExport`); guarded by its `origin` |
 | `src/daemon/widgetSince.ts` | S113: a repo's extension's files as you last said yes to them (`sinceKeep`, `<data>/widget-trusted/<id>/`) and what changed since (`sinceOf`), for `widgetWhat`'s `since` |
 | `src/daemon/widgetFiles.ts` | an extension's files read and written, its history and undo, Remix, the trash |
 | `src/daemon/viewFacts.ts` | F273: what a view asks the disk, kept 2 s (`fresh`, `freshDrop`), and what a view costs (`viewCost`, laki doctor) |
@@ -254,6 +256,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/botHalt.ts` | A185: what a bot missed while your Stop held it (`Bot.halted`): `halt` keeps it, `haltHeard` (your message), `haltBack` (its turn's folded Laki line) |
 | `src/daemon/botWhen.ts` | A188: a bot's check-in on a PR, an issue, a release, a workspace or its checks: `whenSet` (looks once first), `whenTick` (each every 5 minutes, no model), `whenOver` |
 | `src/daemon/joinShell.ts` | A356: a shell's command or a script's tab a bot waits on (`laki_bot_wake` `tabs`): `cmdPart` (joinHooks.cmd), `cmdEnded` (scriptEnd.ts `endHooks`), `cmdFresh`; exit code and time, never its output |
+| `src/daemon/shellWaits.ts` | U378: a terminal whose program asks yes or no, or a password: waiting, told as an agent's ask (`plainTick`), its Yes or No typed at your tap (`plainAnswer`), over as it prints (`plainMoved`) |
+| `src/daemon/syncedFolder.ts` | R381: a project in a folder a cloud service syncs: said as it's added (`syncedAdd`; the window asks first) and by laki doctor (`syncedProjects`) |
 | `src/daemon/heldValues.ts` | S116: Hide secrets' held values masked in what Laki hands an agent, a bot or a client (`heldMaskDeep`: main.ts `call`; `heldMask`: a Done check's output, a failed setup script's lines); in memory only |
 | `src/daemon/askOver.ts` | A357: a bot takes back its own open card (`laki_ask` `withdraw`) or puts another in its place (`replace`): `swapAsk` round `aiQuestion`; the old one stays, its buttons dead (`AiAsk.over`) |
 | `src/daemon/runLook.ts` | A356: a release from Laki under way, read from its `run.json` (`runLook`) while a bot waits on it (botWhen.ts kind `run`): its stage, its question, its end |

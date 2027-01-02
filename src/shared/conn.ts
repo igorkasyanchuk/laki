@@ -45,6 +45,7 @@ export function tabToken(): string {
     }
   return tokenRead.get(f)!
 }
+export const NO_EXT = "Laki can't be reached from this extension: its sandbox keeps it out (turn Sandbox off on its page if it needs laki)"
 export const NO_START = "Laki's daemon isn't running, and laki in a Laki tab never starts one: open Laki"
 
 let infoCache: { path: string; ino: number; mtime: number; size: number; info: DaemonInfo } | undefined
@@ -254,6 +255,15 @@ export async function ensureDaemon(env: Record<string, string> = {}, asApp = fal
   else if (asClient() instanceof Error) throw asClient() // T1: its file unreadable: said, not a daemon started
   if (await alive()) return paired(daemonInfo()!)
   if (inTab()) throw new Error(NO_START)
+  if (process.env.LAKI_WIDGET) {
+    // the daemon runs (it started this), so never a second one: on Linux the sandbox's data folder is empty, and one there would answer with
+    // nothing in it. One outside a sandbox reads daemon.json: the daemon is busy a moment, waited for
+    for (const till = Date.now() + 10_000; daemonInfo() && Date.now() < till; ) {
+      await new Promise(r => setTimeout(r, 100))
+      if (await alive()) return paired(daemonInfo()!)
+    }
+    throw new Error(daemonInfo() ? "Laki's daemon doesn't answer: try again in a moment" : NO_EXT)
+  }
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 })
   const logPath = join(dataDir(), 'daemon.log')
   rotateLog(logPath) // and each hour as it runs (main.ts' logTick)
@@ -310,10 +320,16 @@ export const pidRunning = (pid: number) => {
 const keepFile = () => join(dataDir(), 'stop-keep')
 const allFile = (data: string) => join(data, 'stop-all')
 export const stopAllMark = (pid: number, data = dataDir()) => writeFileSync(allFile(data), String(pid), { mode: 0o600 })
-export function allAsked(pid = process.pid) {
+export const allAsked = (pid = process.pid) => asked(allFile(dataDir()), pid)
+// R384: the same for Go back (stop-back): its daemon didn't answer the shutdown call, so the signal alone would drop the data
+// picked for it. Good for a minute: one left behind says nothing to a later daemon
+const backFile = (data: string) => join(data, 'stop-back')
+export const stopBackMark = (pid: number, data = dataDir()) => writeFileSync(backFile(data), String(pid), { mode: 0o600 })
+export const backAsked = (pid = process.pid) => asked(backFile(dataDir()), pid, 60_000)
+function asked(file: string, pid: number, ms = Infinity) {
   try {
-    const mine = readFileSync(allFile(dataDir()), 'utf8') === String(pid)
-    rmSync(allFile(dataDir()), { force: true })
+    const mine = readFileSync(file, 'utf8') === String(pid) && Date.now() - statSync(file).mtimeMs < ms
+    rmSync(file, { force: true })
     return mine
   } catch {
     return false
@@ -352,11 +368,13 @@ export async function freshDaemon(start: () => Promise<DaemonInfo>, minApi: numb
 // a signal that aborts after ms, or with any of the signals given. Not AbortSignal.any([..., AbortSignal.timeout(ms)])
 // alone: Node holds any()'s sources weakly, so a timeout nothing else holds goes at the next GC and never fires (a Laki AI
 // call to a server that never answers waited past its 5 minutes, forever). Held here as long as the signal it feeds
-const timeoutsHeld = new WeakMap<AbortSignal, AbortSignal>()
-export function abortAfter(ms: number, ...signals: (AbortSignal | undefined)[]): AbortSignal {
-  const t = AbortSignal.timeout(ms)
-  const s = AbortSignal.any([...signals.filter(x => x !== undefined), t])
-  timeoutsHeld.set(s, t)
+export const abortAfter = (ms: number, ...signals: (AbortSignal | undefined)[]): AbortSignal => abortAny(...signals, AbortSignal.timeout(ms))
+// any of them, each held as long as the signal they feed: one given may be a timeout nobody else holds (toolStop.ts)
+const sourcesHeld = new WeakMap<AbortSignal, AbortSignal[]>()
+export function abortAny(...signals: (AbortSignal | undefined)[]): AbortSignal {
+  const of = signals.filter(x => x !== undefined)
+  const s = AbortSignal.any(of)
+  sourcesHeld.set(s, of)
   return s
 }
 

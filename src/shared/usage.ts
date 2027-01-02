@@ -245,6 +245,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki widget tool <id> <action> [json] [--ws <ws>]  call one: Laki asks you first, unless it says never; its output back
   laki widget check [id|folder] [--no-run] [--ws <ws>]  what's wrong with one: widget.json, its ui against its data, its fetch once
   laki widget remix <id> [new-id]            a copy of one (a repo's too) to change: yours, off
+  laki widget install <owner/repo[#ref][:folder] | https Git URL | x.laki-ext.tgz> [--id <id>]  someone else's: off until you look (only you)
+  laki widget update <id> | --all            an installed one's newest version from Git: off until you look, when what it runs changed
+  laki widget export <id> [--out <file>]     one as a bundle to share (x.laki-ext.tgz): no settings, data or secrets
   laki widget trash | restore <trash-id>      the extensions deleted in the last 30 days | put one back
   laki ai [--image png] <ask> | new | log     ask Laki's AI (Settings › AI) to work Laki: "what are my agents doing?",
                                               "review the 3 PRs in this screenshot" | a new conversation | its calls

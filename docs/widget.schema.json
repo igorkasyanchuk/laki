@@ -562,7 +562,30 @@
         },
         "url": {
           "type": "string",
-          "description": "With url: the address ({{config.x}} too)"
+          "description": "With url: the address ({{config.x}} too, never a secret one)"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST"
+          ],
+          "description": "With url: GET unless it says POST"
+        },
+        "headers": {
+          "type": "object",
+          "maxProperties": 16,
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "With url: sent with it, to that host only ({ \"Authorization\": \"Bearer {{config.api_key}}\" }: a setting of type secret goes here)"
+        },
+        "body": {
+          "type": "string",
+          "description": "With url and POST: what it sends ({{config.x}} too, never a secret one): JSON, a GraphQL query"
+        },
+        "pick": {
+          "type": "string",
+          "description": "With url: the part of its JSON answer to keep, by path (data.viewer.assignedIssues.nodes)"
         },
         "prompt": {
           "type": "string",

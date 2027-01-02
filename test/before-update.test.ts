@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { doctorRows, doctorText } from '../src/shared/types.ts'
 import { STATE_V } from '../src/shared/update.ts'
 import { VERSION } from '../src/shared/version.ts'
-import { fresh, sleep, until } from './helpers.ts'
+import { stopBackMark } from '../src/shared/conn.ts'
+import { fresh, running, sleep, until } from './helpers.ts'
 
 // R188: the data as it was before a new version touched it
 test('R188: another version’s first start keeps one copy of the data, the newest two stay, and one brings a deleted note back', async t => {
@@ -79,6 +80,55 @@ test('R188: another version’s first start keeps one copy of the data, the newe
   const aside = await until(() => readdirSync(rig.data).find(n => n.startsWith('backup-before-restore-')), 'aside')
   assert.equal(readFileSync(at(String(aside), 'notes', 'new.md'), 'utf8'), 'made since')
   assert.ok(existsSync(at('before-0.102.0', 'notes', 'mine.md')), 'the copy stays')
+})
+
+// R384: Go back's stop is one stop: a signal while it ends its terminals doesn't start another that drops the data picked; one
+// that comes alone, its call not answered, has Go back's mark
+test('R384: a second signal during Go back’s stop, and a signal with its mark alone: the data picked goes in; with no mark, today’s stays', async t => {
+  const rig = await fresh(t)
+  const at = (...p: string[]) => join(rig.data, ...p)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { notes: true })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh' })
+  await until(() => rig.tab(ws.id, 'shell'), 'its shell')
+  mkdirSync(at('notes'), { recursive: true })
+  writeFileSync(at('notes', 'mine.md'), 'keep me')
+  await rig.stop()
+  writeFileSync(at('last-version'), '0.102.0')
+  await rig.start()
+  const held = async () => {
+    rmSync(at('notes', 'mine.md'), { force: true })
+    await rig.rpc('dataRestore', { file: 'before-0.102.0', force: true, hold: true })
+    return rig.info().pid
+  }
+  const over = (pid: number) => until(() => !running(pid) && !existsSync(at('daemon.lock')), 'stopped')
+  const back = () => existsSync(at('notes', 'mine.md'))
+  // its shell ignores the hang-up, so the stop waits for it: the second signal comes meanwhile
+  const shell = (await until(() => rig.tab(ws.id, 'shell'), 'its shell again')) as { id: string }
+  await until(async () => (await rig.screen(shell.id)).includes('$'), 'its prompt')
+  await rig.rpc('input', { tab: shell.id, data: "trap '' HUP; echo held; sleep 30\r" })
+  await until(async () => /^held/m.test(await rig.screen(shell.id)), 'it ignores it')
+  const one = await held()
+  await rig.rpc('shutdown', { back: true })
+  await until(() => !existsSync(at('daemon.json')), 'stopping')
+  assert.ok(running(one), 'not over yet')
+  process.kill(one, 'SIGTERM')
+  await over(one)
+  assert.equal(back(), true, 'the second signal took nothing back')
+  await rig.start() // the app's swap failed: today's data again
+  assert.equal(back(), false)
+  const two = await held()
+  stopBackMark(two, rig.data)
+  process.kill(two, 'SIGTERM')
+  await over(two)
+  assert.deepEqual([back(), existsSync(at('stop-back'))], [true, false])
+  await rig.start()
+  const three = await held()
+  stopBackMark(three, rig.data)
+  utimesSync(at('stop-back'), 1, 1)
+  process.kill(three, 'SIGTERM')
+  await over(three)
+  assert.equal(back(), false, 'an old mark says nothing')
 })
 
 test('R364: no copy before an update (a full disk, a copy that fails): said once with why, Back up now makes one, the doctor and Go back know; one that lands: no word', async t => {

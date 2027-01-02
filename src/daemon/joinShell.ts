@@ -12,12 +12,12 @@ const ended = new Map<string, { over: string; ok: boolean }>() // by tab, while 
 const idle = new Map<string, number>()
 const code = (n?: number) => (n === undefined ? 'over, its exit code unknown' : `exit ${n}`)
 // at work now: a script's or a dev server's process; a shell's command, by its marks or the program in front of it
-function busy(t: Tab) {
+export function cmdBusy(t: Tab) {
   const s = sessions.get(t.id)
   if (!s || s.exited) return false
   return t.kind !== 'shell' || (s.marks ? !!s.lastCmd?.running : busyShells.has(t.id))
 }
-const waits = (tab: string) => (state.bots ?? []).filter(b => b.joins?.some(j => j.also?.some(x => x.id === `cmd:${tab}` && !j.done.includes(x.id) && !j.lost?.includes(x.id))))
+export const waits = (tab: string) => (state.bots ?? []).filter(b => b.joins?.some(j => j.also?.some(x => x.id === `cmd:${tab}` && !j.done.includes(x.id) && !j.lost?.includes(x.id))))
 
 // joinHooks.cmd. set: as the wait is made (one that runs nothing is over at once)
 export function cmdPart(id: string, set = false) {
@@ -30,7 +30,7 @@ export function cmdPart(id: string, set = false) {
   if (had) return { name, ...had }
   const s = sessions.get(id)
   if (!set && t.kind === 'shell' && !s?.marks) void shellTick(true) // no window open, or Laki just restarted (busyShells empty): nobody else looks what's in front, so the next look here knows
-  if (busy(t)) return idle.delete(id), { name }
+  if (cmdBusy(t)) return idle.delete(id), { name }
   if (set && t.kind === 'shell' && ws.host && !s?.marks) return { name, over: 'a shell on another computer that doesn’t mark its commands (OSC 133): Laki can’t tell when one ends' }
   const last = t.kind === 'shell' ? s?.lastCmd : s?.exited ? { exit: s.exitCode } : undefined
   if (set) return { name, ok: !last?.exit, over: `nothing runs in it${last ? `; its last ${t.kind === 'shell' ? 'command' : 'run'}: ${code(last.exit)}` : ''}` }

@@ -129,23 +129,27 @@ export async function fetchPublic(u: string, init: { method: string; headers: Re
 // extension's URL source: a public host answering 302 to this Mac, a router or 169.254.169.254 is refused). A redirect
 // to another origin (scheme, host, port) drops the credential headers (CREDS, and those the caller names in secret)
 // for that hop and every one after it: a token goes to the host it was given for only; sameOrigin: refused instead
-// (a quota source's, which can't work without its token). get: the tests' stand-in for every hop
+// (a quota source's, which can't work without its token). get: the tests' stand-in for every hop. send (F301): its method and
+// body: a 301, 302 or 303 goes on as a GET without them, as a browser's does; a 307 or 308 sends them again, to the same origin only
 const CREDS = ['authorization', 'cookie', 'proxy-authorization']
 export type Get = typeof getPublic
-export async function getFollow(u: string, signal: AbortSignal, headers: Record<string, string>, o: { get?: Get; secret?: string[]; sameOrigin?: boolean } = {}): Promise<IncomingMessage> {
+export async function getFollow(u: string, signal: AbortSignal, headers: Record<string, string>, o: { get?: Get; secret?: string[]; sameOrigin?: boolean; send?: { method?: string; body?: string } } = {}): Promise<IncomingMessage> {
   const get = o.get ?? getPublic
   const drop = new Set([...CREDS, ...(o.secret ?? [])].map(k => k.toLowerCase()))
   let url = new URL(u)
   let h = headers
+  let send = o.send
   for (let hops = 0; ; hops++) {
-    const res = await get(url.href, signal, h)
+    const res = await get(url.href, signal, h, send)
     const to = res.headers.location
     if (!res.statusCode || res.statusCode < 300 || res.statusCode > 399 || !to) return res
     res.resume()
     if (hops === 5) throw new Error('more than 5 redirects')
     const next = new URL(to, url)
     if (next.protocol !== 'https:') throw new Error(`a redirect to ${next.protocol}// refused: https only`)
+    if (send && res.statusCode < 307) (send = undefined), (h = Object.fromEntries(Object.entries(h).filter(([k]) => k.toLowerCase() !== 'content-type')))
     if (next.origin !== url.origin) {
+      if (send?.body !== undefined) throw new Error(`a redirect to ${next.host} refused: what it sends is for ${url.host}`)
       if (o.sameOrigin) throw new Error(`the source moved to ${next.host}: update its address`)
       h = Object.fromEntries(Object.entries(h).filter(([k]) => !drop.has(k.toLowerCase())))
     }

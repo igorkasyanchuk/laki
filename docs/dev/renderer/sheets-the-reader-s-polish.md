@@ -28,6 +28,11 @@ over the box, a picture that loads), until you click in the chat (`touched`: wha
   the tab's next Reader puts it back with its first words drawn (`readAt`: gone, the end; `holdAt`, a few frames: heights
   above come as they're drawn). A search's jump goes after it, so it wins. FullReview keeps its file at the top the same
   way, by workspace; a file asked for (`reviewFile.ts`) wins (`reviewAt`).
+- **What's new since** (U376, `places.ts`, in memory): left at its end (the Reader gone, or the window without the focus), a chat keeps the
+  last thing you saw (`seenOf`: its message, its length and blocks drawn). Back, `newFrom` finds where the agent's words since begin (a later
+  message, or the next block of that one) and `newIn` whether they're taller than the view: then it opens there, unpinned, `data-since` on
+  the element (its *New* line; a hairline inside a message). Else its end. A search's jump and a place you stopped at go first; what the
+  first read after the focus brings counts (3 s). The end or a message sent takes the line away. Smoke's `reader-since`.
 - **The Ship sheet's words, kept** (U103): what you changed in `Ship.tsx` (the fields that differ from the draft they were
   typed on, the files left out) is kept by workspace, in memory, and laid over the next `shipDraft`: text.ts `shipKept`,
   `shipEdited`, `shipOver`. Never the picks that let a secret or a changed hook through. Dropped by *Use the draft*, or

@@ -16,7 +16,7 @@ const kept = new Map<string, Kept>()
 // gh's own auth commands may be swapping an old token for a new one: ended midway they can lose the account (gh auth token
 // --help), so a time limit or a Stop here ends the shell that waits, and gh finishes by itself
 const whole = (...args: string[]) => ['-c', 'gh "$@" & wait $!', 'gh', 'auth', ...args]
-const tokenOf = (login: string) => whole('token', '--hostname', 'github.com', '--user', login)
+const tokenOf = (login: string) => whole('token', '--hostname', 'github.com', ...(login ? ['--user', login] : [])) // '': the one gh uses
 const waits = (ms: number) => Number(process.env.LAKI_GH_TOKEN_MS) || ms // tests' shorter
 export const outAs = (login: string) => `gh isn't signed in as ${login}: gh auth login`
 export const GH_AS_OUT = /gh isn't signed in as [\w-]+: gh auth login/
@@ -65,6 +65,18 @@ function tokenNow(login: string): string {
   if (!token) throw refused(login)
   kept.set(login, { at: Date.now(), token, p: Promise.resolve(token) })
   return token
+}
+// F302: a sandboxed extension's (widgetBox.ts), at each run of it: a no is kept a minute, so a gh that hangs never holds the daemon at every one
+// again: asked anyway (your Retry, once you signed in)
+const boxNo = new Map<string, number>()
+export function ghBox(login = '', again = false): string {
+  if (!again && Date.now() - (boxNo.get(login) ?? 0) < 60_000) throw refused(login)
+  try {
+    return tokenNow(login)
+  } catch (e) {
+    boxNo.set(login, Date.now())
+    throw e
+  }
 }
 export function ghTab(ws: Workspace): { GH_TOKEN?: string } {
   const login = ghAs(ws)

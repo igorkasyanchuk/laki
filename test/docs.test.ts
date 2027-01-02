@@ -31,6 +31,7 @@ test("the docs' numbers: API's range and last entry, the achievements, the theme
 const DATA_UNSAID = new Set([
   'ai', 'check', 'claude-plugin', 'cloudflared', 'gh-shim', 'hooks-late', 'login-path', 'models-cache.json', 'opencode', 'pi', 'scratch', 'shared-skills', 'shell', 'ssh', 'statusline', 'statusline.sh', 'tool-gates', // Laki's own plumbing: no words of yours
   'children.json', 'daemon.lock', 'hook-deliveries.json', 'mcp-share.key', 'net-proxy.json', 'pty.json', 'starts.json', // what runs now
+  '.ext-', // F300: an extension being installed
   '.backup-', '.restore-', 'restore.json', 'trash', // a backup or a restore under way; Linux's Trash
   'flows', 'sessions', 'projects', // a run's scratch; an agent's own folders (an account's)
   'worktrees', // the first row: ~/.laki/worktrees
@@ -495,4 +496,19 @@ test('E21: every data-folder name in src/daemon is a secret, backed up or plain'
   assert.deepEqual(unlisted(readdirSync(root).filter(f => f.endsWith('.ts')).map(f => [f, readFileSync(join(root, f), 'utf8')])), [], 'classify each: dir.ts DATA_SECRETS, BACKUP_KEEP or DATA_PLAIN')
   assert.deepEqual(unlisted([['x.ts', "import { dir } from './dir.ts'\nconst f = join(dir, 'brand-new.json')"]]), ['brand-new.json (x.ts)'], 'a new name fails')
   assert.deepEqual(unlisted([['y.ts', "const dir = dataDir()\nconst f = join(dir, 'early.log'), g = join(dataDir(), 'other.json')"]]), ['early.log (y.ts)', 'other.json (y.ts)'], 'through dataDir() too')
+})
+
+// R386: Node holds AbortSignal.any's sources weakly: a timeout made in its list goes at the next GC and never fires, so a
+// server that stops answering holds its call (a client's webhooks, Telegram's poll) until Laki restarts
+test('no AbortSignal.timeout inside AbortSignal.any: conn.ts abortAfter holds it', () => {
+  const bad = readdirSync(new URL('../src', import.meta.url), { recursive: true })
+    .map(String)
+    .filter(f => /\.tsx?$/.test(f) && f !== join('shared', 'conn.ts'))
+    .flatMap(f => read(`src/${f}`).split('\n').flatMap((l, i) => (/AbortSignal\.any\(.*AbortSignal\.timeout\(/.test(l) ? [`src/${f}:${i + 1}`] : [])))
+  assert.deepEqual(bad, [], 'abortAfter(ms, signal) from src/shared/conn.ts')
+})
+
+// call is handed on by itself (addProject(api.call, …), useAskPop): unbound it reads the window's desktop off nothing and throws
+test('api.ts: call is bound to its connection', () => {
+  assert.match(read('src/renderer/src/api.ts'), /^    this\.call = this\.call\.bind\(this\)/m)
 })

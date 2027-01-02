@@ -53,6 +53,8 @@ number; put the words in \`tip\`. Add them only when the user asks.
   \`{ "type": "markdown", "value": "{{text}}" }\`, no fetch at all), \`{ "kind": "file", "path": "~/notes/today.md" }\` or
   \`{ "kind": "url", "url": "https://…" }\` (read each \`every\` minutes: JSON is the data, anything else \`{ text }\`; a path
   or URL may say \`{{config.repo}}\`, \`{{workspace.path}}\`). A public JSON API needs no fetch: a URL source.
+  Nor with a token: \`"headers": { "Authorization": "Bearer {{config.key}}" }\` (a \`"type": "secret"\` setting),
+  \`"method": "POST"\` and \`"body"\`, \`"pick": "data.issues"\`: the part to keep.
   \`{ "kind": "ai", "prompt": "Sum up #eng on Slack since yesterday: decisions, questions for me", "tools": "mcp__slack" }\`:
   an agent makes its data (Settings › Extensions' agent profile, claude or codex; \`"profile"\` names another), with the
   user's own MCP servers (Slack, Linear, Gmail…) and the tools named in \`tools\` (claude's, comma-separated: it may use
@@ -147,7 +149,7 @@ ${Object.entries(FACTS).map(([k, v]) => `  - \`${k}\`: ${v}`).join('\n')}
 - For a team: put it in the repo's \`.laki/extensions/<id>/\` (\`laki widget new <name> --dir .laki/extensions/<id>\`) and
   commit it. Each teammate's Laki lists it as \`<project>.<id>\`, off until they look at what it runs, and off again when
   it changes (every file in its folder, ignored ones and a submodule's too); it shows and runs only in that project's
-  workspaces. Keep what it writes in \`$LAKI_WIDGET_FILE\`; a file it must write in its folder goes in \`"state":
+  workspaces. Keep what it writes in its store (\`$LAKI_WIDGET_KV\`); a file it must write in its folder goes in \`"state":
   ["last.txt", "cache/"]\` (globs), else writing it turns the extension off. \`node_modules/\`, \`__pycache__/\`, \`*.pyc\`
   and \`.DS_Store\` never count.
 - An action that prints \`{"data": …}\` sets the data (\`"merge": true\`: over it) instead of a fetch.

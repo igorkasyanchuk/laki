@@ -444,7 +444,9 @@ npm link
    Achievements › Getting started too. ✕ on the bar hides it (*Get started* in ⌘K or the Help menu's *Get Started
    Again…* brings it back); *Don't show again* too.
 3. Add a project: **⌘O**, + at the top of the sidebar › *Project folder…*, or drag a folder from Finder onto the
-   window. It can be a git repository or any other folder.
+   window. It can be a git repository or any other folder. One that iCloud Drive, Dropbox, Google Drive or OneDrive syncs
+   (by its real path) asks first, *Add anyway*: syncing can rename or remove files git needs. `laki project add` says it
+   and adds it; `laki doctor` lists such projects. A Desktop or Documents folder iCloud syncs isn't recognized.
 4. The new-workspace page opens. Pick an agent (claude, codex, gemini: Antigravity's `agy`, grok, opencode, pi, cursor, shell, or a custom command) and,
    optionally, a first prompt.
    - For a git repository, also pick a base branch (the repo's main one, `main` or `master`, unless you pick
@@ -1613,7 +1615,10 @@ the week per model (Fable's) and extra usage; Codex's 5-hour and weekly windows.
 every 5 minutes (its own `/usage` numbers: it reads its own sign-in, takes no turn and keeps no chat), unless you turn
 off *Ask Claude Code for its plan limits* in Settings › Usage; a sign-in with no plan (an API key, Bedrock) says *No
 plan limits for this sign-in*, an error keeps the last numbers. Any other provider's or hub's: Settings › Usage › *Quota
-sources* (a name, a URL that answers in T3 Code's quota format, a token kept in the Keychain), each account a row here. Each shows when it resets. They come from what the agents report
+sources* (a name, a URL that answers in T3 Code's quota format, a token kept in the Keychain), each account a row here. Each shows when it resets
+and its pace: *5% in reserve · lasts until reset* when less is used than the part of the window that passed, *Runs out in ~45 min* when it would
+be full before its reset (by the whole window; a 5-hour one by its last quarter of an hour too, if that's faster). The ring says *Runs out in
+20 min* under 45 minutes, for a window at 60% or more. They come from what the agents report
 themselves: Claude Code's status line (*Read Claude's status line*, on) and what Codex writes as it works, so they show
 once a tab of that agent has run; with several tabs on one account, each window shows the newest reading of it (an idle
 tab's older numbers never win). Codex's also come from Codex itself as the popup reads them (its own app server: it
@@ -2452,6 +2457,17 @@ workspace; `{"ok": false, "why": …}` holds it (*Not shipped*, with why), whate
 anyway* or ask the agent to fix it. Merge when green held waits for a push; `laki ship` and `laki archive` exit 1 with
 the reasons (`--force`: yours, never an agent's). Its Settings card says *Can hold: ship, merge*.
 
+**Somebody else's**: *New ▾* › *Install…* (`laki widget install`) takes one from GitHub (`owner/repo`, with `#tag` and `:folder`), an https Git
+URL or a bundle (`x.laki-ext.tgz`). It stays off until you've seen what it runs. Its page's *Manage ▾* has *Check for update* (off again when what it
+runs changed, with what's new shown first) and *Export bundle…* (one file to share, with no settings or secrets).
+
+**Their sandbox**: a repo's extension, an installed one and one an agent linked run in a sandbox: their commands read none of your keys, sign-ins, browsers or Laki's data, and
+write only in their own folder and temp files. One that needs more (an action that changes your code) says what it couldn't reach: *Sandbox* on its page turns it off. Yours
+run as before; you can turn it on for one.
+
+**An API with a token** (Linear, GitHub, Sentry) needs no script: a *URL* source's *Its request and answer* (its page's *Data* tab) has the method, the headers
+(`Authorization: Bearer {{config.api_key}}`, a secret setting of its widget.json), a body and the path of the part to keep. The token goes to that host alone.
+
 **From the repo**: a project's `.laki/extensions/` holds its team's extensions (`laki widget new "Deploys" --dir
 .laki/extensions/deploys`, then commit it). They're listed under *From <project>* as `<project>.<id>`, off: turning one
 on shows what it runs first, and a change in the repo turns it off again (*changed*) until you look. They show and run
@@ -2951,7 +2967,8 @@ said on the way go into one line, *Worked 4 min · 38 steps*, and its answer sta
 if one failed; ⌘F finds what's folded), *Show all*, *Hide successful* (a run of steps that all worked folds
 into *n steps hidden · Show*; one with a failed call stays, *1 failed* in red) or *Final answer only* (your messages and
 each turn's last answer). The steps at work now always show. *Scroll to latest when sending* (on): off, sending leaves
-you where you were reading. *Times in the Reader* (on): under your messages, when you sent each (today's as 14:02, an
+you where you were reading. Back at a chat you left at its end (another tab, or the window without the focus), one with more new
+from the agent than fits opens where that begins, under a *New* line, with *Latest* to its end; less than that: its end, as ever. *Times in the Reader* (on): under your messages, when you sent each (today's as 14:02, an
 older one's with its day); under a finished answer, when it ended, how long the turn took and about what it cost
 (`14:04 · 2m 10s · $0.21`; the cost for Claude, at API prices). Settings › Keys › *Send with*: ⏎ (⇧⏎ a new line) or ⌘⏎ (⏎ a new line), in the Reader and
 every chat box (Laki AI's, an extension's, a spec's, Side chat). The Reader's box has the mic too (Voice's cloud, else
@@ -3473,7 +3490,7 @@ one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* o
 undo a Stop following there); then *Working in yours*: those of your own it has a task in, opened a tab in or messaged an
 agent of. *Give to bot…* in the menu of a workspace of yours hands it to a bot to look after, with a note if you like:
 it hears that workspace as one it started (its limits and the mute too), and is told where it stands now; it reads that
-workspace's files, and its agent shares the bot's task board. Merging, shipping, archiving or updating its branch asks you
+workspace's files, and its agent shares the bot's task board. What its agents spend from then on is the bot's too: its *Spend a day* and month count it and hold it. Merging, shipping, archiving or updating its branch asks you
 first, and a question of its agent stays yours. One bot at most follows a workspace;
 its Info says *followed by*, the bot's Workspaces tab lists it under *Given by you*, and *Take back* (there, or in the
 menu) ends it (`laki bot follow <name> <ws> [note]`, `laki bot unfollow <ws>`). After Laki restarts, a bot hears where
@@ -3551,7 +3568,10 @@ message is 4,000 characters at most: a longer one is refused, never cut. An answ
 it reads it once it's on.
 Its Settings › Permissions › *On its own work* says what it does without your word: *Merge*, *Ship* and *Archive* each *By itself*
 (as it starts), *Asks me* (a card; with *Never ask me* on, one in the Inbox) or *Never*. A PR with no checks at all is asked
-about unless you pick *By itself, checks or not*. What you say in its chat always goes.
+about unless you pick *By itself, checks or not* (a bot that refuses one says so). Another bot's ask to merge or archive is a card for you, unless you
+tick *Also when another bot asks* under *Merge* or *Archive* (off as it starts, only here): then it goes for the workspaces this bot started, never a PR whose
+checks failed or still run, never an archive that would lose files, each in its *Activity* with who asked. An agent's ask stays a card.
+What you say in its chat always goes.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
 new kind of action asked once: *Allow once*, *Always: …*, *Deny*) or *Full* (type FULL to turn it on). *Always* says what
@@ -3813,7 +3833,8 @@ A newer plan replaces it, your edits with it: its card says so.
 
 **While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
 (merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the
-failed one and Dismiss; the ✕ of a line or a bot closes it alone, for good. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my
+failed one and Dismiss. The cost is its own calls and its workspaces' agents', as its *Spend a day* counts them (*~*: a model with no price, or the day it starts on,
+which counts whole); the ✕ of a line or a bot closes it alone, for good. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my
 bots do* shows the last 24 hours.
 
 ### Notes
@@ -4910,7 +4931,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   agents works, Laki runs `git worktree prune` (records of worktrees whose folder is gone) and `git maintenance run
   --auto`, quietly and at low priority; never a branch, tag, stash or kept turn, and not where your git config says
   `maintenance.auto=false` or `git maintenance start` already looks after it. *Tidy now* runs it at once; *Tidy each
-  project's git weekly* turns it off. `laki doctor` names a project with over 20,000 loose objects.
+  project's git weekly* turns it off. `laki doctor` names a project with over 20,000 loose objects, and one in a synced folder.
 - *Hidden browser pages* (Resources; off unless you turn it on, 2 GB to start): over the budget, the oldest Browsers page you aren't on
   is unloaded, one every 15 seconds at most; opening it loads its address again, but what you typed or scrolled to isn't kept. Never the
   page you're on, the two you used last, or one playing, downloading, being inspected, or with typing or form edits. Pressing a key in a page
@@ -4947,12 +4968,13 @@ tab). Saved as you type:
   those cost at every start); a click opens its SKILL.md.
   Read only. Claude Code and Codex get them by flags as a tab starts, OpenCode in its inline
   config, never in their own config files; Antigravity and Grok not yet. Their env shows as •••• once saved; agents
-  can't add or change one. *Playwright browser* adds Microsoft's Playwright server: a Chrome window of its own that
+  can't add or change one. A URL server's *Auth*: none (or its own sign-in, as the agent does it), a *Bearer token* or up to 16 *Custom
+  headers* (Linear, Sentry, Context7…): their values are kept as a secret env's is, and each agent gets them out of sight of `ps`. *Playwright browser* adds Microsoft's Playwright server: a Chrome window of its own that
   agents open, click, type and upload files in; sign in to a site there once and it stays signed in for every workspace
   (`~/.laki-playwright`, one browser at a time). An argument that starts with `~/` is your home folder's.
   *Import from your agents…* (Settings' list) shows the servers Claude Code, Codex, Antigravity
   and OpenCode have in their own configs: the ones you tick are copied in, theirs left as they are; a secret's value is
-  kept in the Keychain. A Claude Code profile's *Only Laki's MCP servers* starts it with `--strict-mcp-config`: none
+  kept in the Keychain. A header that names a variable (`${LINEAR_TOKEN}`, Gemini's `$LINEAR_TOKEN`, Codex's `bearer_token_env_var`) is filled from it, or left for you to type. A Claude Code profile's *Only Laki's MCP servers* starts it with `--strict-mcp-config`: none
   from its own config, only Laki's (and Laki's own tools). *One process for every agent* (a command's, off by
   default): Laki starts that server once, as the first agent calls it, and every agent talks to it over HTTP on Laki's
   daemon (each tab with a key of its own), instead of each agent starting its own copy; it stops when you turn it off
@@ -5351,6 +5373,11 @@ Laki never edits your shell's files: it starts the shell with a few lines of its
 ever, your own `ZDOTDIR` too. With iTerm2's, VS Code's or another integration in your files Laki adds nothing. Settings › Terminal ›
 Shell › *Mark commands in the shell* turns it off for new tabs. Only for shell tabs on this Mac: not agents', scripts' or an SSH host's; `sh`, `ksh`
 and nushell have none. A bash tab isn't a *login shell* to bash then (`shopt login_shell`; it reads your login files all the same).
+
+A command that stops to ask (*Publish? [y/N]*, *(y/n)*, *(yes/no)*, npx's *proceed? (y)*, a password) makes its tab *waiting for you* once it has been quiet
+for 4 seconds: the badge, a notification, the phone, Needs you, and the bot that follows it or waits on the command. *Yes* and *No* there type the answer
+and ⏎ (none for a program that takes a single key), only if that line is still the last one in the terminal; a password has no buttons, type it in the tab. Scripts, dev servers and setup count too. No
+agent or bot can answer it. On an SSH host, only a shell that marks its commands.
 
 ### With Laki closed
 
