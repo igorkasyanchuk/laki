@@ -8,6 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A terminal whose program asks you something (*Publish? [y/N]*, *(yes/no)*, a password) shows as waiting for you: its badge, a notification, the phone, Needs you with *Yes* and *No*, and the bot that waits on it. Yes and No are typed only at your click, and only while that line is still the last one; a password is typed in the terminal.
 - A bot that asked another for something no longer hears “isn't done: its workspace was archived” after it got the result, as an answer, a message or a *Done:* on any line. One whose PR merged says so instead, and work archived with nothing delivered is still said once.
 - Plan limits no longer say *~22 min left* of a week at 41%: a window's pace is what's used beside the part of it that passed (*5% in reserve · lasts until reset*), and *Runs out in 45 min* shows only when it would be full before its reset.
+- A bot can merge and archive its own workspaces also when another bot asks: tick *Also when another bot asks* in its Settings › Permissions › *On its own work* (off until you do). Never a PR with failing or running checks, never an archive that would lose files, and each is in its Activity with who asked. A bot that won't merge a PR without checks says where you can allow it.
 
 ## 0.122.0 · Jan 2, 2027
 

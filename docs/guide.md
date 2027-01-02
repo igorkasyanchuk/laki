@@ -3554,7 +3554,10 @@ message is 4,000 characters at most: a longer one is refused, never cut. An answ
 it reads it once it's on.
 Its Settings › Permissions › *On its own work* says what it does without your word: *Merge*, *Ship* and *Archive* each *By itself*
 (as it starts), *Asks me* (a card; with *Never ask me* on, one in the Inbox) or *Never*. A PR with no checks at all is asked
-about unless you pick *By itself, checks or not*. What you say in its chat always goes.
+about unless you pick *By itself, checks or not* (a bot that refuses one says so). Another bot's ask to merge or archive is a card for you, unless you
+tick *Also when another bot asks* under *Merge* or *Archive* (off as it starts, only here): then it goes for the workspaces this bot started, never a PR whose
+checks failed or still run, never an archive that would lose files, each in its *Activity* with who asked. An agent's ask stays a card.
+What you say in its chat always goes.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
 new kind of action asked once: *Allow once*, *Always: …*, *Deny*) or *Full* (type FULL to turn it on). *Always* says what

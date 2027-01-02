@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { actGate, actsOk, actsSay } from '../src/shared/actMay.ts'
+import { actGate, actsOk, actsSay, BOT_ACTS } from '../src/shared/actMay.ts'
 import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 test('A189: what a bot merges, ships and archives by itself: the gate, the kept value and the prompt say the same', () => {
@@ -20,8 +20,29 @@ test('A189: what a bot merges, ships and archives by itself: the gate, the kept 
   assert.equal(g({ merge: 'never' }, { own: true }), 'go', 'your own word')
   assert.deepEqual(actsOk({ merge: 'ask', ship: 'nope', x: 'self' }), { merge: 'ask' })
   assert.equal(actsOk({ merge: null }), undefined)
-  assert.match(actsSay(), /^Merge a green PR, ship or archive on your own .*no checks at all is the user's Yes$/)
+  assert.match(actsSay(), /^Merge a green PR, ship or archive on your own .*no checks at all is the user's Yes \(they can allow it: your Settings › Permissions › On its own work › Merge: By itself, checks or not\)$/)
   assert.equal(actsSay({ merge: 'never', ship: 'ask', archive: 'ask' }), "the user's setting: to ship or archive you ask first, by Laki's card (call the tool: it puts it up); the user's setting: never merge a green PR by yourself, only when their own message says so")
+})
+
+test('A365: Also when another bot asks: every combination; an agent’s ask, a workspace it didn’t start and a PR without checks stay cards', () => {
+  const on = { handed: { merge: true as const, archive: true as const } }
+  for (const kind of BOT_ACTS)
+    for (const set of [undefined, 'self', 'ask', 'never'] as const)
+      for (const ticked of [false, true])
+        for (const byBot of [false, true])
+          for (const other of [false, true]) {
+            const acts = { ...(set && { [kind]: set }), ...(ticked && on) }
+            const g = actGate(kind, { acts }, { own: false, other, handed: true, byBot, what: 'PR #1' })
+            const want = set === 'never' ? 'no' : ticked && byBot && !other && kind !== 'ship' && set !== 'ask' ? 'go' : 'card'
+            assert.equal(typeof g === 'object' ? 'no' : g, want, JSON.stringify({ kind, set, ticked, byBot, other }))
+          }
+  const merge = (acts: object, bare: boolean) => actGate('merge', { acts }, { own: false, other: false, handed: true, byBot: true, bare, what: 'PR #1' })
+  assert.deepEqual([merge(on, true), merge({ ...on, merge: 'self' }, true)], ['card', 'go'], 'no checks: only with checks or not')
+  const no = actGate('merge', { never: true }, { own: false, other: false, handed: false, bare: true, what: 'PR #51' }) as { no: string }
+  assert.match(no.no, /^PR #51 has no checks at all .*Settings › Permissions › On its own work › Merge: By itself, checks or not$/, 'it says where to allow it')
+  assert.deepEqual(actsOk({ handed: { merge: true, ship: true, archive: 'yes' } }), { handed: { merge: true } })
+  assert.match(actsSay(on), /another bot may ask you to merge or archive a workspace you started too/)
+  assert.doesNotMatch(actsSay({ ...on, merge: 'ask', archive: 'never' }), /another bot may/)
 })
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
@@ -100,4 +121,59 @@ test("A189: a routine's merge by the bot's Permissions: no checks asks, by itsel
   next(reply({ content: 'Good.' }))
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.id, n: 0 })
   await until(() => merges() === 3, 'your Yes')
+})
+
+test("A365: another bot's ask to merge is a card till you tick it; then merged, in its Activity with who asked; unticked: a card again; red never; no bot or agent can tick it", async t => {
+  let wsId = ''
+  const text = (m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text ?? '').join(''))
+  const or = await openrouter(t, [], (b: any) => {
+    const first = b.messages.at(-1).role === 'user', said = text(b.messages.findLast((m: any) => m.role === 'user'))
+    if (/You are Coordinator/.test(JSON.stringify(b.messages[0]))) return /own\.\]\nhave it merged/.test(said) && first ? call('laki_bot_message', { to: 'Dev', text: 'merge #51' }) : reply({ content: 'Noted.' })
+    return /merge #51/.test(said) && first ? call('laki_pr_merge', { ws: wsId }) : reply({ content: 'Ok.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [lead, dev] = [await rig.rpc('botAdd', { name: 'Coordinator' }), await rig.rpc('botAdd', { name: 'Dev', projects: [p.id] })]
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: dev.id, botKey: BOT_KEY })
+  wsId = ws.id
+  const tab = await until(() => rig.tab(ws.id), 'its agent') as any
+  await rig.rpc('botFollow', { id: dev.id, ws: ws.id, on: false })
+  const pr = async (conclusion: string, is: string) => {
+    writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 51, title: 'Cart', state: 'OPEN', url: 'https://github.com/o/r/pull/51', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion }] }))
+    await rig.rpc('prRefresh', { ws: ws.id })
+    await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.checks === is, `checks ${is}`)
+  }
+  const merges = () => (readFileSync(rig.env.FAKE_LOG, 'utf8').match(/gh pr merge/g) ?? []).length
+  const open = async () => (await rig.rpc('aiState', { chat: `bot:${dev.id}` })).chat.filter((m: any) => m.ask && m.ask.picked === undefined).map((m: any) => m.text)
+  const idle = async () => { for (const b of [lead, dev]) await until(async () => !(await rig.rpc('aiState', { chat: `bot:${b.id}` })).busy, 'their turns') }
+  const round = async () => {
+    const n = (await rig.rpc('aiState', { chat: `bot:${dev.id}` })).chat.length
+    await rig.rpc('botAsk', { id: lead.id, text: 'have it merged' })
+    await until(async () => (await rig.rpc('aiState', { chat: `bot:${dev.id}` })).chat.length > n + 1, 'asked')
+    await idle()
+  }
+  await pr('SUCCESS', 'pass')
+  await round()
+  assert.deepEqual([merges(), (await open()).length], [0, 1], 'a card, as ever')
+  await rig.rpc('aiAnswer', { chat: `bot:${dev.id}`, id: (await rig.rpc('aiState', { chat: `bot:${dev.id}` })).chat.find((m: any) => m.ask && m.ask.picked === undefined).ask.id, n: 1 })
+  await idle()
+  await assert.rejects(rig.rpc('botSet', { id: dev.id, acts: { handed: { merge: true } }, from: { ws: ws.id, tab: tab.id } }), /change one of the user's bots/)
+  await rig.rpc('botSet', { id: dev.id, acts: { handed: { merge: true } } })
+  await pr('FAILURE', 'fail')
+  await round()
+  assert.equal(merges(), 0, 'never a red one')
+  for (const m of (await rig.rpc('aiState', { chat: `bot:${dev.id}` })).chat.filter((m: any) => m.ask && m.ask.picked === undefined)) await rig.rpc('aiAnswer', { chat: `bot:${dev.id}`, id: m.ask.id, n: 1 })
+  await idle()
+  await pr('SUCCESS', 'pass')
+  await round()
+  assert.equal(merges(), 1)
+  const act = (await rig.rpc('botActs', { id: dev.id })).acts[0]
+  assert.deepEqual([act.kind, act.origin], ['merge', 'another bot: Coordinator'])
+  await rig.rpc('botSet', { id: dev.id, acts: {} })
+  await round()
+  assert.deepEqual([merges(), (await open()).length], [1, 1], 'unticked: a card at once')
 })

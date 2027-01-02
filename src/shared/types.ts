@@ -1726,7 +1726,7 @@ export type BotTurnLine = { kind: 'trigger'; at: number; why?: TurnWhy; origin?:
 export type BotTurnRow = { at: number; text: string; origin?: string; calls: number; cost?: number; error?: string; open?: true /* no end yet: at work, or cut by a restart */ }
 export type BotProcOut = { pid: number; cmd: string; cwd: string; at: number; end?: number; exit?: number | string; adopted?: true; out: string } // botProcOut: its output's last 32 KB, masked
 export type BotActMay = 'self' | 'ask' | 'never'
-export type BotActs = { merge?: BotActMay; ship?: BotActMay; archive?: BotActMay }
+export type BotActs = { merge?: BotActMay; ship?: BotActMay; archive?: BotActMay; handed?: { merge?: true; archive?: true } /* A365: also when another bot asks */ }
 export type BotAskCard = { id: string; text: string; options: string[]; auto?: import('./askAuto.ts').AskAuto /* A184 */; thread?: { id: string; title: string } /* A182: the thread it's asked in (none: its main chat) */; more?: number /* U113: options past the card's, in its chat */; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */; batch?: string /* S85: a batch's (its act's text): batchCard.ts batchMay hides what this window may not pick */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
 export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: BotDigestDone[]; more?: number /* lines past those */; failed: number; spend: number }
@@ -2482,7 +2482,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 547
+export const API = 548
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

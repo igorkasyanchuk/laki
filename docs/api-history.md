@@ -556,3 +556,4 @@ needs no bump: `settingsSet` keeps any field.
 545: `widgetWhat`'s `since`: what changed in a repo's extension since you last turned it on (S113)
 546: `planFilePath`: a spec's attachment to open: its path, size, kind, a PDF's pages or a video's and a sound's bytes (U308)
 547: A194: `botSpendBy` (`{ id }`): a bot's own turns of the last 7 days, turns and cost by why each ran (you, routine, event, wake, checkin, bot, client, other), `quiet` of its `wakes`
+548: `Bot.acts.handed` (`{ merge, archive }`, `botSet`'s `acts`): a bot merges or archives its own workspace also when another bot asks (A365)
