@@ -677,6 +677,7 @@ function botDoneUp(b: Bot, text: string, hops: number, ws: string[] = []) {
   const no = lead.off ? `${lead.name} is off` : botsPaused() ? 'bots are paused' : hops + 1 > BOT_HOPS ? 'too many hand-offs' : ''
   if (no) return void wake?.say(botChat(b.id), `${lead.name} wasn't told (${no}): read my Done: above.`)
   const said = `${b.name}, your helper, is done. ${untrusted('Its answer')}\n${fenced(text.trim().slice(0, 2000))}`
+  owedHeard(b.id, lead.id, text, ws)
   if (joinWith(lead, `bot:${b.id}`)) return void botReport(lead.id, said, undefined, undefined, hops + 1, { id: `bot:${b.id}`, end: b.owes?.some(x => x.bot === lead.id && !ws.includes(x.ws)) ? 'on' : 'done' }) // A116
   void botRun(lead.id, `[Laki] ${said}`, () => {}, { origin: `${b.name} (your helper)`, hops: hops + 1 }, true).catch(e => log(`bot ${b.name}: its Done: to ${lead.name}: ${(e as Error).message}`))
 }
@@ -1018,6 +1019,26 @@ export function botOwes(bot: string, by: BotFrom['sender'], ws?: string, room?: 
 }
 export const owesTo = (bot: string, asker: string, thread?: string) => !!state.bots?.find(x => x.id === bot)?.owes?.some(x => x.bot === asker && x.thread === thread)
 type Owed = NonNullable<Bot['owes']>[number]
+const mergedIn = (w?: Workspace) => !!w && (!!w.merged || !!w.mergedAt || prOf(w.id)?.state === 'MERGED')
+// R383: words of this bot's that just reached one that asked (its answer, a message, a Done: passed on: every way there comes
+// through here), about a workspace it owes that one: a Done: on any line, with nothing of the workspace against it, is its
+// result, and the debt is over; anything else is kept (heard), so no "isn't done" follows a PR that merged. About: one the
+// turn is about (ws), one they name (its name, its PR), one archived since, or the only one owed
+const DONE_LINE = /^[\s>*_]*Done:/im
+export function owedHeard(id: string, asker: string, text: string, ws: string[] = []) {
+  const b = state.bots?.find(x => x.id === id)
+  const its = b?.owes?.filter(x => x.bot === asker) ?? []
+  if (!b || !its.length) return
+  const one = its.every(x => x.ws === its[0].ws)
+  const at = (x: Owed) => state.workspaces.find(w => w.id === x.ws)
+  const named = (w: Workspace) => text.includes(wsShown(w)) || (n => !!n && new RegExp(`#${n}\\b`).test(text))(prOf(w.id)?.number)
+  const about = its.filter(x => one || ws.includes(x.ws) || (w => !w || w.archived || named(w))(at(x)))
+  const over = DONE_LINE.test(text) ? about.filter(x => (w => !w || w.archived || !doneFacts([standsOf(w)]))(at(x))) : []
+  const heard = about.filter(x => !over.includes(x) && !x.heard)
+  for (const x of heard) x.heard = true
+  owedDrop(b, x => over.includes(x))
+  if (heard.length) save()
+}
 function owedDrop(b: Bot, is: (x: Owed) => boolean) {
   const left = b.owes?.filter(x => !is(x)) ?? []
   if (left.length === (b.owes?.length ?? 0)) return
@@ -1033,7 +1054,7 @@ function owedSay(b: Bot, is: (x: Owed) => boolean, what: string, hops = 0, done?
     // as botDoneUp's; and its message to this one still allowed, as one kept over a restart
     const no = to.off ? `${to.name} is off` : botsPaused() ? 'bots are paused' : hops + 1 > BOT_HOPS ? 'too many hand-offs' : (to.talk?.to && !to.talk.to.includes(b.id)) || b.talk?.closed ? 'their talk settings' : ''
     if (no) wake?.say(botChat(b.id), `${to.name}, which asked for it, wasn't told (${no}).`)
-    else botReport(to.id, what, undefined, x.thread, hops + 1, { id: `bot:${b.id}`, end: !done ? 'bad' : b.owes!.some(y => y.bot === x.bot && !is(y)) ? 'on' : 'done' })
+    else botReport(to.id, what, undefined, x.thread, hops + 1, { id: `bot:${b.id}`, end: !done ? 'bad' : b.owes?.some(y => y.bot === x.bot && !is(y)) ? 'on' : 'done' }), done && owedHeard(b.id, to.id, what)
   }
   owedDrop(b, is)
 }
@@ -1059,14 +1080,19 @@ function owesTick(b: Bot) {
     const said = b.owedSaid?.filter(x => x.ws === id && x.why === why) ?? []
     if (b.owedSaid?.some(x => x.ws === id && x.why !== why)) (b.owedSaid = b.owedSaid.filter(x => x.ws !== id || x.why === why)), save()
     if (!why) continue
+    const gone = !b.off && (!ws || !!ws.archived)
+    if (gone && wake?.turns(b.id)) continue // R383: the archive may be that turn's own last step: its Done: comes with its end
+    const merged = gone && mergedIn(ws)
+    if (merged) owedDrop(b, x => x.ws === id && !!x.heard)
     const quiet = (x: Owed) => state.bots?.find(y => y.id === x.bot)?.owedQuiet?.find(q => q.ws === id && q.until > Date.now())
     const due = (x: Owed) => x.ws === id && !quiet(x)
     const fresh = (x: Owed) => due(x) && !said.some(y => y.to === askerOf(x))
     const told = b.owes?.filter(fresh) ?? []
     if (told.length) {
       b.owedSaid = [...(b.owedSaid ?? []), ...told.map(x => ({ ws: id, why, to: askerOf(x) }))].slice(-OWES_MAX)
-      owedRoom(b, fresh, `${b.name}'s work${ws ? ` in “${wsShown(ws)}”` : ''} isn't done: ${why}.`, true)
-      owedSay(b, fresh, `What you asked ${b.name} for${ws ? ` (${JSON.stringify(wsShown(ws))})` : ''} isn't done: ${why}. Nothing more comes of it by itself`)
+      const is = merged ? `is merged${(n => (n ? ` (PR #${n})` : ''))(prOf(id)?.number)} and its workspace archived` : `isn't done: ${why}`
+      owedRoom(b, fresh, `${b.name}'s work${ws ? ` in “${wsShown(ws)}”` : ''} ${is}.`, true)
+      owedSay(b, fresh, `What you asked ${b.name} for${ws ? ` (${JSON.stringify(wsShown(ws))})` : ''} ${is}. Nothing more comes of it by itself`)
     }
     owedDrop(b, due)
   }
@@ -1612,7 +1638,7 @@ export function botAnswers(asker: string, name: string, r: BotSaid, thread?: str
 }
 type PickWait = { asker: string; name: string; thread?: string; bot?: string; ask: NonNullable<BotSaid['asks']> }
 // bad: its Done: didn't hold (A116)
-const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string, bad?: boolean) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread, undefined, bot ? { id: `bot:${bot}`, end: (b => b && b.owes?.some(x => x.bot === asker))(state.bots?.find(x => x.id === bot)) ? 'on' : bad ? 'bad' : 'done' } : undefined, true)
+const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string, bad?: boolean) => (bot && owedHeard(bot, asker, text ?? '') /* R383 */, botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread, undefined, bot ? { id: `bot:${bot}`, end: (b => b && b.owes?.some(x => x.bot === asker))(state.bots?.find(x => x.id === bot)) ? 'on' : bad ? 'bad' : 'done' } : undefined, true))
 // R181: kept in the asked bot's asks.json till its asker is told, so a restart meanwhile still hears the pick (asksBack)
 function pickWait(id: string | undefined, p: PickWait, k: KeptAsk = { id: randomUUID().slice(0, 8), text: p.ask.text, o: { origin: p.name }, state: 'picking', at: now(), pick: p }) {
   pickKept(id, k, botPicked(p.ask).then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread, undefined, p.bot ? { id: `bot:${p.bot}`, end: 'bad' } : undefined, true)))

@@ -74,3 +74,12 @@ or another bot that waits on a card replaced in a later turn waits for the new o
 
 A342 (`taskDue.ts`): `BotTask.due` (`parseAt`; '' clears), `dueSet` when it was set, `dueTold` once its bot heard (`dueTick` in `botsTick`: a day before, 2 hours when set inside the day, half the way inside two
 hours; `botReport` refused as it's off: told late at the next tick that takes it). Overdue is worked out (`overdue`), never kept, and joins A196's row (`stuckOf`, `BotStuck.due`, `stuckSays`). `byTask` is every list's order.
+
+## What a bot owes the one that asked, once it heard (R383)
+
+`Bot.owes` (A109, bots.md) ends as the asker gets the result, whichever way it comes: `owedHeard` is called where a bot's words
+reach another (`answerSaid`, `botMessage`'s message and waited answer, `owedSay`, `botDoneUp`). A *Done:* on any line drops the
+debts it's about, unless `doneFacts` says something against that workspace; other words mark them `heard`. About: the turn's
+workspaces, one named (its name, its PR's number), one archived since, or the only one owed. `owesTick` says nothing of an archived
+workspace whose PR merged and that was heard of, says *is merged and its workspace archived* of one that wasn't, and waits while a turn
+of the bot runs: the archive may be that turn's last step.

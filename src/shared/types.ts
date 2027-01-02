@@ -1610,7 +1610,7 @@ export type Bot = { wakeWhole?: true /* A358: its own turns get its whole chat; 
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
   owedSaid?: { ws: string; why: string; to: string }[] // A351: what of owes was said to come to nothing, why and to whom: not said again
   owedQuiet?: { ws: string; until: number; why: string }[] // A351: "isn't done" lines about a workspace it put off itself, till then
-  owes?: { ws: string; bot: string; thread?: string; room?: string /* A113: a Room's group: its message set it to work there (bot: '') */ }[] // A109: workspaces another bot's message set it to work in: told once done
+  owes?: { heard?: true /* R383: that bot had words of it about this workspace since */; ws: string; bot: string; thread?: string; room?: string /* A113: a Room's group: its message set it to work there (bot: '') */ }[] // A109: workspaces another bot's message set it to work in: told once done
   joins?: BotJoin[] // A42: tabs it waits on together (laki_bot_wake's tabs), and bots, batches and runs of its (A116), BOT_JOINS at most
   tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS open and BOT_TASKS done at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most

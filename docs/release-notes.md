@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - A terminal whose program asks you something (*Publish? [y/N]*, *(yes/no)*, a password) shows as waiting for you: its badge, a notification, the phone, Needs you with *Yes* and *No*, and the bot that waits on it. Yes and No are typed only at your click, and only while that line is still the last one; a password is typed in the terminal.
+- A bot that asked another for something no longer hears “isn't done: its workspace was archived” after it got the result, as an answer, a message or a *Done:* on any line. One whose PR merged says so instead, and work archived with nothing delivered is still said once.
 
 ## 0.122.0 · Jan 2, 2027
 

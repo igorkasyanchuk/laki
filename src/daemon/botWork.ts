@@ -62,7 +62,7 @@ import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
 import { signedOutView } from './signin.ts'
-import { lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botTeam, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { asksAbout, owedHeard, lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botTeam, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { workHooks } from './atWork.ts'
 import { dir, inRig } from './dir.ts'
 import { botAct, botActFile, botActs } from './botActs.ts'
@@ -604,6 +604,7 @@ export async function botMessage(o: { op?: string; bot?: string; botChat?: strin
   save()
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, ...o1, hops: turn.hops + 1, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
   const asker = turnChat(from.id, o.botChat)
+  owedHeard(from.id, to.id, text, asksAbout(asker)) // R383: its result, sent as a message
   const ring = o.wait && waitsOnMe(asker, to.id) // as it is now: its own wait is set with nothing awaited between
   aiBotDid(asker, { kind: 'message', label: ring ? `${to.name}, not waited for: it waits for ${from.name}` : to.name })
   const later = () =>
@@ -625,6 +626,7 @@ export async function botMessage(o: { op?: string; bot?: string; botChat?: strin
       void later() // W61
       return { from: to.name, asks: r.asks.text, note: `${to.name} asks the user this first: no answer yet. It comes to you as a message from Laki ([From ${to.name}]) once they pick.` }
     }
+    if (r) owedHeard(to.id, from.id, r.text ?? '')
     if (r) return { from: to.name, answer: r.text ?? '(no answer)', ...(r.against && { lakiSays: againstSaid(r) }) /* A283 */, ...(owesTo(to.id, from.id, thread) && { note: `${to.name}'s work goes on: what comes of it is told to you later, as a message from Laki.` }) }
     void later() // 10 minutes: its answer still comes, as Laki's line
     return { sent: to.name, note: `${to.name} didn't answer in 10 minutes: its answer comes to you as a message from Laki ([From ${to.name}]).` }
