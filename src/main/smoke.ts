@@ -1094,6 +1094,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.ask-box', 'Turn on Smoke triage?'), 'what it runs', 20_000)
     }, async () => (await hasText('.ask-box', "Installed from triage.laki-ext.tgz: someone else's code")) && (await hasText('.ask-box', 'It runs this')) && !(await rpc<View>('state')).widgets?.find(x => x.id === 'triage')?.on],
     ['ext-installed', async () => (await clickText('.ask-box button', 'Turn on'), await waitFor(async () => !!(await rpc<View>('state')).widgets?.find(x => x.id === 'triage')?.on, 'on'), await waitFor(() => hasText('.ext button', 'Manage').then(async x => x || (await hasText('button', 'Manage'))), 'its page'), await clickText('button', 'Manage'), await waitFor(() => has('.menu-item'), 'its menu')), async () => (await hasText('.menu-item', 'Export bundle…')) && !(await hasText('.menu-item', 'Check for update'))],
+    // F301: its Data tab's URL with a method, headers and a path; a token written out is refused, in words
+    ['ext-url', async () => {
+      await key('Escape')()
+      await clickText('.ext [role="tab"]', 'Data')
+      await rpc('widgetSet', { id: 'triage', source: { kind: 'url', url: 'http://127.0.0.1:9/none.json' } })
+      await waitFor(() => has('.wc-src details summary'), 'its request')
+      await js("document.querySelector('.wc-src details').open = true")
+      await js("(s => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'POST'); s.dispatchEvent(new Event('change', { bubbles: true })) })(document.querySelector('.wc-src select[aria-label=\"Method\"]'))")
+      await waitFor(() => has('.wc-src textarea[name="body"]'), 'its body')
+      await js("(h => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(h, 'Authorization: Bearer fake-token'); h.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.wc-src textarea[name=\"headers\"]'))")
+      await clickText('.wc-src form button', 'Save')
+    }, () => hasText('.wc-src form .err', 'never written out')],
     ['ext-install-off', async () => (await key('Escape')(), await rpc('widgetRm', { id: 'triage' }), await link('laki://settings')()), async () => !(await rpc<View>('state')).widgets?.some(x => x.id === 'triage')],
     // V29: My Desk: an extension's tile, expanded over the window in the top layer (its frame the same one), and back
     ['desk-expand', async () => {

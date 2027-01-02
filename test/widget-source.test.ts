@@ -559,3 +559,60 @@ test('F263: a folder, a project and a branch as a fetch gets them: a full path, 
   await rig.rpc('projectRm', { id: p.id })
   assert.deepEqual(await warns(), ['widget.json config.notes: no folder ~/notes: pick another in its settings', `widget.json config.repo: its project isn't in Laki any more (${p.id}): pick another in its settings`])
 })
+
+test('F301: a URL source with a secret header, a POST body and pick: sent as written, the part kept; no secret in the URL, the body, the view, an error or the log', async t => {
+  const rig = await world(t)
+  const hits: { method?: string; url?: string; h: Record<string, unknown>; body: string }[] = []
+  let answer: { status?: number; body: string } = { body: '' }
+  const srv = createServer((q, r) => {
+    let body = ''
+    q.on('data', d => (body += d)).on('end', () => (hits.push({ method: q.method, url: q.url, h: q.headers, body }), (r.statusCode = answer.status ?? 200), r.end(answer.body)))
+  })
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}/graphql`
+  const source = { kind: 'url', method: 'POST', url, headers: { Authorization: 'Bearer {{config.api_key}}', 'X-Team': '{{config.team}}' }, body: '{"query":"{ viewer { issues(team: \\"{{config.team}}\\") { title } } }"}', pick: 'data.viewer.issues' }
+  const config = { api_key: { type: 'secret', label: 'API key' }, team: 'core' }
+  mkdirSync(join(rig.data, 'widgets', 'lin'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'lin', 'widget.json'), JSON.stringify({ name: 'Lin', config, source, ui: { type: 'list', items: 'this', title: '{{title}}' }, sample: [{ title: 'made up' }] }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'lin', log: true, config: { api_key: 'fake-key-0042' } })
+  const what = (await rig.rpc('widgetWhat', { id: 'lin' })).text
+  assert.match(what, /POST http:\/\/127\.0\.0\.1:\d+\/graphql\n\n\{"query"/)
+  assert.match(what, /It sends these headers with it: Authorization, X-Team, with your secret API key\./)
+  assert.doesNotMatch(what, /Bearer|fake-key/)
+  answer = { body: '{"data":{"viewer":{"issues":[{"title":"one"},{"title":"two"}]}}}' }
+  await rig.rpc('widgetSet', { id: 'lin', on: true })
+  const at = async () => JSON.parse((await rig.rpc('widgetRuns', { id: 'lin', data: true })).data)
+  const fetched = async (o: typeof answer) => ((answer = o), await until(async () => !(await find(rig, 'lin')).running, 'at rest'), await rig.rpc('widgetRun', { id: 'lin' }))
+  await until(async () => hits.length === 1 && !(await find(rig, 'lin')).running, 'asked')
+  assert.deepEqual([hits[0].method, hits[0].h.authorization, hits[0].h['x-team'], hits[0].h['content-type'], hits[0].h['user-agent']], ['POST', 'Bearer fake-key-0042', 'core', 'application/json', 'Laki'])
+  assert.deepEqual(JSON.parse(hits[0].body), { query: '{ viewer { issues(team: "core") { title } } }' })
+  assert.deepEqual(await at(), [{ title: 'one' }, { title: 'two' }])
+  // not there: GraphQL's own words, the key masked; the last data stays. One word: { value }
+  assert.match((await fetched({ body: '{"data":null,"errors":[{"message":"bad key fake-key-0042"}]}' })).error, /^no data\.viewer\.issues in its answer: bad key ••••$/)
+  assert.deepEqual(await at(), [{ title: 'one' }, { title: 'two' }])
+  assert.match((await fetched({ status: 401, body: 'no' })).error, /\/graphql: HTTP 401$/)
+  await fetched({ body: '{"data":{"viewer":{"issues":7}}}' })
+  assert.deepEqual(await at(), { value: 7 })
+  for (const x of [await find(rig, 'lin'), await rig.rpc('widgetLogs', { id: 'lin' })]) assert.doesNotMatch(JSON.stringify(x), /fake-key/)
+  // what can't be: said by the card's save and by the check
+  const no = (o: object, re: RegExp) => assert.rejects(rig.rpc('widgetSet', { id: 'lin', source: { kind: 'url', url, ...o } }), re)
+  await no({ url: `${url}?k={{config.api_key}}` }, /api_key is a secret: in headers only/)
+  await no({ method: 'POST', body: '{{ config.api_key }}' }, /api_key is a secret: in headers only/)
+  await no({ body: 'x' }, /"method": "POST" only/)
+  await no({ method: 'DELETE' }, /GET or POST/)
+  await no({ headers: { Authorization: 'Bearer fake-written-out' } }, /its token goes in a setting of "type": "secret"/)
+  await no({ headers: { Host: 'x' } }, /Host can't be set/)
+  await no({ headers: { 'X-A': 'a\r\nX-B: b' } }, /a line of text/)
+  await no({ pick: 'a..b' }, /pick: a path/)
+  writeFileSync(join(rig.data, 'widgets', 'lin', 'widget.json'), JSON.stringify({ name: 'Lin', config, source: { ...source, url: `${url}?k={{config.api_key}}` }, sample: [] }))
+  assert.match((await rig.cli('widget', 'check', 'lin', '--no-run')).out, /api_key is a secret: in headers only/)
+  // an agent can't change what a header says
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'ag' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  writeFileSync(join(rig.data, 'widgets', 'lin', 'widget.json'), JSON.stringify({ name: 'Lin', config, source, sample: [] }))
+  await rig.rpc('widgetReload')
+  await assert.rejects(rig.rpc('widgetSet', { id: 'lin', config: { team: 'x' }, from: { ws: ws.id, tab: tab.id } }), /team fills in its source/)
+})

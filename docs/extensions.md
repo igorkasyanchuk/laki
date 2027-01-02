@@ -68,6 +68,23 @@ Each extension's card (Settings › Extensions, its page) has *Data*: pick where
 | *URL* (`{ "kind": "url", "url": "https://…" }`) | an http(s) address, read every `every` minutes (30 s, 16 MB): a public JSON API needs no fetch. `localhost`, `127.0.0.1` or `[::1]` reaches your own service on this Mac (no redirects followed); any other host must be https on the internet, never your network, and its redirects (5 at most) too |
 | *AI* (`{ "kind": "ai", "prompt": "…", "tools": "mcp__slack" }`) | an agent finds it and sums it up, every hour unless `every` says (15 minutes at least: each run costs, and its page says how much today, with a limit a day if you set one; 10 minutes a run) |
 
+A *URL* can ask an API that wants a token, with no script: `method` (`GET`, or `POST` with a `body`, 64 KB), `headers` (16 at most) and `pick`, the part of its JSON
+answer to keep, by path (a word or a number alone comes as `{ "value" }`):
+
+```json
+"config": { "api_key": { "type": "secret", "label": "Linear API key", "required": true } },
+"source": {
+  "kind": "url", "method": "POST", "url": "https://api.linear.app/graphql",
+  "headers": { "Authorization": "{{config.api_key}}" },
+  "body": "{\"query\":\"{ viewer { assignedIssues { nodes { title url } } } }\"}",
+  "pick": "data.viewer.assignedIssues.nodes"
+}
+```
+
+A secret setting goes in a header only, never in the URL or the body, and a token written out in a header is refused. Your headers go to that host alone: a
+redirect to another one drops them, and one that would send the body there is refused. Before it's turned on, the sheet names the address, the method and the headers,
+never their values.
+
 `"schema"` (a JSON Schema for an object or a list) says what the agent's answer has to be: `{ "kind": "ai", "prompt": "…",
 "schema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } }`. The agent is told
 it, and an answer that doesn't match (an apology, a renamed field) isn't kept: the last data stays, the error names where it

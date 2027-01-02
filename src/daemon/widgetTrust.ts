@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { actionCmd, gateOf, globMatch, needsOf } from '../shared/widgetSchema.ts'
 import { hasScript } from '../shared/widget.ts'
 import { termsOf } from '../shared/widgetUi.ts'
-import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
+import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, optionsOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
 import { gatesOf } from './widgetEvents.ts'
 import { envWords } from './widgetEnv.ts'
 import { sinceOf } from './widgetSince.ts'
@@ -31,15 +31,19 @@ export function widgetWhat(id: string) {
   const [runs, code]: [string, string?] =
     src.kind === 'static' ? ['runs nothing: its data is typed in']
     : src.kind === 'file' ? ['reads this file', src.path]
-    : src.kind === 'url' ? [localUrl((src.url ?? '').replace(/\{\{[^{}]*\}\}/g, '0')) ? /* a setting's {{…}} as a stand-in: the host as written */ 'fetches this URL, a service on this Mac' : 'fetches this URL', src.url]
+    : src.kind === 'url' ? [localUrl((src.url ?? '').replace(/\{\{[^{}]*\}\}/g, '0')) ? /* a setting's {{…}} as a stand-in: the host as written */ 'fetches this URL, a service on this Mac' : 'fetches this URL', [`${src.method ? `${src.method} ` : ''}${src.url ?? ''}`, src.body && `\n${src.body.length > 1500 ? `${src.body.slice(0, 1500)}…` : src.body}`].filter(Boolean).join('\n')]
     : src.kind === 'ai' ? [`asks an agent this${src.tools ? `, with ${src.tools.replace(/[`*_[\]]/g, '')}` : ''}`, [src.prompt && src.prompt.length > 1500 ? `${src.prompt.slice(0, 1500)}…` : src.prompt, src.schema && (t => `Its answer: ${t.length > 1500 ? `${t.slice(0, 1500)}…` : t}`)(JSON.stringify(src.schema))].filter(Boolean).join('\n')]
     : fetch ? [`runs this${w.m.stream ? ' and keeps it running' : ''}`, fetch]
     : ['runs nothing (no fetch)']
+  // F301: what goes with it, by name: a header's value never, a secret setting it fills in by the setting's
+  const heads = src.kind === 'url' ? Object.keys(src.headers ?? {}) : []
+  const secret = heads.length ? optionsOf(w).filter(o => o.type === 'secret' && heads.some(h => new RegExp(`config\\.${o.key}\\b`).test(src.headers![h]))).map(o => o.label || o.key) : []
+  const sends = heads.length ? `\n\nIt sends these headers with it: ${heads.join(', ')}${secret.length ? `, with your secret ${secret.join(', ')}` : ''}.` : ''
   const fence = '`'.repeat(Math.max(3, ...[...(code ?? '').matchAll(/`+/g)].map(m => m[0].length + 1))) // longer than any run in it
   const events = Object.keys(w.m.on ?? {}).map(e => `\`${e.replace(/`/g, '')}\``) // its actions run on these, unclicked
   const holds = [...new Set(gatesOf(w).flatMap(([, a]) => gateOf(a)))] // its gates: it can hold these
   const terms = [...new Set(termsOf(w.m.ui).map(e => e.run))] // K1: what its terminals run as a window shows them
-  const text = `It ${runs}${code ? `:\n\n${fence}\n${code}\n${fence}` : '.'}${events.length ? `\n\nThese events run its actions too: ${events.join(', ')}.` : ''}${terms.length ? `\n\nIts terminals run these while a window shows them:\n\n${(f => `${f}\n${terms.join('\n')}\n${f}`)('`'.repeat(Math.max(3, ...[...terms.join('\n').matchAll(/`+/g)].map(m => m[0].length + 1))))}` : ''}${holds.some(g => g !== 'tool') ? `\n\nIt can hold a workspace's ${holds.filter(g => g !== 'tool').join(', ')}: its gate runs before each.` : ''}${holds.includes('tool') ? "\n\nIt sees each tool call Claude makes in a workspace, before it runs (the command, the file and what it writes): it can refuse it, or change it, which Claude then asks you about." : ''}${shown?.text ?? ''}`
+  const text = `It ${runs}${code ? `:\n\n${fence}\n${code}\n${fence}` : '.'}${sends}${events.length ? `\n\nThese events run its actions too: ${events.join(', ')}.` : ''}${terms.length ? `\n\nIts terminals run these while a window shows them:\n\n${(f => `${f}\n${terms.join('\n')}\n${f}`)('`'.repeat(Math.max(3, ...[...terms.join('\n').matchAll(/`+/g)].map(m => m[0].length + 1))))}` : ''}${holds.some(g => g !== 'tool') ? `\n\nIt can hold a workspace's ${holds.filter(g => g !== 'tool').join(', ')}: its gate runs before each.` : ''}${holds.includes('tool') ? "\n\nIt sees each tool call Claude makes in a workspace, before it runs (the command, the file and what it writes): it can refuse it, or change it, which Claude then asks you about." : ''}${shown?.text ?? ''}`
   const since = guarded(w) ? sinceOf(w) : undefined // S113: since your last yes, says: in words
   return { ...(since && { since: { ...since, says: sinceSays(since) } }), name: w.m.name || w.id, on: onOf(w), text: text + envWords(w), hash, ...(shown?.cut.length && { cut: shown.cut }) }
 }

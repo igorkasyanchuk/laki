@@ -22,9 +22,9 @@ import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep 
 import { AI_SOURCE_EVERY, type AiCall, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetOrigin, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
 import { codexCost } from '../shared/prices.ts'
 import { pageOf } from '../shared/widgetPage.ts'
-import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
+import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, valueAt, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
-import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, lockOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, whenOf } from '../shared/widgetSchema.ts'
+import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, lockOf, needsOf, SAMPLE_FACTS, secretKeys, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, urlBad, whenOf } from '../shared/widgetSchema.ts'
 import { newer } from '../shared/update.ts'
 import { VERSION } from '../shared/version.ts'
 import { describeHours, inHours, parseHours } from '../shared/when.ts'
@@ -148,10 +148,12 @@ export function sourceOk(v: unknown): WidgetSource | undefined {
     if (typeof prompt !== 'string' || prompt.length > SOURCE_MAX.prompt || typeof tools !== 'string' || tools.length > SOURCE_MAX.tools || TOOLS_BAD.test(tools) || typeof profile !== 'string' || profile.length > 200) return undefined
     return { kind, prompt, ...(tools.trim() && { tools: tools.trim() }), ...(profile.trim() && { profile: profile.trim() }), ...(schema !== undefined && { schema: schema as Schema }) }
   }
+  if (kind === 'url' && urlBad(o)) return undefined
+  const more = kind !== 'url' ? {} : { ...(o.method === 'POST' && { method: 'POST' as const }), ...(Object.keys(o.headers ?? {}).length && { headers: { ...(o.headers as Record<string, string>) } }), ...(o.body ? { body: o.body as string } : {}), ...(o.pick ? { pick: o.pick as string } : {}) } // F301
   const key = kind === 'static' ? 'text' : kind === 'file' ? 'path' : kind === 'url' ? 'url' : ''
   const val = key ? (o[key] ?? '') : ''
   if (typeof val !== 'string' || val.length > SOURCE_MAX[key]) return undefined // too long: refused, never emptied
-  return { kind, ...(key && { [key]: key === 'text' ? val : val.trim() }) }
+  return { kind, ...(key && { [key]: key === 'text' ? val : val.trim() }), ...more }
 }
 // claude's tools as one argument: one starting with - would be an option of claude's ("Bash(git log --oneline:*)" isn't)
 export const TOOLS_BAD = /[\n\r]|^\s*-/
@@ -1260,6 +1262,8 @@ export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | nul
     // null: widget.json's again; a fetch of its own only when it has one
     const bad = o.source?.schema !== undefined && dataSchemaBad(o.source.schema)
     if (bad) throw new Error(`the answer’s JSON Schema: ${bad}`)
+    const why = o.source?.kind === 'url' && urlBad(o.source, secretKeys(w.m.config))
+    if (why) throw new Error(why)
     const src = o.source === null ? undefined : sourceOk(o.source)
     if (o.source !== null && !src) throw new Error(`a source: { kind: ${WIDGET_SOURCES.join(' | ')}, text (64 KB at most) | path | url }`)
     if (src?.kind === 'fetch' && !ownFetch(w)) throw new Error(`${w.m.name || w.id} has no fetch of its own: pick static, file or url`)
@@ -1567,7 +1571,7 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
       r = { out: await sourceText(w, src, x), err: '' }
       const p = parsed(r.out, src.kind)
       if (p.error) throw Object.assign(new Error(p.error), { json: true })
-      data = p.data
+      data = src.pick ? picked(p.data, src.pick, masker(w)) : p.data
     } else {
       // a script on Laki's own node (Electron's, as node, in the app)
       r = await exec(w, script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], { LAKI_REFRESH_REASON: reason, ...wsEnv(w, x), ...ev?.env, ...(script && process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) }, ev?.stdin, timeout(w.m.timeout))
@@ -1612,7 +1616,7 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
 // {{workspace.path}}
 const SOURCE_WAIT = 30_000
 async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
-  const at = (t: string) => fill(t, [{ config: typedOf(w), workspace: x ? wsInfo(x) : undefined, facts: x && factNames(w).length ? factsIn(w, x.id) : undefined }]).trim()
+  const at = (t: string, secrets = false) => fill(t, [{ config: typedOf(w, secrets), workspace: x ? wsInfo(x) : undefined, facts: x && factNames(w).length ? factsIn(w, x.id) : undefined }]).trim()
   if (src.kind === 'static') return src.text ?? ''
   if (src.kind === 'ai') {
     const prompt = at(src.prompt ?? '')
@@ -1635,13 +1639,22 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
     if (st.size > MAX_OUT) throw new Error(`${f} is over 16 MB`)
     return readFileSync(p, 'utf8')
   }
-  const url = at(src.url ?? '')
+  // F301: its own headers may hold a secret setting's value; nothing else does, and no error or log line says one
+  return urlText(at(src.url ?? ''), src, k => at(src.headers![k], true), at).catch((e: Error) => {
+    throw new Error(masker(w)(e.message))
+  })
+}
+async function urlText(url: string, src: WidgetSource, value: (header: string) => string, at: (t: string) => string) {
   if (!/^https?:\/\/\S+$/i.test(url)) throw new Error(url ? `${url} isn't an http(s) URL` : 'no URL')
   const bare = url.replace(/[?#].*$/, '') // its query may hold a key
   // by where it points as written: this Mac (the user's own service) as before, but no redirect; anywhere else https,
   // at the address checked (netAddr: never this Mac or a private network's), each redirect checked the same (getFollow)
   const signal = AbortSignal.timeout(SOURCE_WAIT)
-  const headers = { accept: 'application/json, text/plain;q=0.9, */*;q=0.5' }
+  const own = Object.keys(src.headers ?? {}).map(k => [k.toLowerCase(), value(k)] as const)
+  const bad = own.find(([, v]) => /[^\t\x20-\x7e\x80-\xff]/.test(v))
+  if (bad) throw new Error(`its ${bad[0]} header can't be sent: a setting in it has a line break or a letter a header can't hold`)
+  const send = src.method === 'POST' ? { method: 'POST', body: at(src.body ?? '') } : undefined
+  const headers: Record<string, string> = { accept: 'application/json, text/plain;q=0.9, */*;q=0.5', 'user-agent': 'Laki' /* GitHub refuses one without */, ...(send && /^[{[]/.test(send.body) && { 'content-type': 'application/json' }), ...Object.fromEntries(own) }
   let status: number
   let length: number
   let body: AsyncIterable<Uint8Array> | Iterable<Uint8Array>
@@ -1651,14 +1664,14 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
     } catch (e) {
       throw new Error(`${bare}: ${(e as Error).message}`)
     }
-    const res = await fetch(url, { signal, headers, redirect: 'error' }).catch(e => {
+    const res = await fetch(url, { signal, headers, redirect: 'error', ...send }).catch(e => {
       throw new Error(`${bare}: ${(e as { cause?: Error }).cause?.message ?? (e as Error).message}`) // a redirect: "unexpected redirect"
     })
     ;[status, length, body] = [res.status, Number(res.headers.get('content-length') ?? 0), res.body ?? []]
     if (status < 200 || status > 299 || length > MAX_OUT) void res.body?.cancel() // refused below: closed now
   } else {
     if (!/^https:/i.test(url)) throw new Error(`${bare}: https only for a host that isn't this Mac`)
-    const res = await getFollow(url, signal, headers).catch(e => {
+    const res = await getFollow(url, signal, headers, { secret: own.map(([k]) => k), send }).catch(e => {
       throw new Error(`${bare}: ${(e as Error).message}`)
     })
     ;[status, length, body] = [res.statusCode ?? 0, Number(res.headers['content-length'] ?? 0), res]
@@ -1674,6 +1687,15 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
     parts.push(Buffer.from(b))
   }
   return Buffer.concat(parts).toString('utf8')
+}
+// F301: the part of its JSON answer to keep; one word or number: { value }. Not there: said, with GraphQL's own words when it has them
+function picked(data: unknown, path: string, mask: (t: string) => string): unknown {
+  const v = valueAt(path, [data as Record<string, unknown>])
+  if (v === undefined || v === null) {
+    const said = isObj(data) && Array.isArray(data.errors) ? (data.errors[0] as { message?: unknown } | undefined)?.message : undefined
+    throw new Error(`no ${path} in its answer${typeof said === 'string' ? `: ${mask(said).slice(0, 200)}` : ''}`)
+  }
+  return typeof v === 'object' ? v : { value: v }
 }
 // an AI source's agent: its profile, else Settings › Extensions', else the first claude preset, else plain claude
 const agentOf = (src: WidgetSource): Preset & { agent: 'claude' | 'codex' } => {

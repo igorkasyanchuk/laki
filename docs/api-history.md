@@ -559,3 +559,4 @@ needs no bump: `settingsSet` keeps any field.
 548: `Bot.acts.handed` (`{ merge, archive }`, `botSet`'s `acts`): a bot merges or archives its own workspace also when another bot asks (A365)
 549: `projectAdd`'s `ask` (a folder a cloud service syncs comes back as `{ syncedBy }`, nothing added) and `syncedBy` beside the project added; `doctor`'s `synced` (R381)
 550: `widgetInstall` (`{ source, id? }`), `widgetUpdate` (`{ id }`), `widgetExport` (`{ id, out? }`) and the view's `widgets[].origin`: an extension from Git or a bundle, off until you look (F300)
+551: `WidgetSource`'s `method`, `headers`, `body` and `pick`: a URL source that asks an API with a token or a query (F301)

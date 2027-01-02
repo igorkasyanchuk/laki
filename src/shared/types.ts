@@ -2297,7 +2297,7 @@ export type EventSent = { at: number; event: string; ws?: string; from?: { widge
 export const WIDGET_SOURCES = ['fetch', 'static', 'file', 'url', 'ai'] as const
 // ai: an agent answers prompt with the user's own tools and MCP servers (claude: tools, the ones it may use unasked), its
 // last ```json block the data; profile: a claude or codex preset (unset: settings.widgetAgent, else claude)
-export type WidgetSource = { kind: (typeof WIDGET_SOURCES)[number]; text?: string; path?: string; url?: string; prompt?: string; tools?: string; profile?: string; schema?: Schema /* F281: ai's: what its answer has to be, else the last data stays */ }
+export type WidgetSource = { kind: (typeof WIDGET_SOURCES)[number]; text?: string; path?: string; url?: string; method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; pick?: string /* F301: url's (widgetSchema.ts urlBad) */; prompt?: string; tools?: string; profile?: string; schema?: Schema /* F281: ai's: what its answer has to be, else the last data stays */ }
 export const AI_SOURCE_EVERY = 60 // minutes between an AI source's runs unless set; 15 at least: each one costs
 // what the user hid of an extension (its switches): its refresh buttons, when it was fetched
 // P2: when it shows, by the selected workspace: its project (id or name), branch (a glob), whether it has a PR, its agents
@@ -2485,7 +2485,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 550
+export const API = 551
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

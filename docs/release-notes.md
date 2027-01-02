@@ -18,6 +18,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Restore, Delete and the trash's own cleaning no longer cross on one workspace: the second says the first is still at work, so its uncommitted files can't be lost between them. A crash in the middle of a delete leaves the workspace in the trash.
 - A workspace you give to a bot, or one bot gives to another, now counts toward that bot's *Spend a day* and month from then on, and is held by that bot's limit, not by the one that started it. Taken back, it's let go. A workspace its bot's day holds has *Raise $5 and continue* in Needs you.
 - Install an extension from GitHub (`owner/repo#tag:folder`), a Git URL or a bundle: Settings › Extensions › *New ▾* › *Install…*, or `laki widget install`. It stays off until you've seen what it runs. Its *Manage ▾* has *Check for update*, which shows the diff before it's on again, and *Export bundle…* to share one.
+- An extension can read an API that wants a token with no script: its URL source takes a method, headers (a secret setting fills them in), a body for GraphQL and the part of the answer to keep. The token goes to that host only and never shows in an error, a log or the sheet.
 
 ## 0.122.0 · Jan 2, 2027
 

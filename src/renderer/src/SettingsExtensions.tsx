@@ -152,6 +152,41 @@ function WidgetOptionField({ o, value, of, onSet }: { of?: string /* F263: a bra
   )
 }
 
+// F301: a URL's method, headers, body and the part of its answer to keep, saved together; what can't be is said, not saved
+function UrlMore({ src, set }: { src: WidgetSource; set: (s: WidgetSource) => Promise<unknown> }) {
+  const f = useRef<HTMLFormElement>(null)
+  const [err, setErr] = useState('')
+  const [post, setPost] = useState(src.method === 'POST')
+  const save = () => {
+    const v = new FormData(f.current!)
+    const t = (k: string) => String(v.get(k) ?? '').trim()
+    const lines = t('headers').split('\n').map(l => l.trim()).filter(Boolean)
+    const bad = lines.find(l => !/^[^\s:]+:/.test(l))
+    if (bad) return setErr(`${bad}: a header is Name: value`)
+    const headers = Object.fromEntries(lines.map(l => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]))
+    setErr('')
+    set({ kind: 'url', url: src.url, ...(post && { method: 'POST' as const, ...(t('body') && { body: t('body') }) }), ...(lines.length && { headers }), ...(t('pick') && { pick: t('pick') }) }).catch(e => setErr(String((e as Error)?.message ?? e)))
+  }
+  return (
+    <details open={!!(src.method || src.headers || src.pick)}>
+      <summary className="small">Its request and answer</summary>
+      <form ref={f} className="wc-src" onSubmit={e => (e.preventDefault(), save())}>
+        <div className="row wc-ai">
+          <select aria-label="Method" style={{ flex: 'none', width: 'auto' }} value={post ? 'POST' : 'GET'} onChange={e => setPost(e.target.value === 'POST')}>
+            <option>GET</option>
+            <option>POST</option>
+          </select>
+          <input name="pick" className="mono" aria-label="The part of its JSON to keep" defaultValue={src.pick} placeholder="Keep all its JSON, or a path in it: data.viewer.issues" spellCheck={false} />
+          <button type="submit" className="sm">Save</button>
+        </div>
+        <textarea name="headers" className="mono" rows={2} aria-label="Headers, one a line" defaultValue={Object.entries(src.headers ?? {}).map(([k, v]) => `${k}: ${v}`).join('\n')} placeholder="Authorization: Bearer {{config.api_key}}" spellCheck={false} />
+        {post && <textarea name="body" className="mono" rows={5} maxLength={65536} aria-label="Body" defaultValue={src.body} placeholder={'{ "query": "{ viewer { id } }" }'} spellCheck={false} />}
+        {err ? <span className="err small">{err}</span> : <span className="muted small">A token goes in a secret setting of its widget.json, named here as {'{{config.api_key}}'}: sent to this host only, never shown.</span>}
+      </form>
+    </details>
+  )
+}
+
 // where an extension's data comes from: its fetch, a text typed in, a file or a URL (each read as it fetches)
 const SOURCES: [WidgetSource['kind'], string, string][] = [
   ['fetch', 'Own script', 'What its own command or script (widget.json’s fetch or script) prints'],
@@ -224,7 +259,8 @@ export function SourceField({ w, api }: { w: WidgetView; api: WidgetsApi }) {
           <span className="muted small">Runs as you, with your own MCP servers{w.every ? `, every ${w.every} min while on` : ''}; it's told to change nothing. Each run costs: Laki AI's Calls lists them.</span>
         </>
       )}
-      {pick === 'url' && <input key={`${w.id}:${src.url ?? ''}`} className="mono" type="url" defaultValue={src.url ?? ''} placeholder="https://status.example.com/api/v2/summary.json" spellCheck={false} onKeyDown={enter} onBlur={e => e.target.value.trim() && e.target.value.trim() !== (src.url ?? '') && save({ kind: 'url', url: e.target.value.trim() })} />}
+      {pick === 'url' && <input key={`${w.id}:${src.url ?? ''}`} className="mono" type="url" defaultValue={src.url ?? ''} placeholder="https://status.example.com/api/v2/summary.json" spellCheck={false} onKeyDown={enter} onBlur={e => e.target.value.trim() && e.target.value.trim() !== (src.url ?? '') && save({ ...(src.kind === 'url' && src), kind: 'url', url: e.target.value.trim() })} />}
+      {src.kind === 'url' && pick === 'url' && !!src.url && <UrlMore key={`${w.id}:${JSON.stringify(src)}`} src={src} set={s => api.set(w.id, { source: s })} />}
     </div>
   )
 }
