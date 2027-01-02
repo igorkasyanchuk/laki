@@ -6,6 +6,7 @@
 // in `{{vault:NAME}}` for that secret's sites only, and scrubs each of its values out of the answer.
 // ponytail: where the Keychain isn't used, a CLI's own Read at Laki only could reach a .vault file (Ask me and Full
 // can't: their sandbox reads none of the bot's folder but its artifacts)
+import { abortAfter } from '../shared/conn.ts'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { now } from '../shared/clock.ts'
@@ -249,7 +250,7 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     })
     let url = check(last)
     let sent: { method: string; headers: Record<string, string>; body?: string } = { method, headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, fill(v)])), ...(body !== undefined && { body: fill(body) }) }
-    const ctl = AbortSignal.any([AbortSignal.timeout(HTTP_MS), ...(signal ? [signal] : [])])
+    const ctl = abortAfter(HTTP_MS, signal)
     let r: Response
     for (let hop = 0; ; hop++) {
       r = isLocal(url) ? await fetch(url, { ...sent, redirect: 'manual', signal: ctl }) : await fetchPublic(url.toString(), { ...sent, signal: ctl }) // no redirect followed by either: each hop checked here

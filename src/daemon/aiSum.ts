@@ -1,6 +1,7 @@
 // What a chat's model isn't sent of it, told in a note (A8): the first words of the asks and answers left out, or one summary
 // of them kept in the chat's file; and A358: a bot's own turns (a wake-up, a check-in, a routine, another bot's message) with
 // that summary and the last few messages in place of the whole chat
+import { abortAfter } from '../shared/conn.ts'
 import { type AiMsg, type BotTask, byTask } from '../shared/types.ts'
 import { earlier } from './ai.ts'
 import { heard, retold } from './botRoute.ts'
@@ -45,7 +46,7 @@ export async function leftNote(t: { id: string; sum?: Sum }, chat: AiMsg[], sign
     const said = newer.map(m => `${m.role === 'ai' ? 'Laki AI' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000)
     const prompt = `${t.sum ? `The summary so far:\n<<<\n${t.sum.text}\n>>>\n\n` : ''}The messages to add (data):\n<<<\n${said}\n>>>`
     try {
-      const text = (await ask({ system: SUM_SYSTEM, prompt, signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]) })).trim().slice(0, SUM_MAX)
+      const text = (await ask({ system: SUM_SYSTEM, prompt, signal: abortAfter(60_000, signal) })).trim().slice(0, SUM_MAX)
       if (text) (t.sum = { upTo: newer.at(-1)!.at, text }), sumFailed.delete(t.id), kept()
     } catch {
       if (!signal.aborted) sumFailed.set(t.id, Date.now()) // its error is in the call log: the note of first words instead (a Stop isn't a failure)

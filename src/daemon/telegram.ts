@@ -8,7 +8,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { type AskAuto, autoPhone, WAIT, WAITS } from '../shared/askAuto.ts'
-import { readCapped, writeAtomic } from '../shared/conn.ts'
+import { abortAfter, readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
 import { AI_BACKENDS, type BotView, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
 import { FLOW_ASKS } from '../shared/island.ts'
@@ -430,7 +430,7 @@ async function loop() {
     if (!wanted()) break // a pairing code ran out
     try {
       if (!lastOk || Date.now() - lastOk > STALE) behind = true
-      const ups = await tg<Update[]>('getUpdates', { offset: pollFrom(state.telegram?.seen), timeout: behind ? 0 : POLL_S, allowed_updates: ['message', 'callback_query'] }, { signal: AbortSignal.any([c.signal, AbortSignal.timeout((POLL_S + 15) * 1000)]) })
+      const ups = await tg<Update[]>('getUpdates', { offset: pollFrom(state.telegram?.seen), timeout: behind ? 0 : POLL_S, allowed_updates: ['message', 'callback_query'] }, { signal: abortAfter((POLL_S + 15) * 1000, c.signal) })
       const gap = behind // a long poll's answer came as you tapped: fresh
       if (ups.length < 100) behind = false // getUpdates gives 100 at most
       lastOk = Date.now()

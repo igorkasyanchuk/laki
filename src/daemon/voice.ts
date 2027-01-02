@@ -2,6 +2,7 @@
 // key (a Whisper here: voiceLocal.ts), whole as you stop (voiceText) or a piece at a time as you talk (B5: voiceLiveChunk),
 // then cleaned: fillers, word fixes, the project's words. Nothing of it is kept, not the audio, not the text: the AI log
 // gets its length, its model and its dollars (logVoice). OpenRouter's models and prices too (voiceModels)
+import { abortAfter } from '../shared/conn.ts'
 import { type VoiceModel, type VoiceSpend, liveEngineOf, VOICE_ASK, VOICE_MODEL, VOICE_PIECE, voiceFillers, voiceFix, voiceOn, voicePerMinute, voicePrice } from '../shared/types.ts'
 import { audioMs, VOICE_MODELS } from '../shared/voiceModels.ts'
 import { liveJoin } from '../shared/talk.ts'
@@ -100,7 +101,7 @@ async function transcribe(audio: string, format: string, model: string, terms: s
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'Laki' },
       body: JSON.stringify({ model, input_audio: { data: audio, format: (f => (f === 'oga' ? 'ogg' : f))(AUDIO_FORMATS.includes(format) ? format : 'wav') }, ...(prompt && { prompt }) }),
-      signal: live ? AbortSignal.any([live, AbortSignal.timeout(15000)]) : AbortSignal.timeout(90000),
+      signal: abortAfter(live ? 15_000 : 90_000, live),
     }).catch((e: Error) => {
       throw new Error(`Can't reach OpenRouter: ${e.name === 'TimeoutError' ? `no answer in ${live ? 15 : 90} seconds` : e.message}`)
     })

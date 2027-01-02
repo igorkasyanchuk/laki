@@ -352,11 +352,13 @@ export async function freshDaemon(start: () => Promise<DaemonInfo>, minApi: numb
 // a signal that aborts after ms, or with any of the signals given. Not AbortSignal.any([..., AbortSignal.timeout(ms)])
 // alone: Node holds any()'s sources weakly, so a timeout nothing else holds goes at the next GC and never fires (a Laki AI
 // call to a server that never answers waited past its 5 minutes, forever). Held here as long as the signal it feeds
-const timeoutsHeld = new WeakMap<AbortSignal, AbortSignal>()
-export function abortAfter(ms: number, ...signals: (AbortSignal | undefined)[]): AbortSignal {
-  const t = AbortSignal.timeout(ms)
-  const s = AbortSignal.any([...signals.filter(x => x !== undefined), t])
-  timeoutsHeld.set(s, t)
+export const abortAfter = (ms: number, ...signals: (AbortSignal | undefined)[]): AbortSignal => abortAny(...signals, AbortSignal.timeout(ms))
+// any of them, each held as long as the signal they feed: one given may be a timeout nobody else holds (toolStop.ts)
+const sourcesHeld = new WeakMap<AbortSignal, AbortSignal[]>()
+export function abortAny(...signals: (AbortSignal | undefined)[]): AbortSignal {
+  const of = signals.filter(x => x !== undefined)
+  const s = AbortSignal.any(of)
+  sourcesHeld.set(s, of)
   return s
 }
 

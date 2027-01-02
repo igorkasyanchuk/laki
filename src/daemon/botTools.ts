@@ -7,6 +7,7 @@
 // A32: or one of a project's servers, linked (fromProject): as the project has it now, for a bot that works there, in
 // the bot's sandbox all the same
 // ponytail: an address speaks MCP's Streamable HTTP only (no old SSE endpoint, no messages it sends unasked, no OAuth)
+import { abortAfter } from '../shared/conn.ts'
 import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
@@ -309,7 +310,7 @@ function httpMcp(sock: Duplex, name: string, url: string, token?: { name: string
     let id: unknown
     try {
       id = (JSON.parse(line) as { id?: unknown }).id
-      const r = await send('POST', AbortSignal.any([ctl.signal, AbortSignal.timeout(CALL_MS)]), line)
+      const r = await send('POST', abortAfter(CALL_MS, ctl.signal), line)
       session = r.headers.get('mcp-session-id') ?? session
       if (!r.ok) throw (void r.body?.cancel().catch(() => {}), new Error(`HTTP ${r.status}`))
       for await (const m of messages(r)) answer(m)

@@ -13,7 +13,7 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeAtomic } from '../shared/conn.ts'
+import { abortAfter, writeAtomic } from '../shared/conn.ts'
 import type { AiMsg } from '../shared/types.ts'
 import { botIdOf, findBot } from './bots.ts'
 import { scrub } from './botVault.ts'
@@ -96,7 +96,7 @@ outboxKind('client', {
     if (!url || !secret) return { again: 'its secret or address is missing' }
     const ts = String(Date.now()) // R361: fresh each try, and the same id: the app takes the second for the first
     const headers = { 'content-type': 'application/json', 'user-agent': 'Laki', 'x-laki-event': `bot.${r.where.event}`, 'x-laki-id': r.id, 'x-laki-timestamp': ts, 'x-laki-signature': `sha256=${createHmac('sha256', secret).update(`${ts}.`).update(r.text).digest('hex')}` }
-    const signal = AbortSignal.any([stop, AbortSignal.timeout(15_000)])
+    const signal = abortAfter(15_000, stop)
     const a = await (local() ? fetch(url, { method: 'POST', headers, body: r.text, signal }) : fetchPublic(url, { method: 'POST', headers, body: r.text, signal }))
     void a.body?.cancel()
     if (a.ok) return 'sent'

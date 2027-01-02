@@ -1345,6 +1345,14 @@ test('abortAfter fires after a GC: its timeout is held (AbortSignal.any alone ho
   const early = abortAfter(60_000, outer.signal)
   outer.abort()
   assert.ok(early.aborted, "a caller's signal ends it too")
+  // R386: a fetch's own timeout beside a Laki AI tool's Stop (outProxy.ts): held too
+  const { stopOf, toolStop } = await import('../src/daemon/toolStop.ts')
+  const both = toolStop.run(new AbortController().signal, () => stopOf(AbortSignal.timeout(100)))!
+  let ended = false
+  both.addEventListener('abort', () => (ended = true))
+  for (let i = 0; i < 5; i++) gc(), await new Promise(r => setImmediate(r))
+  await sleep(400)
+  assert.ok(ended, 'the timeout given fired')
 })
 
 test('envSplit: each pattern held, the harmless ones and the allow list passed, an agent\'s own key kept', () => {
