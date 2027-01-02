@@ -69,7 +69,7 @@ function queue(): Promise<boolean> {
 // shutdown's: the last one now, none after (a restore's state.json moves in as the daemon ends)
 export const saveStop = () => {
   try {
-    if ((pending || flying || diskFull || saveErr) && !saveNow()) rescue()
+    if ((pending || flying || after /* R384: due, in the moment between two writes */ || diskFull || saveErr) && !saveNow()) rescue()
   } finally {
     stopped = true // a failed last write too: nothing after it writes over a restore's state.json
   }

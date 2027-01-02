@@ -19,7 +19,7 @@ import { chatCtx } from '../shared/promptHistory.ts'
 import { aiAllow, aiEarlier, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, aiUnqueueBy, studioChatRm, studioChats } from './ai.ts'
 import { voiceLiveChunk, voiceModels, voiceSpend, voiceSuggest, voiceText, voiceWords } from './voice.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
-import { allAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
+import { allAsked, backAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
@@ -2538,24 +2538,24 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
     })
 })
 
-// keep (R6): the pty host's terminals aren't ended: the next daemon takes them back (core.ptyAdopt)
+// keep (R6): the pty host's terminals aren't ended: the next daemon takes them back (core.ptyAdopt). back: Go back's (R257). R384:
+// once: a second stop (Go back's SIGTERM after its call wasn't answered, ⌃C twice) only says back; 20 s: one step of it stuck or threw
+let shutting = false, shutBack = false
 function shutdown(keep: unknown = false, back: unknown = false) {
+  if (((shutBack ||= back === true || backAsked()), shutting)) return
+  ;(shutting = true), setTimeout(() => process.exit(1), 20_000).unref()
   const kept = keep === true && ptyOn() // SIGINT's name otherwise
   log(kept ? 'shutting down, the terminals kept' : 'shutting down')
-  ticks.stopAll()
-  hookStop()
+  ticks.stopAll(), hookStop()
   remoteMod.tunnelsDown() // kept in state.json: they come back with the next daemon
   remoteMod.stopShares()
   mcpShareStop(true) // #5: the shared MCP servers' processes
   voiceWarmStop() // B3: Local Whisper's warm whisper-server
-  slackMod.slackStop() // X9
-  serversMod.serversStop() // X10
-  usageScanStop() // the machine scan: what it applied saved, the ledger first
-  metersMod.daysWrite() // the Usage page's days, written a moment after each read
+  slackMod.slackStop(), serversMod.serversStop() // X9, X10
+  usageScanStop(), metersMod.daysWrite() // the machine scan: what it applied saved, the ledger first; the Usage page's days, written a moment after each read
   remoteMod.remoteDown() // kept in state.json too (D2)
   flowStopAll() // a run block's command
-  asksStop(), scheduleMod.gatherFlush() // M47; events held for one message: into their tabs' queues
-  core.flightsStop() // R177
+  asksStop(), scheduleMod.gatherFlush(), core.flightsStop() // M47; events held for one message: into their tabs' queues; R177
   aiStop({ quit: true }) // its claude -p or codex would go on, and their laki mcp start a daemon again; what waits is kept for the next start
   hostsMod.stopHosts()
   widgetsStop() // dev mode's watchers
@@ -2586,7 +2586,7 @@ function shutdown(keep: unknown = false, back: unknown = false) {
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays
   server.close()
   for (const o of [process.stdout, process.stderr]) ends.push(new Promise(r => o.write('', r)))
-  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(back === true), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
+  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(shutBack), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
 }
 process.on('SIGTERM', () => shutdown(!allAsked())) // R176: a stray one leaves the pty host's terminals running; conn.ts stopAllMark (Quit Laki Completely, laki serve's) ends them too
 process.on('SIGINT', shutdown)

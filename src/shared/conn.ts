@@ -310,10 +310,16 @@ export const pidRunning = (pid: number) => {
 const keepFile = () => join(dataDir(), 'stop-keep')
 const allFile = (data: string) => join(data, 'stop-all')
 export const stopAllMark = (pid: number, data = dataDir()) => writeFileSync(allFile(data), String(pid), { mode: 0o600 })
-export function allAsked(pid = process.pid) {
+export const allAsked = (pid = process.pid) => asked(allFile(dataDir()), pid)
+// R384: the same for Go back (stop-back): its daemon didn't answer the shutdown call, so the signal alone would drop the data
+// picked for it. Good for a minute: one left behind says nothing to a later daemon
+const backFile = (data: string) => join(data, 'stop-back')
+export const stopBackMark = (pid: number, data = dataDir()) => writeFileSync(backFile(data), String(pid), { mode: 0o600 })
+export const backAsked = (pid = process.pid) => asked(backFile(dataDir()), pid, 60_000)
+function asked(file: string, pid: number, ms = Infinity) {
   try {
-    const mine = readFileSync(allFile(dataDir()), 'utf8') === String(pid)
-    rmSync(allFile(dataDir()), { force: true })
+    const mine = readFileSync(file, 'utf8') === String(pid) && Date.now() - statSync(file).mtimeMs < ms
+    rmSync(file, { force: true })
     return mine
   } catch {
     return false

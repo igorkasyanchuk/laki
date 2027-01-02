@@ -10,7 +10,7 @@ import { app } from 'electron'
 import { type ChildProcess, execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { daemonInfo, dataDir, logLine, pidRunning, rpc, stopDaemon } from '../shared/conn.ts'
+import { daemonInfo, dataDir, logLine, pidRunning, rpc, stopBackMark, stopDaemon } from '../shared/conn.ts'
 import { backRefused, backSteps, copyApp, goneFree, type Kept, keepWhy, keptSwap, STATE_V } from '../shared/update.ts'
 
 const mac = process.platform === 'darwin'
@@ -143,7 +143,12 @@ export async function stopForBack() {
   if (!pid || !pidRunning(pid)) return true
   const asked = await rpc('shutdown', { keep: true, back: true }, 10000).then(() => true, () => false)
   for (let i = 0; asked && i < 40 && pidRunning(pid); i++) await new Promise(r => setTimeout(r, 250))
-  if (pidRunning(pid)) await stopDaemon(pid)
+  if (pidRunning(pid)) {
+    try {
+      stopBackMark(pid) // R384: a signal can't say it's Go back's
+    } catch {} // a full disk: it stops all the same, today's data stays
+    await stopDaemon(pid)
+  }
   return !pidRunning(pid)
 }
 // the relaunched app, once its own daemon runs (index.ts): the bundle Go back left, removed when nothing runs from it

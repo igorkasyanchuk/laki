@@ -91,7 +91,7 @@ newest two stay. `dataRestore { file: 'before-…' }` stages one through the usu
 (`beforeCopies`, a dry run's rows) asks with `hold: true`: it moves in as `stopForBack` stops the daemon, or `restoreDrop` if the
 swap was refused. No agent reads one (`DATA_SECRETS`: with `.backup-*`, `.restore-*`, `backup-before-restore-*`).
 
-R257: a held restore goes in only on `shutdown { back: true }` (main's `stopForBack`, Linux too, after its swap); any other stop, 10
+R257: a held restore goes in only on `shutdown { back: true }` (main's `stopForBack`, Linux too, before its swap: both by `backSteps`) or a SIGTERM with `<data>/stop-back` (`stopBackMark`, a minute old at most, read by `backAsked`: that call wasn't answered); a second stop meanwhile starts nothing (main.ts `shutting`, R384); any other stop, 10
 minutes or `restoreDrop` drops it. `apply` then notes its moves in `went-back.json` with the state's hash (`backMark`): the same
 version starting on that same state means the swap failed, and `backUndo` puts today's data back before anything reads it. An older
 Laki ignores the note; its first save makes it stale. `beforeLate`'s copy says `late`, `by` and `stateV`.

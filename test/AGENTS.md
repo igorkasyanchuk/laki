@@ -97,6 +97,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/stateDiff.ts` | E46: what one state.json lost to another, by path (`lost`): state-compat.test.ts |
 | `test/wake-on.test.ts` | A36: `laki wait-on --until` (wakeOn.ts) |
 | `test/web-pics.test.ts` | an answer's web pictures wait for a click (renderer webPics.ts) |
+| `test/save-stop.test.ts` | R384: a stop between two writes of state.json writes the one due |
 | `test/show-file.test.ts` | S51: what an agent, a bot and Laki AI may put on the screen (daemon/showFile.ts) |
 | `test/show.test.ts` | laki_show (daemon/showWhat.ts): files by a name, candidates, compare, the CLI, a bot's and Laki AI's, a form's typed answer |
 | `test/show-page.test.ts` | F35: an agent's live page: its sandbox, the bridge only with `?show=1`, whose answer counts (shared/showBridge.ts) |
