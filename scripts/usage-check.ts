@@ -97,7 +97,8 @@ function check() {
     let kt = 0
     let kc = 0
     let old = 0
-    for (const models of Object.values(c.days)) for (const [m, r] of Object.entries(models)) isOld(r) ? (old += rowTokens(r)) : ((kt += rowTokens(r)), (kc += rowCost(m, r) ?? 0))
+    if (id.includes('~') && kept.chats[id.slice(0, id.lastIndexOf('~'))]) continue // R390: its chat's, from before another bot had it: counted there
+    for (const x of Object.entries(kept.chats).flatMap(([k, v]) => (k === id || k.startsWith(`${id}~`) ? [v] : []))) for (const models of Object.values(x.days)) for (const [m, r] of Object.entries(models)) isOld(r) ? (old += rowTokens(r)) : ((kt += rowTokens(r)), (kc += rowCost(m, r) ?? 0))
     for (const models of Object.values(c.pre ?? {})) for (const r of Object.values(models)) old += rowTokens(r)
     const files = filesOf(id, c.agent)
     if (!files.length) {

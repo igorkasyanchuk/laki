@@ -748,7 +748,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const secret = !waiting && !held ? t.secret : undefined // R193: from before a restart (its agent went on), or a shell's: the tab isn't waiting, its card is
   const secretSaid = secret && <div className="need-q">Asks for a secret: {secret.label}{secret.restarted && ' (before Laki restarted)'}</div>
   const plain = !waiting && !held && !secret && !failedNeed({ t, w })
-  const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (!!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
+  const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (w.capBot ? t.stopped?.cap?.of !== 'botMonth' /* R390: its month is raised in its Settings */ : !!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
   const useReset = !!t.limit && !!t.resets && !!api.useReset // #1: its account has a plan-limit reset: Use reset (Reply then waits for room: off)
   const canReply = !!api.reply && !waiting && !secret && !t.loop && !t.failed && !out && t.kind === 'agent' && !useReset
   if (plain && (api.phone ? !shown : api.rows && !opened.has(id))) {
@@ -882,7 +882,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {api.turnChips?.(t)}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} once={api.boxOnce} />}
           {useReset && <div className="need-q">At its plan limit{t.limit! > 1 ? ` until ${clock(t.limit!)}` : ''}: its account has {t.resets} reset{t.resets === 1 ? '' : 's'}</div>}
-          {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: what you send waits</div>}
+          {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : w.capBot ? "Over its bot's spend a day" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: what you send waits</div>}
           <div className="need-acts" onClick={stop}>
             {stat && (
               <span className="ws-stat">
@@ -892,7 +892,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             <span className="spacer" />
             {useReset && <button className="on" data-tip={`Its account has ${t.resets} plan-limit reset${t.resets === 1 ? '' : 's'}: one used, its limits start over and it goes on. Laki asks you first`} onClick={() => api.useReset!(t)}>Use reset</button>}
             {t.limit && (g => g && <button data-tip={`A ${g.pair} tab here goes on with its changes, asking before it acts; nothing is sent until you say`} onClick={g.run}>Continue on {g.pair}</button>)(api.goOn?.(t))}
-            {raise && <button className="on" data-tip={w.capDay ? "Adds $5 to today's cap, then tells its stopped agents to continue" : 'Raises its cap by $5, then tells its stopped agents to continue'} onClick={() => api.capRaise!(w)}>Raise $5 and continue</button>}
+            {raise && <button className="on" data-tip={w.capDay || w.capBot ? `Adds $5 to ${w.capDay ? "today's cap" : "its bot's day"}, then tells its stopped agents to continue` : 'Raises its cap by $5, then tells its stopped agents to continue'} onClick={() => api.capRaise!(w)}>Raise $5 and continue</button>}
             {!t.failed && !out && !!w.branch && changed && <button onClick={() => api.review(t)}>Changes</button>}
             {out && <button className="on" data-tip={`${t.signedOut!.agent}'s own login, in a terminal tab`} onClick={() => api.signIn(t)}>{t.signedOut!.step === 'opened' ? 'Finish signing in' : 'Sign in'}</button>}
             {out && <button data-tip="Your message isn't sent" onClick={() => api.signInDrop(t)}>Dismiss</button>}

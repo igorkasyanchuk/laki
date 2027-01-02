@@ -9,6 +9,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
+import { spenderOf } from '../shared/botLive.ts'
 import { EFFORTS, type ChatHit, type ChatSkip, type Goal, HOME_ACCOUNT, type Parts, type PR, type PrCost, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { partsTokens, partsAdd, priceOf } from '../shared/prices.ts'
 import { accountNamed, homeDir } from './accounts.ts'
@@ -644,7 +645,7 @@ const GROW_MS = 10 * 60_000 // ponytail: an answer whose lines are further apart
 const daysPath = join(dir, 'usage-days.json')
 type Days = Record<string, Record<string, Row>> // by day, then model
 // ws: its workspace ('' run outside Laki: dir, the folder it ran in, its newest line's)
-type KeptChat = { ws: string; bot?: string /* the bot that started its workspace: counted toward it, the workspace gone too */; agent: string; days: Days; keys?: Record<string, string>; pre?: Days; dir?: string; made?: number } // made: usageWs's, kept empty until the scan finds it
+type KeptChat = { ws: string; bot?: string /* its workspace's bot (botLive.ts spenderOf): counted toward it, the workspace gone too */; agent: string; days: Days; keys?: Record<string, string>; pre?: Days; dir?: string; made?: number } // made: usageWs's, kept empty until the scan finds it
 type Kept = { v?: number; outcomes?: Outcome[] /* the Usage page's Models (outcomeAdd) */; chats: Record<string, KeptChat>; grow?: Record<string, [chat: string, at: number, day: string, model: string, p: Parts]>; skip?: Record<string, number> }
 let kept: Kept | undefined
 let owners: Map<string, string> | undefined // an answer's key: the chat that owns it
@@ -683,9 +684,10 @@ const machineOf = (d: string) => (d.startsWith('/') ? '' : d.slice(0, d.indexOf(
 export function ledger(r: UseRec, ws?: string): boolean {
   const k = keptNow()
   if (k.skip?.[r.chat]) return false
+  const had = ws !== undefined && k.chats[r.chat]?.ws === ws // its workspace's already: a new bot of it has the spend from here on only
   const c = (k.chats[r.chat] ??= { ws: ws ?? '', agent: r.agent, days: {} })
   if (ws !== undefined && c.ws !== ws) (c.ws = ws), delete c.dir, todo.add(r.chat), daysLater()
-  if (ws && !c.bot) botMark(c, r.chat)
+  if (ws && !had && !c.bot) botMark(c, r.chat)
   else if (ws === undefined && !c.ws && r.cwd && c.dir !== r.cwd && (!c.dir || machineOf(c.dir) === machineOf(r.cwd))) (c.dir = r.cwd), daysLater()
   const o = ownersNow()
   if (c.pre) {
@@ -704,6 +706,7 @@ export function ledger(r: UseRec, ws?: string): boolean {
   const by = o.get(r.key)
   if (by !== undefined && by !== r.chat) return false
   if (by === undefined) {
+    if (had) botMove(c, r.chat)
     o.set(r.key, r.chat)
     ;(c.keys ??= {})[r.day] = (c.keys[r.day] ?? '') + r.key
     rowAdd(r.chat, c, r.day, r.model, r)
@@ -774,7 +777,7 @@ export function daysWrite() {
     for (const d of Object.keys(x.pre ?? {})) if (timeOf(d) < from) delete x.pre![d]
     if (x.pre && !Object.keys(x.pre).length) delete x.pre
     for (const d of Object.keys(x.keys ?? {})) if (timeOf(d) < from) delete x.keys![d], (gone = true)
-    if (!Object.keys(x.days).length && !x.pre && !((x.made ?? 0) > from)) delete k.chats[id], (gone = true)
+    if (!Object.keys(x.days).length && !Object.keys(x.keys ?? {}).length && !x.pre && !((x.made ?? 0) > from)) delete k.chats[id], (gone = true)
   }
   for (const [key, g] of Object.entries(k.grow ?? {})) if (Date.now() - g[1] > GROW_MS) delete k.grow![key]
   for (const [id, at] of Object.entries(k.skip ?? {})) if (at < from) delete k.skip![id]
@@ -789,8 +792,29 @@ export function daysWrite() {
 // models: Done checks and merges by day, project (its name: a private one unnamed in recording mode, a deleted one so
 // named), agent and model (shared/scores.ts)
 const rowsOf = (keep: (c: KeptChat) => boolean = () => true) => daysRows(Object.fromEntries(Object.entries(keptNow().chats).flatMap(([id, c]) => (keep(c) ? [[id, c.pre ? { ...c, days: daysJoin(c.days, c.pre) } : c]] : []))), whereOf(), hostOf())
-// Bots: a chat of a workspace a bot started counts toward the bot (Usage's Bots, its Spend a day), kept in the ledger
-const botMark = (c: KeptChat, id: string) => (b => b && ((c.bot = b), todo.add(id), daysLater()))(state.workspaces.find(w => w.id === c.ws)?.fromBot?.id)
+// Bots: a chat of a workspace a bot started or was given counts toward the bot (Usage's Bots, its Spend a day), kept in the ledger
+const botMark = (c: KeptChat, id: string) => (b => b && ((c.bot = b), todo.add(id), daysLater()))(spenderOf(state.workspaces.find(w => w.id === c.ws)))
+// R390: its workspace given to a bot, to another one or taken back since: a new answer is the new one's (or nobody's), and what
+// the chat spent before stays where it was, as an entry of its own (<chat>~<bot>). Its keys stay with the chat, so no answer
+// counts twice. ponytail: an answer from just before it, read after (a meter tick, 10 s), goes to the new one
+function botMove(c: KeptChat, id: string) {
+  const ws = state.workspaces.find(w => w.id === c.ws)
+  const bot = spenderOf(ws)
+  if (!ws || bot === c.bot || c.pre) return // pre: about to be recounted whole
+  if (Object.keys(c.days).length) {
+    const was = `${id}~${c.bot ?? ''}`
+    const x = (keptNow().chats[was] ??= { ws: c.ws, ...(c.bot && { bot: c.bot }), agent: c.agent, days: {} })
+    for (const [day, models] of Object.entries(c.days)) for (const [model, r] of Object.entries(models))
+      if (x.days[day]?.[model]) rowAdd(was, x, day, model, 'p' in r ? { p: r.p } : { own: r })
+      else (x.days[day] ??= {})[model] = r
+    c.days = {}
+    todo.add(was)
+  }
+  if (bot) c.bot = bot
+  else delete c.bot
+  todo.add(id)
+  daysLater()
+}
 // its workspaces' agents: today's dollars (cap.ts botTick), and the ledger's rows since a day (Settings › Limits)
 // guess: its unpriced models' tokens as its Spend a day counts them (A88)
 export function botToday(id: string) {

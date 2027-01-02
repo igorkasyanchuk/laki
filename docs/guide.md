@@ -3479,7 +3479,7 @@ one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* o
 undo a Stop following there); then *Working in yours*: those of your own it has a task in, opened a tab in or messaged an
 agent of. *Give to bot…* in the menu of a workspace of yours hands it to a bot to look after, with a note if you like:
 it hears that workspace as one it started (its limits and the mute too), and is told where it stands now; it reads that
-workspace's files, and its agent shares the bot's task board. Merging, shipping, archiving or updating its branch asks you
+workspace's files, and its agent shares the bot's task board. What its agents spend from then on is the bot's too: its *Spend a day* and month count it and hold it. Merging, shipping, archiving or updating its branch asks you
 first, and a question of its agent stays yours. One bot at most follows a workspace;
 its Info says *followed by*, the bot's Workspaces tab lists it under *Given by you*, and *Take back* (there, or in the
 menu) ends it (`laki bot follow <name> <ws> [note]`, `laki bot unfollow <ws>`). After Laki restarts, a bot hears where

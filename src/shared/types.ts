@@ -469,7 +469,7 @@ export type Workspace = {
   capTold?: boolean // its 80% notice sent (for the cap as it is)
   capDay?: true // its capOver is the daily cap's (Settings.dayCap): lifted with it
   capBurn?: true // X48: its capOver is the 10 minutes' burn's (Settings.burnCap): lifted with it
-  capBot?: string // its capOver is the Spend a day of the bot that started it (cap.ts botTick): lifted with it
+  capBot?: string // its capOver is the Spend a day of its bot (spenderOf; cap.ts botTick): lifted with it, or once it's another's
   noneClosed?: Record<string, Record<string, Parts>> // A88: its closed agent tabs' tokens of models with no price, by chat then model: its cap's guess (cap.ts capView); one resumed is its meter's again
   spentClosed?: number // its closed agent tabs' cost, summed as each closed (core.ts closeTab): still in its cap and cost warning (cap.ts); the daemon's, never a call's
   costTold?: Partial<Record<CostLevel, number>> // #3: the cost warning's amounts it was told at (a higher one tells again)

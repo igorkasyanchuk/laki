@@ -326,7 +326,7 @@ midnight, in memory, the file read once a bot): the list's "n on its own today".
 `BotActivity`): by day, a click opens the workspace or a merge's PR, an archive's Restore while it's archived.
 
 **Costs** (Part 4): `AiCall.bot` (a bot chat's asks; `plan` a CLI's: no dollars, Usage's "on your plan") and the usage
-ledger's `bot` (`meters.ts` `botMark`: a chat of a workspace a bot started, set as a Laki tab claims it, kept after the
+ledger's `bot` (`meters.ts` `botMark`: a chat of its workspace (R390: ../ai-and-notes.md), set as a Laki tab claims it, kept after the
 workspace is gone; `daysRows` and Today carry it). Usage (`Usage.tsx`: `ai:bots:<id>` a row per bot in Where it went, the
 *Bots* table: its asks, its workspaces, the total, by group); `laki usage`'s Bots lines; `botCost` (Settings › Limits:
 today and this month, apart). **Spend a day** (`cap.ts` `botSpent`: its asks' `Bot.spent` and `botToday`, its

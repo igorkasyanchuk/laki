@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { TabHold, TabView } from '../src/shared/types.ts'
 import { world } from './capWorld.ts'
-import { until } from './helpers.ts'
+import { BOT_KEY, openrouter, reply, until } from './helpers.ts'
 
 test('A354: over a cap during a turn: no stop, the next message waits, Raise the limit sends it; the 10 minutes pass: it goes; a turn begun past the cap is stopped', async t => {
   const { rig, agent } = await world(t)
@@ -73,4 +73,56 @@ test('A354: a restart leaves a turn at work past its cap alone; a goal past its 
   await until(async () => (await a.now()).goal?.state === 'working', 'its goal')
   await rig.rpc('hook', { tab: a.tab, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'one fixed' } })
   assert.equal((await a.stopped('its goal stopped')).cap?.of, 'ws')
+})
+
+test('R390: a workspace given to a bot is its spend from then on, and its Spend a day holds it; given on with a task, the next one’s; taken back, yours', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'ok' }))
+  const { rig, agent } = await world(t, { LAKI_AI_API: or.url })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [a, b] = [await rig.rpc('botAdd', { name: 'Alpha' }), await rig.rpc('botAdd', { name: 'Beta' })]
+  for (const x of [a, b]) await rig.rpc('botSet', { id: x.id, cap: 5 })
+  const ws = async (id: string) => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === id)
+  const spent = async () => Promise.all([a, b].map(async x => (await rig.rpc('botCost', { id: x.id })).today.ws.usd as number))
+  const spends = (want: number[], what: string) => until(async () => JSON.stringify(await spent()) === JSON.stringify(want), what)
+  const quiet = () => new Promise(r => setTimeout(r, 1000)) // five meter ticks
+  // yours: $20 before it was given is nobody's
+  const mine = await agent('mine')
+  mine.spend(20)
+  await until(async () => ((await ws(mine.ws)).cost?.usd ?? 0) > 20, 'priced')
+  await rig.rpc('botKeepWs', { id: a.id, ws: mine.ws })
+  mine.spend(3)
+  await spends([3, 0], "Alpha's from here on")
+  assert.equal((await ws(mine.ws)).capOver, undefined)
+  mine.spend(4)
+  await until(async () => (await ws(mine.ws)).capBot === a.id, 'held: Alpha is over its $5')
+  assert.deepEqual(await spent(), [7, 0])
+  // taken back: let go, and its next spend is yours
+  await rig.rpc('botKeepOff', { ws: mine.ws })
+  await until(async () => (w => !w.capOver && !w.capBot)(await ws(mine.ws)), 'let go')
+  mine.spend(2)
+  await quiet()
+  assert.deepEqual(await spent(), [7, 0])
+  // one Alpha started, given on to Beta with its task: Beta's spend and Beta's limit, Alpha's no more
+  await rig.rpc('botSet', { id: a.id, cap: 50 })
+  const its = await agent('its', { bot: a.id, botKey: BOT_KEY })
+  await spends([7.1, 0], 'what it began with')
+  const { task } = await rig.rpc('botTasks', { op: 'add', text: 'the cart', ws: [its.ws], bot: a.id, botKey: BOT_KEY })
+  await rig.rpc('botTaskGive', { id: a.id, task: task.id, to: b.id })
+  assert.deepEqual((w => [w.fromBot.id, w.keptBy.id])(await ws(its.ws)), [a.id, b.id])
+  its.spend(6)
+  await until(async () => (await ws(its.ws)).capBot === b.id, 'held by Beta’s')
+  assert.deepEqual(await spent(), [7.1, 6])
+  await rig.rpc('botSet', { id: a.id, cap: 1 })
+  await rig.rpc('wsCapRaise', { ws: its.ws, usd: 5, go: true })
+  await quiet()
+  assert.equal((await ws(its.ws)).capOver, undefined, 'Alpha over its own holds it no more')
+  // read again from its transcripts after a restart: nothing counted twice, each day's dollars where they were
+  await rig.stop()
+  await rig.start()
+  await quiet()
+  assert.deepEqual(await spent(), [7.1, 6])
+  const rows = (await rig.rpc('usageDays')).rows as { ws: string; bot?: string; cost: number }[]
+  const of = (id: string, bot?: string) => Math.round(rows.filter(r => r.ws === id && r.bot === bot).reduce((n, r) => n + r.cost, 0) * 100) / 100
+  assert.deepEqual([of(mine.ws), of(mine.ws, a.id), of(its.ws, a.id), of(its.ws, b.id)], [22.1, 7, 0.1, 6])
 })
