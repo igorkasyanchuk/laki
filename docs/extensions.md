@@ -1143,12 +1143,12 @@ and commit it. Folders and one-file extensions both work.
   folder (`["last.txt", "cache/"]`): those aren't what it's trusted as, so writing them keeps it on (an extension in
   Laki's own folder too: any other file under it, a `lib/` its script imports included, asks again when it changes). `.DS_Store`,
   `__pycache__/`, `*.pyc` and `node_modules/` never count; a script it runs, an executable and widget.json always do.
-  Better still, keep it in `$LAKI_WIDGET_FILE`, outside the repo.
+  Better still, keep it in [its own store](#its-own-store), outside the repo.
 - **Off again when it changes.** Any change to its files in the repo (a pull, a branch switched in the project's
   folder, a new file an agent drops there) turns it off and marks it *changed*: its streams and agents stop, its tools'
   *Always* go, and you get a toast and a notification naming the files that changed. Its page says what changed;
   turning it on shows you again.
-- **Its state goes elsewhere.** An extension writes what it keeps to `$LAKI_WIDGET_FILE` (or a file the repo
+- **Its state goes elsewhere.** An extension writes what it keeps to [its own store](#its-own-store) (or a file the repo
   gitignores), never next to its code: a file it writes there that the repo doesn't ignore is a change, and turns it
   off after its first run.
 - **Only in its project.** It shows in the sidebar, the bars, the panel, the rows, the rail and the foot only while a
@@ -1218,9 +1218,23 @@ laki widget export triage [--out <file>]        # one bundle, in Downloads
   in a tab, an MCP client outside Laki) turns it off, and its network access with it, when what it runs changes (its
   commands would run outside that agent's sandbox). They never delete one.
 
+## Its sandbox
+
+A repo's extension, an installed one and one an agent linked run in a sandbox (macOS's `sandbox-exec`, `bwrap` on Linux): their fetch, actions, gates, tools, stream
+and terminals. Yours don't, unless you turn *Sandbox* on for one (its page's settings).
+
+- **Shut**: your keys and sign-ins (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.gnupg`, `~/.netrc`, `~/.npmrc`, the Keychain's files, cloud CLIs'), browsers' data, the agents' own settings, and
+  Laki's data folder but for the extension's own files. So `$LAKI_CLI` and `laki …` don't work from inside: they need Laki's token.
+- **Written**: its folder, the temp folders, its store (`store` in a script, `$LAKI_WIDGET_KV`) and its workspaces' files. Nothing else, a workspace's code neither:
+  an action that changes that needs *Sandbox* off. `$LAKI_WIDGET_FILE` is there to read.
+- **gh**: say `"needs": { "bins": ["gh"] }` and it gets your sign-in as `GH_TOKEN` (the sheet says so). Any other token: a secret setting of its own.
+- **The network** is as it was: this stops a script reading your keys, not sending what it can read.
+- One it stops says what it couldn't reach. *Sandbox* off is yours alone, asked first for someone else's code. No `sandbox-exec` or `bwrap` there: it doesn't run until you
+  install it or turn Sandbox off. On Linux a script's `store.set` fails inside it, for one that isn't per workspace.
+
 ## Safety
 
-- A fetch and an action are shell commands on your Mac, like a script you run: only turn on what you trust. One that
+- A fetch and an action are shell commands on your Mac, like a script you run: only turn on what you trust. Someone else's run in [a sandbox](#its-sandbox). One that
   Laki AI wrote is saved off.
 - One that's off runs nothing from its page (its preview): its actions, `do` buttons, links, copy and
   dialogs do nothing until you turn it on; a toast says so.

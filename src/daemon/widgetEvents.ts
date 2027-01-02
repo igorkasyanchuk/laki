@@ -11,6 +11,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { CUSTOM_EVENT, type EventSent, type Gate, type GateHeld, type WidgetEvent, type WidgetStream, type Workspace } from '../shared/types.ts'
 import { actionCmd, gateOf, TIMEOUTS, timeoutOf } from '../shared/widgetSchema.ts'
+import { boxRun } from './widgetBox.ts'
 import { dataOf, type Entry, envOf, eventWs, exec, faceOf, placesOf, type Failed, find, guarded, inProj, instOk, keep, keyOf, lastLine, onOf, outside, ownFetch, ran, readStore, RUN_JS, scoped, shown, sourceOf, tail, trusted, where, widgetAction, widgetRun, widgets, wLog, wsEnv, writeStore, wsInfo, type WsInfo } from './widgets.ts'
 import { isObj } from '../shared/small.ts'
 import type { Gating } from '../shared/types.ts'
@@ -464,7 +465,15 @@ function startStream(w: Entry) {
   if (script && !script.startsWith(w.dir + '/')) return
   const st: Stream = was ?? { restarts: 0, wait: 1, err: '' }
   streams.set(w.id, st)
-  const p = spawn(script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], { cwd: w.dir, env: envOf(w, { LAKI_REFRESH_REASON: 'stream', ...(script && process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) }), stdio: ['ignore', 'pipe', 'pipe'], detached: true }) // its group: a stop ends what it started
+  const env = envOf(w, { LAKI_REFRESH_REASON: 'stream', ...(script && process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) })
+  let box: ReturnType<typeof boxRun>
+  try {
+    box = boxRun(w, script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], env) // F302
+  } catch (e) {
+    return wLog(w, `stream: ${(e as Error).message}`, 'error')
+  }
+  const p = spawn(box.cmd, box.args, { cwd: w.dir, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }) // its group: a stop ends what it started
+  p.once('exit', box.done).once('error', box.done)
   own(p, `Extension · ${w.m.name || w.id} (stream)`, `stream:${w.id}`)
   Object.assign(st, { p, since: Date.now(), next: undefined, ending: false })
   wLog(w, `stream: ${script ? `node ${w.m.script}` : w.m.fetch}`)
@@ -482,7 +491,8 @@ function startStream(w: Entry) {
     st.view ??= setTimeout(() => streamView(w.id), 250)
   })
   let part = '' // a line cut between two reads
-  p.stderr!.setEncoding('utf8').on('data', b => {
+  p.stderr!.setEncoding('utf8').on('data', raw => {
+    const b = box.mask(raw)
     st.err = (st.err + b).slice(-4096)
     const lines = (part + b).split('\n')
     part = lines.pop()!.slice(-LOG_RUN)

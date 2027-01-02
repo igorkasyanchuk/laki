@@ -560,3 +560,4 @@ needs no bump: `settingsSet` keeps any field.
 549: `projectAdd`'s `ask` (a folder a cloud service syncs comes back as `{ syncedBy }`, nothing added) and `syncedBy` beside the project added; `doctor`'s `synced` (R381)
 550: `widgetInstall` (`{ source, id? }`), `widgetUpdate` (`{ id }`), `widgetExport` (`{ id, out? }`) and the view's `widgets[].origin`: an extension from Git or a bundle, off until you look (F300)
 551: `WidgetSource`'s `method`, `headers`, `body` and `pick`: a URL source that asks an API with a token or a query (F301)
+552: `widgetSet`'s `sandbox` (true, false, null: as it comes) and the view's `widgets[].sandbox`: an extension's commands in a sandbox, on for a repo's, an installed or an agent-linked one (F302)

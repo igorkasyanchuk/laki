@@ -17,6 +17,7 @@ import * as fs from 'node:fs'
 import { accessSync, constants, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { homedir, tmpdir } from 'node:os'
+import { wrapRefused } from '../shared/wrap.ts'
 import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import { AI_SOURCE_EVERY, type AiCall, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetOrigin, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
@@ -53,6 +54,7 @@ import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NA
 import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './widgetTrust.ts'
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
 import { originSaid } from './widgetInstall.ts'
+import { boxedOf, boxRun } from './widgetBox.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { netCsp, netOf, type WidgetNet } from '../shared/widgetNet.ts'
 import { dataSchemaBad, type Schema, schemaAsk, schemaCheck } from '../shared/jsonSchema.ts'
@@ -63,6 +65,7 @@ export * from './widgetTools.ts'
 export * from './widgetTrust.ts'
 export * from './widgetFiles.ts'
 export * from './widgetInstall.ts'
+export * from './widgetBox.ts'
 export * from './widgetDev.ts'
 
 // widget.json; config: its settings, each a default (text; a number, true/false or a list make that kind) or a Spec,
@@ -78,7 +81,7 @@ export type Manifest = { history?: unknown /* F131 */; name?: string; timeout?: 
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
-type Store = { origin?: WidgetOrigin /* F300 */; awake?: true /* F130: fetched with no window shown too, yours to set */; spent?: Spent; dropped?: { day: string; n: number } /* U244 */; capUsd?: number; fails?: number; failTold?: true /* U243 */; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
+type Store = { origin?: WidgetOrigin /* F300 */; sandbox?: boolean /* F302: your pick; unset: on for a guarded one */; awake?: true /* F130: fetched with no window shown too, yours to set */; spent?: Spent; dropped?: { day: string; n: number } /* U244 */; capUsd?: number; fails?: number; failTold?: true /* U243 */; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
   place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
@@ -923,6 +926,7 @@ export const widgetsView = (): WidgetView[] =>
     project: w.project,
     repo: w.project && projName(w),
     agentDev: w.agentDev,
+    sandbox: boxedOf(w),
     origin: w.s.origin && { from: originSaid(w.s.origin), ...(w.s.origin.url && { git: true as const }), ...(w.s.origin.commit && { commit: w.s.origin.commit }) },
     changed: (guarded(w) && w.s.changed) || undefined,
     ...(w.dir === join(widgetHome(), w.id) && (h => h.length && { history: h })(historyOf(w.id))),
@@ -1080,7 +1084,10 @@ export function widgetTerm(o: { id: string; key: string; ws?: string }) {
   if (t && sessions.has(id)) return (t.seen = Date.now()), { tab: id }
   const root = x?.path ?? w.dir
   const cwd = el.cwd ? resolve(root, el.cwd) : root
-  const s = new Session(id, '/bin/sh', ['-c', el.run], { cwd: existsSync(cwd) ? cwd : root, env: { ...envOf(w, wsEnv(w, x)), TERM: 'xterm-256color' }, cols: 100, rows: 24 })
+  const env = { ...envOf(w, wsEnv(w, x)), TERM: 'xterm-256color' }
+  const box = boxRun(w, '/bin/sh', ['-c', el.run], env) // F302
+  const s = new Session(id, box.cmd, box.args, { cwd: existsSync(cwd) ? cwd : root, env, cols: 100, rows: 24 })
+  s.pty.onExit(box.done)
   sessions.set(id, s)
   t?.off() // its session gone: its Resources row too
   terms.set(id, { widget: w.id, ws: x?.id, seen: Date.now(), off: ownPid(s.pty.pid, `${w.m.name || w.id}: ${el.run.slice(0, 60)}`, `term:${id}`) })
@@ -1203,12 +1210,12 @@ export function widgetsOff() {
 export const AI_MAY = 3600000 // ms: how long an ask in its page's chat lets Laki AI rewrite one of the user's
 // agent: an agent's change (MCP's laki_extension_set, Laki AI's too; laki widget set in an agent's tab): where it shows,
 // its size, every, view, hide and plain settings; never on, network access, its source or a secret: those are the user's
-export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
+export function widgetSet(o: { awake?: boolean /* F130 */; sandbox?: boolean | null /* F302: null, as it comes */; capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
   const w = find(o.id)
   const net = o.net === undefined ? undefined : netOf(o.net) // S114: checked before anything is set
   if (o.agent === true || agentCaller(o.from)) {
     if (o.on === true) throw new Error('only you can turn an extension on (Settings › Extensions)') // its code would run unlooked at
-    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined || o.hide?.say !== undefined || o.awake !== undefined) throw new Error(`only you can change ${o.awake !== undefined ? "whether it's always on" : o.hide?.say !== undefined ? 'whether it notifies you' : o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
+    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined || o.hide?.say !== undefined || o.awake !== undefined || o.sandbox !== undefined) throw new Error(`only you can change ${o.sandbox !== undefined ? 'its sandbox' : o.awake !== undefined ? "whether it's always on" : o.hide?.say !== undefined ? 'whether it notifies you' : o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
@@ -1254,6 +1261,7 @@ export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | nul
   if (net !== undefined) s.net = net || undefined
   if (o.awake === true && !mayAwake(w)) throw new Error(`${w.m.name || w.id} can't be always on: one that shows nowhere or has notifications, with a fetch of its own`)
   if (o.awake !== undefined) s.awake = o.awake === true || undefined
+  if (o.sandbox !== undefined) s.sandbox = o.sandbox === null ? undefined : o.sandbox === true // F302: from its next run; what runs now starts again
   if (o.log !== undefined) s.log = !!o.log || undefined // off: its file stays until Clear
   const yes = (v: unknown, was?: boolean) => (v === undefined ? was : v === true) || undefined // only true hides
   if (o.hide?.say !== undefined && ![null, '', 'toast', 'off'].includes(o.hide.say as string | null)) throw new Error('its notifications: toast (in Laki alone), off, or empty for all of them')
@@ -1305,6 +1313,7 @@ export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | nul
   // ask, as Run now: else an agent's source waits out its every (widgetRun)
   const asked = o.source !== undefined && sourceOf(w).kind === 'ai'
   if (onOf(w) && (o.on || o.config || o.source !== undefined)) refetch(w, asked ? 'manual' : 'settings', asked ? 'its prompt changed' : undefined, () => true)
+  if (o.sandbox !== undefined) stopStream(w.id), termsStop(w.id) // started again as it is now
   streamSync() // off: a stream ends
   toolGateFlag()
   if (o.name !== undefined && rename(w, o.name)) scanWidgets() // its new name everywhere, nothing fetched
@@ -1377,7 +1386,7 @@ export function envOf(w: Entry, extra: Record<string, string>) {
   return env
 }
 type Ran = { out: string; err: string; gh?: number } // gh: how many times it ran gh (ghShim)
-export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; shape?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
+export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; shape?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */; shut?: string /* F302: what its sandbox kept from it */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
 // R1: a failure's kind (FAIL_KINDS) from its error, stderr and exit code, a line that says what to do and, when a
 // command fixes it, that command (typed in a terminal, never run: the app's termType). Read off what the programs say
 // (sh, curl, gh, glab, node's fetch), in English: ponytail, another locale's words read as exit
@@ -1393,6 +1402,7 @@ export function failOf(f: Failed): WidgetFail {
   if (f.exit === 127 || /command not found/i.test(said)) return { kind: 'missing-bin', hint: bin ? `${bin} isn’t installed, or not on the PATH its commands get` : 'A program it runs isn’t installed', ...(bin && /^[\w.+-]+$/.test(bin) && { cmd: `brew install ${bin}` }) } // ponytail: Homebrew's name for it, edited before Enter
   if (RATE.test(said)) return { kind: 'rate-limit', hint: /\bgh\b|github/i.test(said) || f.gh ? 'GitHub’s rate limit: it tries again later' : 'Rate limited: it tries again later' }
   if (offlineSaid(said)) return { kind: 'offline', hint: 'Offline: it shows its last data and tries again' }
+  if (f.shut) return { kind: 'exit', hint: `Its sandbox keeps ${f.shut.replace(homedir(), '~')} from it: Sandbox on its card` }
   if (f.held?.length) return { kind: 'auth', hint: heldSays(f.held) }
   const who = /\bglab\b/.test(said) ? 'glab' : /\bgh\b/.test(said) ? 'gh' : undefined
   if (AUTH.test(said)) return { kind: 'auth', hint: who ? `${who} isn’t signed in` : 'Not signed in, or not allowed', ...(who && { cmd: `${who} auth login` }) }
@@ -1452,16 +1462,18 @@ export function exec(w: Entry, cmd: string, args: string[], extra: Record<string
     const t = ms ?? timeout()
     const env = envOf(w, extra)
     const counted = ghShim(env)
-    const p = execGroup(cmd, args, { cwd: w.dir, env, timeout: t, maxBuffer: MAX_OUT, stdin, signal }, (e, stdout, stderr) => {
-      execs.delete(p)
+    const box = boxRun(w, cmd, args, env) // F302. Thrown: no sandbox here, so not run
+    const p = execGroup(box.cmd, box.args, { cwd: w.dir, env, timeout: t, maxBuffer: MAX_OUT, stdin, signal }, (e, stdout, stderr) => {
+      execs.delete(p), box.done()
       const gh = counted?.() ?? {}
       // its secrets masked in what it said, before anything keeps or shows it (the view's error, Runs, dev's lines,
       // devLog); its data (a fetch's stdout) is its own, as it printed it
-      const mask = masker(w)
+      const mask = (t: string) => box.mask(masker(w)(t))
       if (!e) return ok({ out: stdout, err: mask(stderr), ...gh })
       const late = e.message === 'maxBuffer exceeded' ? `printed more than ${MAX_OUT >> 20} MB` : e.killed ? `timed out after ${t >= 60_000 ? `${t / 60_000} minutes` : `${t / 1000} s`}` : undefined
       const held = heldNamed(w, ...args, w.m.script && args.at(-1)?.endsWith(w.m.script) ? scriptText(w) : '', stderr)
-      no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: held.length ? `${mask(stderr).trimEnd()}\n[Laki] ${heldSays(held)}` : mask(stderr), ...(held.length && { held }), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
+      const shut = boxedOf(w) ? wrapRefused(stderr) : undefined
+      no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: held.length ? `${mask(stderr).trimEnd()}\n[Laki] ${heldSays(held)}` : mask(stderr), ...(held.length && { held }), ...(shut && { shut }), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
     })
     execs.add(p)
     own(p, `Extension · ${w.m.name || w.id}${awakeOn(w) ? ' (always on)' : ''}`)

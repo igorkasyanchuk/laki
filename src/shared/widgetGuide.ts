@@ -149,7 +149,7 @@ ${Object.entries(FACTS).map(([k, v]) => `  - \`${k}\`: ${v}`).join('\n')}
 - For a team: put it in the repo's \`.laki/extensions/<id>/\` (\`laki widget new <name> --dir .laki/extensions/<id>\`) and
   commit it. Each teammate's Laki lists it as \`<project>.<id>\`, off until they look at what it runs, and off again when
   it changes (every file in its folder, ignored ones and a submodule's too); it shows and runs only in that project's
-  workspaces. Keep what it writes in \`$LAKI_WIDGET_FILE\`; a file it must write in its folder goes in \`"state":
+  workspaces. Keep what it writes in its store (\`$LAKI_WIDGET_KV\`); a file it must write in its folder goes in \`"state":
   ["last.txt", "cache/"]\` (globs), else writing it turns the extension off. \`node_modules/\`, \`__pycache__/\`, \`*.pyc\`
   and \`.DS_Store\` never count.
 - An action that prints \`{"data": …}\` sets the data (\`"merge": true\`: over it) instead of a fetch.

@@ -2461,6 +2461,10 @@ the reasons (`--force`: yours, never an agent's). Its Settings card says *Can ho
 URL or a bundle (`x.laki-ext.tgz`). It stays off until you've seen what it runs. Its page's *Manage ▾* has *Check for update* (off again when what it
 runs changed, with what's new shown first) and *Export bundle…* (one file to share, with no settings or secrets).
 
+**Their sandbox**: a repo's extension, an installed one and one an agent linked run in a sandbox: their commands read none of your keys, sign-ins, browsers or Laki's data, and
+write only in their own folder and temp files. One that needs more (an action that changes your code) says what it couldn't reach: *Sandbox* on its page turns it off. Yours
+run as before; you can turn it on for one.
+
 **An API with a token** (Linear, GitHub, Sentry) needs no script: a *URL* source's *Its request and answer* (its page's *Data* tab) has the method, the headers
 (`Authorization: Bearer {{config.api_key}}`, a secret setting of its widget.json), a body and the path of the part to keep. The token goes to that host alone.
 

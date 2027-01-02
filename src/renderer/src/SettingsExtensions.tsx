@@ -5,7 +5,7 @@ import { STARTER_KINDS, type StarterKind } from '../../shared/widgetStarters'
 import { ICONS } from '../../shared/icons'
 import { UI_TYPES, type UiProblem } from '../../shared/widgetUi'
 import { type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { Icon, IconButton, Switch, useMenu } from './ui'
+import { ask, Icon, IconButton, Switch, useMenu } from './ui'
 import { api as daemon, bridge } from './api'
 import { ChipsInput } from './ChipsInput' // Ship's Reviewers too
 import { Group, Says } from './SettingsKit'
@@ -22,7 +22,7 @@ import { WidgetNetPick } from './WidgetNet'
 export type WidgetsApi = {
   list: WidgetView[]
   home?: string // Laki's own widgets folder
-  set: (id: string, p: { awake?: boolean; capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
+  set: (id: string, p: { awake?: boolean; sandbox?: boolean; capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
   desk?: boolean // Desk is on: a place too
   nowhere?: boolean // the daemon takes the none place (widget.none)
   ungated?: number // S8: claude tabs started before a tool gate was on
@@ -522,6 +522,11 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
                 <span className="muted small">minutes</span>
               </label>
             </WcRow>
+          )}
+          {w.sandbox !== undefined && (
+            <Switch className="switch-row" on={w.sandbox} onChange={async on => (on || !(w.project || w.agentDev || w.origin) || (await ask(`Run ${w.name} with no sandbox?`, { text: 'It is someone else’s code. Its commands could then read your keys and sign-ins, and change any file of yours.', ok: 'Turn off', danger: true }))) && void api.set(w.id, { sandbox: on })}>
+              <Says title="Sandbox" hint="Its commands read none of your keys, sign-ins, browsers or Laki's data, and write only in its folder and temp files. On for one that isn't yours" />
+            </Switch>
           )}
           {w.awake !== undefined && (
             <Switch className="switch-row" on={w.awake} onChange={on => void api.set(w.id, { awake: on })}>

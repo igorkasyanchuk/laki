@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wrapped tab's profile reads its own, no sibling's", { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
   const rig = await fresh(t)
@@ -189,4 +190,35 @@ test('R97: no macOS Keychain dialog from a sandbox: its services refused, the TL
     assert.equal(w.signal, null, 'it never waits on a window')
     assert.notEqual(w.status, 0, w.stderr)
   }
+})
+
+// F302: an extension's sandbox (wrap.ts extProfile, by the real sandbox-exec; extBwrapArgv's mounts in order)
+test('F302: an extension reads no key, sign-in or file of Laki’s but its own, and writes only its folder, the temp ones, its store and instances', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { extProfile } = await import('../src/shared/wrap.ts')
+  const root = tmp(t, 'ext-box')
+  const at = (...p: string[]) => join(realpathSync(root), ...p)
+  for (const d of ['home/.ssh', 'home/.config/gh', 'home/code', 'data/widget-data/a', 'data/widget-data/b', 'ext', 'tmp']) mkdirSync(at(d), { recursive: true })
+  for (const f of ['home/.ssh/id_rsa', 'home/.netrc', 'home/.config/gh/hosts.yml', 'home/code/x', 'data/daemon.json', 'data/widget-data/a.json', 'data/widget-data/b.json', 'data/widget-data/a/1.json', 'ext/widget.json']) writeFileSync(at(f), 'fake')
+  const w = (id: string) => at('data/widget-data', id)
+  const p = extProfile({ home: at('home'), data: at('data'), tmp: [at('tmp')], dir: at('ext'), store: w('a.kv.json'), write: [w('a')], read: [w('a.json')] })
+  const ok = (sh: string) => spawnSync('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, '/bin/sh', '-c', sh], { encoding: 'utf8', cwd: at('ext') }).status === 0
+  const reads = (f: string) => ok(`cat '${at(f)}'`)
+  const writes = (f: string) => ok(`echo x > '${at(f)}'`)
+  assert.deepEqual(['home/.ssh/id_rsa', 'home/.netrc', 'home/.config/gh/hosts.yml', 'data/daemon.json', 'data/widget-data/b.json'].filter(reads), [])
+  assert.deepEqual(['home/code/x', 'data/widget-data/a.json', 'data/widget-data/a/1.json', 'ext/widget.json'].filter(f => !reads(f)), [])
+  // its settings file says whether it's on, trusted and sandboxed: never its to write
+  assert.deepEqual(['home/code/x', 'home/new', 'home/.ssh/new', 'data/new', 'data/widget-data/a.json', 'data/widget-data/b.json', 'new'].filter(writes), [])
+  assert.deepEqual(['ext/new', 'tmp/new', 'data/widget-data/a.kv.json', 'data/widget-data/a.kv.json.lock', 'data/widget-data/a/2.json'].filter(f => !writes(f)), [])
+  assert.ok(ok(`mv '${w('a.kv.json.lock')}' '${w('a.kv.json')}' && echo y > /dev/null`), 'its store, renamed into place')
+  assert.ok(!ok(`mv '${w('a.json')}' '${w('a.json.x')}'`) && !ok(`ln -s '${at('home')}' '${w('b')}/l'`))
+})
+test('F302: extBwrapArgv: the system read-only, the data folder emptied after the temp ones, its own bound back, secrets hidden last', async () => {
+  const { extBwrapArgv } = await import('../src/shared/wrap.ts')
+  const o = { home: '/h', data: '/tmp/d', ptySock: '/tmp/pty.sock', tmp: ['/tmp'], dir: '/p/ext', store: '/tmp/d/widget-data/a.kv.json', write: ['/tmp/d/widget-data/a'], read: ['/tmp/d/widget-data/a.json'] }
+  const a = extBwrapArgv(o, p => ['/tmp/d', '/h/.ssh', '/h/.netrc', '/tmp/pty.sock'].includes(p))
+  assert.deepEqual(a, [
+    '--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--bind-try', '/tmp', '/tmp', '--tmpfs', '/tmp/d',
+    '--ro-bind-try', '/tmp/d/widget-data/a.json', '/tmp/d/widget-data/a.json', '--bind-try', '/p/ext', '/p/ext', '--bind-try', '/tmp/d/widget-data/a.kv.json', '/tmp/d/widget-data/a.kv.json',
+    '--bind-try', '/tmp/d/widget-data/a', '/tmp/d/widget-data/a', '--tmpfs', '/h/.ssh', '--ro-bind', '/dev/null', '/h/.netrc', '--ro-bind', '/dev/null', '/tmp/pty.sock',
+  ])
 })

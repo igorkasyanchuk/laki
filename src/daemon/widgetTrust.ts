@@ -11,6 +11,7 @@ import { termsOf } from '../shared/widgetUi.ts'
 import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, optionsOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
 import { gatesOf } from './widgetEvents.ts'
 import { envWords } from './widgetEnv.ts'
+import { boxSaid } from './widgetBox.ts'
 import { sinceOf } from './widgetSince.ts'
 import { sinceSays } from '../shared/widgetChanges.ts'
 import { localUrl } from './netAddr.ts'
@@ -45,7 +46,7 @@ export function widgetWhat(id: string) {
   const terms = [...new Set(termsOf(w.m.ui).map(e => e.run))] // K1: what its terminals run as a window shows them
   const text = `It ${runs}${code ? `:\n\n${fence}\n${code}\n${fence}` : '.'}${sends}${events.length ? `\n\nThese events run its actions too: ${events.join(', ')}.` : ''}${terms.length ? `\n\nIts terminals run these while a window shows them:\n\n${(f => `${f}\n${terms.join('\n')}\n${f}`)('`'.repeat(Math.max(3, ...[...terms.join('\n').matchAll(/`+/g)].map(m => m[0].length + 1))))}` : ''}${holds.some(g => g !== 'tool') ? `\n\nIt can hold a workspace's ${holds.filter(g => g !== 'tool').join(', ')}: its gate runs before each.` : ''}${holds.includes('tool') ? "\n\nIt sees each tool call Claude makes in a workspace, before it runs (the command, the file and what it writes): it can refuse it, or change it, which Claude then asks you about." : ''}${shown?.text ?? ''}`
   const since = guarded(w) ? sinceOf(w) : undefined // S113: since your last yes, says: in words
-  return { ...(since && { since: { ...since, says: sinceSays(since) } }), name: w.m.name || w.id, on: onOf(w), text: text + envWords(w), hash, ...(shown?.cut.length && { cut: shown.cut }) }
+  return { ...(since && { since: { ...since, says: sinceSays(since) } }), name: w.m.name || w.id, on: onOf(w), text: text + envWords(w) + boxSaid(w), hash, ...(shown?.cut.length && { cut: shown.cut }) }
 }
 
 // a file of its folder: its bytes, none of one linked out of it

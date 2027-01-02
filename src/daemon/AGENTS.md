@@ -191,6 +191,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgetTools.ts` | tools for agents, the asks before they run, grants, an AI source's permission asks |
 | `src/daemon/widgetEnv.ts` | F125: with Hide secrets on, what an extension's commands get of this Mac's environment (`widgetEnv`: `needs.env` let through), the held names one mentions (`heldNamed`) |
 | `src/daemon/widgetTrust.ts` | what a Yes holds for: `filesHash`, a repo extension's whole folder (`repoFiles`, `dirHash`), `widgetWhat` |
+| `src/daemon/widgetBox.ts` | F302: an extension's commands in a sandbox (`boxRun`, `boxedOf`), on for one that isn't yours; gh's token when it needs gh |
 | `src/daemon/widgetInstall.ts` | F300: an extension from GitHub, a Git URL or a bundle (`widgetInstall`), its update (`widgetUpdate`) and a bundle of one (`widgetExport`); guarded by its `origin` |
 | `src/daemon/widgetSince.ts` | S113: a repo's extension's files as you last said yes to them (`sinceKeep`, `<data>/widget-trusted/<id>/`) and what changed since (`sinceOf`), for `widgetWhat`'s `since` |
 | `src/daemon/widgetFiles.ts` | an extension's files read and written, its history and undo, Remix, the trash |

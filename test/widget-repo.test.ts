@@ -477,3 +477,58 @@ test('S113: a change too long to show is never shown in part: its removed lines 
   const { since } = await until(async () => (w => w.since?.files.length && w)(await rig.rpc('widgetWhat', { id })), 'changed')
   assert.deepEqual(since.files, [{ name: 'data.txt', state: 'changed' }], 'no diff: the sheet opens on all of it')
 })
+
+// F302: the real sandbox-exec, in the rig's own home: what a command of a repo's may read there, and who may take it off
+test('F302: a repo’s extension runs in a sandbox: no key, no daemon token, its own files and store as ever; its refusal is said; only you turn it off; gh gets its sign-in when it says it needs it', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const rig = await world(t)
+  mkdirSync(join(rig.env.HOME, '.ssh'), { recursive: true })
+  writeFileSync(join(rig.env.HOME, '.ssh', 'id_rsa'), 'fake-private-key')
+  writeFileSync(join(rig.repo, 'code.txt'), 'the code')
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'as-'), 'fake-gh-sign-in') // gh auth token, with no account named
+  const say = (cmd: string) => `printf '{"toast": "%s"}' "$(${cmd})"`
+  ext(rig.repo, 'box', {
+    name: 'Box', script: 'f.mjs', needs: { bins: ['gh'] }, sample: { n: 0 },
+    actions: {
+      key: 'cat ~/.ssh/id_rsa', token: 'cat "$LAKI_HOME/daemon.json"', laki: '"$LAKI_CLI" ls', own: say('cat widget.json | wc -c | tr -d " "'), code: say(`cat "${join(rig.repo, 'code.txt')}"`),
+      store: say('grep -c n "$LAKI_WIDGET_KV"'), settings: 'echo "{}" > "$LAKI_WIDGET_FILE"', gh: say('echo "$GH_TOKEN" | wc -c | tr -d " "'), leak: 'echo "$GH_TOKEN" >&2; exit 1',
+    },
+  }, { 'f.mjs': 'export default ({ store }) => (store.set("n", (store.get("n") ?? 0) + 1), { n: store.get("n") })\n' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const id = `${p.id}.box`
+  const find = async () => (await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === id)
+  const act = (action: string) => rig.rpc('widgetAction', { id, action })
+  const { hash, text } = await rig.rpc('widgetWhat', { id })
+  assert.match(text, /It runs in a sandbox: it can't read your keys.* It gets your GitHub sign-in \(it needs gh\)\./)
+  await rig.rpc('widgetSet', { id, on: true, seen: hash })
+  await until(async () => /"n": 1/.test((await rig.rpc('widgetRuns', { id, data: true })).data ?? ''), 'its script ran and kept a value')
+  assert.equal((await find()).sandbox, true)
+  for (const a of ['key', 'token', 'settings']) assert.match((await act(a)).error, /Operation not permitted/, a)
+  assert.equal((await act('laki')).ok, false, 'no laki command of its own: it has no token')
+  assert.equal((await act('store')).toast, '1')
+  assert.ok(Number((await act('own')).toast) > 100)
+  assert.equal((await act('code')).toast, 'the code', 'what is no secret is read as ever')
+  assert.equal((await find()).on, true, 'its settings file is as it was')
+  // gh's sign-in, said on the sheet; masked in what it says
+  assert.equal((await act('gh')).toast, String('fake-gh-sign-in'.length + 1))
+  assert.match((await act('leak')).error, /^••••$/)
+  // only you take it off; one it stops says so
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'boxer' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await assert.rejects(rig.rpc('widgetSet', { id, sandbox: false, from: { ws: ws.id, tab: tab.id } }), /only you can change its sandbox/)
+  await rig.rpc('widgetSet', { id, sandbox: false })
+  assert.match((await rig.rpc('widgetWhat', { id })).text, /Its sandbox is off: it can read and change anything you can/)
+  assert.equal((await act('key')).ok, true)
+  await rig.rpc('widgetSet', { id, sandbox: null })
+  assert.match((await act('key')).error, /Operation not permitted/)
+  // yours has none unless you turn it on
+  const mine = join(rig.data, 'widgets', 'plain')
+  mkdirSync(mine, { recursive: true })
+  writeFileSync(join(mine, 'widget.json'), JSON.stringify({ name: 'Plain', actions: { key: 'cat ~/.ssh/id_rsa' } }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'plain', on: true })
+  const plain = () => rig.rpc('widgetAction', { id: 'plain', action: 'key' })
+  assert.equal((await plain()).ok, true)
+  await rig.rpc('widgetSet', { id: 'plain', sandbox: true })
+  assert.match((await plain()).error, /Operation not permitted/)
+})
