@@ -1181,7 +1181,8 @@ laki widget export triage [--out <file>]        # one bundle, in Downloads
   Any change to them turns it off again. Nothing of the repo runs as it's installed (no hook, filter or submodule).
 - **Update** (its page's *Manage ▾* › *Check for update*) puts the new version in. When what it runs changed it goes off, and the
   sheet starts with the diff since your last yes. Its settings, data, secrets and what its `state` names stay; *Undo* brings the version before back. Changes you made
-  to its files by hand go with the old version: *Remix* it to keep your own.
+  to its files by hand go with the old version: *Remix* it to keep your own (a copy keeps the sandbox on; its page turns it off).
+  What its `state` names stays, unless the new version brings a file of that name.
 - **Export** (*Manage ▾* › *Export bundle…*) makes `<id>.laki-ext.tgz`: its folder's files, without its settings, data and secrets, a
   secret's default in widget.json, hidden files (`.git`, `.env`), `node_modules` and what its `state` names. A file with one of its
   secrets' values in it is refused, by name.

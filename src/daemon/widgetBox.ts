@@ -36,7 +36,7 @@ export function boxRun(w: Entry, cmd: string, args: string[], env: Record<string
   const ws = state.workspaces.find(x => x.id === env.LAKI_WORKSPACE)
   const repo = state.projects.find(p => p.id === (ws?.project ?? w.project))?.path // the worktree's git folder, or its own repo: the sample's is in the data folder
   const bus = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
-  const socks = [process.env.SSH_AUTH_SOCK, ...(linux ? ['bus', 'systemd/private'].map(s => join(bus, s)) : [])].flatMap(s => (s ? [realOf(s)] : [])) // your ssh-agent signs in with your keys; systemd starts what it's asked outside the sandbox
+  const socks = [process.env.SSH_AUTH_SOCK, ...(linux ? ['bus', 'systemd/private', 'keyring/ssh', 'keyring/control', 'gcr/ssh', ...['', '.ssh', '.extra', '.browser'].map(x => `gnupg/S.gpg-agent${x}`)].map(s => join(bus, s)) : [])].flatMap(s => (s ? [realOf(s)] : [])) // your ssh-agent, keyring and gpg-agent sign in with your keys; systemd starts what it's asked outside the sandbox
   delete env.SSH_AUTH_SOCK
   const o = {
     home: realOf(homedir()), data, ptySock: realOf(ptySock()), socks, tmp: [...new Set([realOf(tmpdir()), realOf('/tmp')])], dir: realOf(pathOf(w)) /* a one-file one: the file, not the folder of them all */,
@@ -46,7 +46,8 @@ export function boxRun(w: Entry, cmd: string, args: string[], env: Record<string
   let token = ''
   if (wantsGh(w) && !env.GH_TOKEN && !env.GITHUB_TOKEN)
     try {
-      token = ghBox(state.projects.find(p => p.id === w.project)?.ghAccount)
+      const as = state.projects.find(p => p.id === w.project)?.ghAccount
+      token = (!as && (process.env.GH_TOKEN || process.env.GITHUB_TOKEN)) || ghBox(as, env.LAKI_REFRESH_REASON === 'manual') // the environment's is the one gh uses, and widgetEnv held it back
       Object.assign(env, { GH_TOKEN: token, GH_CONFIG_DIR: join(inst, 'gh') }) // its own ~/.config/gh is shut
     } catch {} // gh says it isn't signed in
   const file = linux ? argsFile(extBwrapArgv(o, existsSync), 'ext') : sbFile(extProfile(o), 'ext')

@@ -490,7 +490,7 @@ test('F302: in its sandbox it reads its workspace; no secret of this Mac’s env
     name: 'Box', needs: { bins: ['gh'], env: ['ACME_LET_TOKEN'] },
     actions: { tree: say('cat "$LAKI_PATH/README.md"'), env: say('echo "$ACME_API_TOKEN/$ACME_LET_TOKEN/$SSH_AUTH_SOCK"'), gh: say('echo "$GH_CONFIG_DIR"') },
   })
-  ext(rig.repo, 'box.kv', { name: 'Shadow' })
+  for (const n of ['box.kv', 'peek.KV' /* the same file as peek.kv's on a Mac's disk */, 'kv' /* <project>.kv: the store of an extension named as the project */]) ext(rig.repo, n, { name: 'Shadow' })
   ext(rig.repo, 'peek', { name: 'Peek', source: { kind: 'file', path: '/tmp/laki-peek-{{config.n}}.json' }, config: { n: String(process.pid) }, sample: {} })
   const peek = `/tmp/laki-peek-${process.pid}.json`
   t.after(() => rmSync(peek, { force: true }))
@@ -557,6 +557,9 @@ test('F302: a repo’s extension runs in a sandbox: no key, no daemon token, its
   assert.equal((await act('key')).ok, true)
   await rig.rpc('widgetSet', { id, sandbox: null })
   assert.match((await act('key')).error, /Operation not permitted/)
+  // a copy of it is yours, and stays in one till you say
+  await rig.rpc('widgetRemix', { id, newId: 'box-mine' })
+  assert.equal((await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'box-mine').sandbox, true)
   // yours has none unless you turn it on
   const mine = join(rig.data, 'widgets', 'plain')
   mkdirSync(mine, { recursive: true })
@@ -571,7 +574,7 @@ test('F302: a repo’s extension runs in a sandbox: no key, no daemon token, its
 
 test('F302: no sandbox program here: a stream’s card says so, as Fetch now does', async t => {
   const rig = await fresh(t, { env: { LAKI_TEST_NO_SANDBOX_EXEC: '1' } })
-  ext(rig.repo, 'flow', { name: 'Flow', stream: true, fetch: 'echo "{}"; sleep 30' })
+  ext(rig.repo, 'flow', { name: 'Flow', stream: true, fetch: 'sleep 30' }) // it prints nothing till something happens
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const id = `${p.id}.flow`
   const app = await rig.connect() // a window shown: streams start only then
@@ -585,12 +588,27 @@ test('F302: no sandbox program here: a stream’s card says so, as Fetch now doe
   await until(async () => !(await error()), 'run without one: gone')
 })
 
+test('F302: gh signed in by GH_TOKEN alone: an extension that needs gh gets that one, one that does not gets none', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const rig = await fresh(t, { env: { GH_TOKEN: 'fake-env-gh-token' } })
+  const say = { a: 'printf \'{"toast": "%s"}\' "$(printf %s "$GH_TOKEN" | wc -c | tr -d " ")"' }
+  ext(rig.repo, 'box', { name: 'Box', needs: { bins: ['gh'] }, actions: say })
+  ext(rig.repo, 'plain', { name: 'Plain', actions: say })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const got = async (n: string) => (await rig.rpc('widgetSet', { id: `${p.id}.${n}`, on: true, seen: (await rig.rpc('widgetWhat', { id: `${p.id}.${n}` })).hash }), (await rig.rpc('widgetAction', { id: `${p.id}.${n}`, action: 'a' })).toast)
+  assert.deepEqual([await got('box'), await got('plain')], [String('fake-env-gh-token'.length), '0'])
+})
+
 test('F302: gh with no sign-in is asked of once, not at each run of an extension that needs it', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
   const rig = await fresh(t)
-  ext(rig.repo, 'box', { name: 'Box', needs: { bins: ['gh'] }, actions: { a: 'true' } })
+  ext(rig.repo, 'box', { name: 'Box', needs: { bins: ['gh'] }, fetch: 'printf \'{"n": %s}\' "$(printf %s "$GH_TOKEN" | wc -c | tr -d " ")"', sample: { n: 0 }, every: 1440, actions: { a: 'true' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const id = `${p.id}.box`
   await rig.rpc('widgetSet', { id, on: true, seen: (await rig.rpc('widgetWhat', { id })).hash })
   for (let i = 0; i < 3; i++) assert.equal((await rig.rpc('widgetAction', { id, action: 'a' })).ok, true)
   assert.equal(readFileSync(rig.env.FAKE_LOG, 'utf8').split('gh auth token').length - 1, 1)
+  // you signed in, then Retry: asked again at once
+  mkdirSync(rig.env.FAKE_GH, { recursive: true }), writeFileSync(join(rig.env.FAKE_GH, 'as-'), 'fake-gh-sign-in')
+  await until(async () => !(await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === id).running, 'at rest')
+  await rig.rpc('widgetRun', { id })
+  assert.match((await rig.rpc('widgetRuns', { id, data: true })).data, /"n": 15/)
 })

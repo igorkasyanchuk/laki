@@ -1,7 +1,7 @@
 // M1: an extension's own key-value store: widgetStore's ops, its limits, a per-workspace one's per workspace, a
 // script's store helper, laki widget store, the trash taking it, an agent's write asked
 import { strict as assert } from 'node:assert'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,6 +28,13 @@ test('a store file follows no link its sandboxed script left: neither read, nor 
   assert.deepEqual([kv.read(), readFileSync(other, 'utf8')], [{ n: 1 }, '{"token":"fake"}'])
   rmSync(file), symlinkSync(other, file)
   assert.throws(() => kv.read(), /ELOOP/)
+  // nor does a pipe left there, or in its lock's place, hold who reads it
+  const held = (at: string) => spawnSync(process.execPath, ['--input-type=module', '-e', `import * as fs from 'node:fs'; const kv = (${kvFile.toString()})(fs, process.argv[1], 1000); try { kv.take(); kv.read() } catch {}`, at], { timeout: 10_000 }).status
+  rmSync(file), execFileSync('mkfifo', [file])
+  assert.equal(held(file), 0)
+  const b = join(d, 'b.kv.json')
+  execFileSync('mkfifo', [`${b}.lock`])
+  assert.equal(held(b), 0)
 })
 
 test('the store: get, set, delete, keys, all; on ones only; keys and size checked; a script’s store; the trash takes it', async t => {

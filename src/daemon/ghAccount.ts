@@ -67,9 +67,10 @@ function tokenNow(login: string): string {
   return token
 }
 // F302: a sandboxed extension's (widgetBox.ts), at each run of it: a no is kept a minute, so a gh that hangs never holds the daemon at every one
+// again: asked anyway (your Retry, once you signed in)
 const boxNo = new Map<string, number>()
-export function ghBox(login = ''): string {
-  if (Date.now() - (boxNo.get(login) ?? 0) < 60_000) throw refused(login)
+export function ghBox(login = '', again = false): string {
+  if (!again && Date.now() - (boxNo.get(login) ?? 0) < 60_000) throw refused(login)
   try {
     return tokenNow(login)
   } catch (e) {

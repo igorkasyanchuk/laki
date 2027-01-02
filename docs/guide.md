@@ -4974,7 +4974,7 @@ tab). Saved as you type:
   (`~/.laki-playwright`, one browser at a time). An argument that starts with `~/` is your home folder's.
   *Import from your agents…* (Settings' list) shows the servers Claude Code, Codex, Antigravity
   and OpenCode have in their own configs: the ones you tick are copied in, theirs left as they are; a secret's value is
-  kept in the Keychain. A header that names a variable (`${LINEAR_TOKEN}`, Codex's `bearer_token_env_var`) is filled from it, or left for you to type. A Claude Code profile's *Only Laki's MCP servers* starts it with `--strict-mcp-config`: none
+  kept in the Keychain. A header that names a variable (`${LINEAR_TOKEN}`, Gemini's `$LINEAR_TOKEN`, Codex's `bearer_token_env_var`) is filled from it, or left for you to type. A Claude Code profile's *Only Laki's MCP servers* starts it with `--strict-mcp-config`: none
   from its own config, only Laki's (and Laki's own tools). *One process for every agent* (a command's, off by
   default): Laki starts that server once, as the first agent calls it, and every agent talks to it over HTTP on Laki's
   daemon (each tab with a key of its own), instead of each agent starting its own copy; it stops when you turn it off

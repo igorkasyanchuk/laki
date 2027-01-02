@@ -6,7 +6,7 @@
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
 import { sinceKeep } from './widgetSince.ts'
 import { runsBack, runsLater, runsNow } from './widgetRunsFile.ts'
-import { pointKeep, pointsClear, pointsOf, pointsPath } from './widgetPoints.ts'
+import { ownRead, ownWrite, pointKeep, pointsClear, pointsOf, pointsPath } from './widgetPoints.ts'
 import { historySpec, type Point, samplePoints } from '../shared/widgetHistory.ts'
 import { isObj } from '../shared/small.ts'
 import { offlineSaid } from '../shared/netFail.ts'
@@ -245,10 +245,8 @@ const instDir = (id: string) => join(dir, 'widget-data', id, 'ws')
 export const KV_MAX = 1 << 20
 export const kvPath = (id: string, ws?: string) => (ws ? join(instDir(id), `${ws}.kv.json`) : join(dir, 'widget-data', `${id}.kv.json`))
 const instPath = (id: string, ws: string) => join(instDir(id), `${ws}.json`)
-const readInst = (id: string, ws: string): Inst => readJson<Inst>(instPath(id, ws)) ?? {}
-function writeInst(id: string, ws: string, s: Inst) {
-  writeAtomic(instPath(id, ws), JSON.stringify(s))
-}
+const readInst = (id: string, ws: string): Inst => ownRead<Inst>(instPath(id, ws)) ?? {}
+const writeInst = (id: string, ws: string, s: Inst) => ownWrite(id, instPath(id, ws), JSON.stringify(s))
 export const keyOf = (id: string, ws?: string) => (ws ? `${id}@${ws}` : id) // running, again and runs: an instance's own
 export const scoped = (w: Entry) => w.m.scope === 'workspace'
 // a workspace an instance may have: live, not Terminals' or Browsers'. ponytail: none on an SSH host yet
@@ -601,7 +599,7 @@ export function scanWidgets() {
   for (const { root, project } of roots)
     for (const { d, file } of foldersIn(root)) {
       const id = project ? `${project}.${idOf({ d, file })}` : idOf({ d, file })
-      if (widgets.has(id) || /\.kv(\.json|$)/.test(idOf({ d, file }))) continue // F302: x.kv's settings file would be x's store (kvPath), which x writes in its sandbox
+      if (widgets.has(id) || /\.kv(\.json|$)/iu.test(id)) continue // F302: x.kv's settings file would be x's store (kvPath), which x writes in its sandbox; x.KV's too on a Mac's disk, and project x's kv's
       const isDev = dev.some(r => under(pathOf({ d, file }), r))
       const last = before.get(id) && pathOf(before.get(id)!) === pathOf({ d, file }) ? before.get(id) : undefined
       const m = file ? oneFile(d, file) : manifestOf(d)
@@ -1264,7 +1262,7 @@ export function widgetSet(o: { awake?: boolean /* F130 */; sandbox?: boolean | n
   if (net !== undefined) s.net = net || undefined
   if (o.awake === true && !mayAwake(w)) throw new Error(`${w.m.name || w.id} can't be always on: one that shows nowhere or has notifications, with a fetch of its own`)
   if (o.awake !== undefined) s.awake = o.awake === true || undefined
-  if (o.sandbox !== undefined) s.sandbox = o.sandbox === null ? undefined : o.sandbox === true // F302: from its next run; what runs now starts again
+  if (o.sandbox !== undefined) s.sandbox = o.sandbox === true || (o.sandbox === false && guarded(w) ? false : undefined) // F302: from its next run; what runs now starts again. Off on yours is as it comes, so never kept: an installed one of its id has the same store
   if (o.log !== undefined) s.log = !!o.log || undefined // off: its file stays until Clear
   const yes = (v: unknown, was?: boolean) => (v === undefined ? was : v === true) || undefined // only true hides
   if (o.hide?.say !== undefined && ![null, '', 'toast', 'off'].includes(o.hide.say as string | null)) throw new Error('its notifications: toast (in Laki alone), off, or empty for all of them')
@@ -1474,7 +1472,7 @@ export function exec(w: Entry, cmd: string, args: string[], extra: Record<string
       const mask = (t: string) => box.mask(masker(w)(t))
       if (!e) return ok({ out: stdout, err: mask(stderr), ...gh })
       const late = e.message === 'maxBuffer exceeded' ? `printed more than ${MAX_OUT >> 20} MB` : e.killed ? `timed out after ${t >= 60_000 ? `${t / 60_000} minutes` : `${t / 1000} s`}` : undefined
-      const held = heldNamed(w, ...args, w.m.script && args.at(-1)?.endsWith(w.m.script) ? scriptText(w) : '', stderr)
+      const held = heldNamed(w, ...args, w.m.script && args.at(-1)?.endsWith(w.m.script) ? scriptText(w) : '', stderr).filter(k => !env[k]) // GH_TOKEN, given for gh (boxRun)
       const shut = boxedOf(w) ? wrapRefused(stderr) : undefined
       no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: held.length ? `${mask(stderr).trimEnd()}\n[Laki] ${heldSays(held)}` : mask(stderr), ...(held.length && { held }), ...(shut && { shut }), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
     })
@@ -1631,7 +1629,8 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
 // {{workspace.path}}
 const SOURCE_WAIT = 30_000
 async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
-  const at = (t: string, secrets = false) => fill(t, [{ config: typedOf(w, secrets), workspace: x ? wsInfo(x) : undefined, facts: x && factNames(w).length ? factsIn(w, x.id) : undefined }]).trim()
+  const filled = (t: string, secrets = false) => fill(t, [{ config: typedOf(w, secrets), workspace: x ? wsInfo(x) : undefined, facts: x && factNames(w).length ? factsIn(w, x.id) : undefined }])
+  const at = (t: string, secrets = false) => filled(t, secrets).trim()
   if (src.kind === 'static') return src.text ?? ''
   if (src.kind === 'ai') {
     const prompt = at(src.prompt ?? '')
@@ -1656,7 +1655,7 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
     return readFileSync(p, 'utf8')
   }
   // F301: its own headers may hold a secret setting's value; nothing else does, and no error or log line says one
-  return urlText(at(src.url ?? ''), src, k => at(src.headers![k], true), at).catch((e: Error) => {
+  return urlText(at(src.url ?? ''), src, k => at(src.headers![k], true), filled).catch((e: Error) => {
     throw new Error(masker(w)(e.message))
   })
 }
@@ -1665,7 +1664,7 @@ function bodyOf(body: string, at: (t: string) => string) {
   try {
     JSON.parse(body)
   } catch {
-    return at(body)
+    return at(body).trim()
   }
   return body.replace(/"(?:[^"\\]|\\.)*"/g, s => (s.includes('{{') ? JSON.stringify(at(JSON.parse(s))) : s)).trim()
 }

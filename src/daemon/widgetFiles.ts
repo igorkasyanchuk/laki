@@ -1,6 +1,7 @@
 // an extension's files: read and written (Laki AI's, MCP's, the inspector's), each write undoable (the studio's
 // history), a copy to change (Remix), and the trash. widgets.ts re-exports it.
 
+import { boxedOf } from './widgetBox.ts'
 import { sinceDir } from './widgetSince.ts'
 import { pointsPath } from './widgetPoints.ts'
 import { runsNow, runsPath } from './widgetRunsFile.ts'
@@ -223,7 +224,7 @@ export function widgetUndo(o: { id: string; after?: number; agent?: boolean }) {
   }
   for (const n of all.filter(n => n >= at)) rmSync(join(histDir(o.id), String(n)), { recursive: true, force: true })
   hist.delete(o.id)
-  if (existsSync(storePath(o.id))) (st => writeStore(o.id, { ...st, ...(st.origin && { origin: { ...st.origin, commit: undefined } }) /* F300: an update undone is there to take again */, on: !!st.on && (!o.agent || (!!runs && runs === runsOf(d))) }))(readStore(o.id)) // on stays on (the user's Undo), an agent's only while what it runs is the same
+  if (existsSync(storePath(o.id))) (st => writeStore(o.id, { ...st, ...(st.origin && st.origin.at >= at && { origin: { ...st.origin, commit: undefined } }) /* F300: an update undone is there to take again (an edit since: its commit stays) */, on: !!st.on && (!o.agent || (!!runs && runs === runsOf(d))) }))(readStore(o.id)) // on stays on (the user's Undo), an agent's only while what it runs is the same
   scanWidgets()
   wLog({ id: o.id }, `undone: back to before ${new Date(at).toLocaleTimeString()}`)
   return { ok: true, at, gone: !widgets.has(o.id) }
@@ -244,7 +245,7 @@ export function widgetRemix(o: { id: string; newId?: string }) {
     const m = JSON.parse(readFileSync(join(d, 'widget.json'), 'utf8'))
     writeFileSync(join(d, 'widget.json'), `${JSON.stringify({ ...m, name: `${m.name || w.id} (copy)` }, null, 2)}\n`)
   } catch {} // its scan says what's wrong
-  writeStore(id, { on: false, aiMay: Date.now() })
+  writeStore(id, { on: false, aiMay: Date.now(), ...(boxedOf(w) && { sandbox: true }) /* F302: still someone else's code, till you say */ })
   scanWidgets()
   wLog({ id }, `a copy of ${w.id}`)
   return { id }

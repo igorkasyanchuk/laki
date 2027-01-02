@@ -122,6 +122,11 @@ test('F300: an update leaves what it wrote (its state), never a link; one undone
   assert.equal(existsSync(ext('ext', 'lib', 'x.txt')), true)
   assert.equal((await rig.rpc('widgetUpdate', { id: 'ext' })).commit, second)
   assert.equal(existsSync(ext('ext', 'lib', 'x.txt')), false)
+  // an edit by hand undone is no update undone: nothing newer there, so the other edits stay
+  const edit = (text: string) => rig.rpc('widgetFileSave', { id: 'ext', path: 'fetch.sh', text })
+  await edit('echo mine\n'), await edit('echo mine too\n')
+  await rig.rpc('widgetUndo', { id: 'ext' })
+  assert.deepEqual([await rig.rpc('widgetUpdate', { id: 'ext' }), read('fetch.sh')], [{ id: 'ext', updated: false, commit: second }, 'echo mine\n'])
   // the repo cloned to work on, linked by you: yours, on through an edit, in no sandbox
   await turnOn('ext')
   await rig.rpc('widgetDev', { folder: at() })
@@ -130,6 +135,7 @@ test('F300: an update leaves what it wrote (its state), never a link; one undone
   writeFileSync(at('fetch.sh'), 'echo \'{"n": 5}\'\n')
   await until(async () => /n=5/.test(await rig.rpc('widgetRender', { id: 'ext' })), 'its edit runs')
   assert.equal((await find('ext')).on, true)
+  await rig.rpc('widgetSet', { id: 'ext', sandbox: true }), await rig.rpc('widgetSet', { id: 'ext', sandbox: false }) // tried on yours: nothing said of theirs
   await rig.rpc('widgetDev', { off: 'ext' })
   assert.deepEqual([(await find('ext')).sandbox, (await find('ext')).origin.git], [true, true])
   await assert.rejects(rig.rpc('widgetInstall', { source: url, id: 'laki' }), /taken|no widget\.json/)

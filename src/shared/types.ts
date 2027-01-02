@@ -2440,13 +2440,14 @@ export function maskSettings(s: Settings): Settings {
   const w = s.webhook
   return { ...maskEnv(s), ...(w && (w.url || w.replyTopic) && { webhook: { ...w, ...(w.url && { url: maskUrl(w.url) }), ...(w.replyTopic && { replyTopic: MASK }) } }), ...(s.presets && { presets: s.presets.map(maskEnv) }), ...(s.mcp && { mcp: s.mcp.map(maskMcp) }), ...(s.outProxy?.includes('@') && { outProxy: s.outProxy.replace(/\/\/[^/]*@/, `//${MASK}@`) }) }
 }
+export const maskProject = <P extends { config?: unknown }>(p: P): P => (c => (c?.env || c?.mcp ? { ...p, config: { ...maskEnv(c), ...(c.mcp && { mcp: c.mcp.map(maskMcp) }) } } : p))(p.config as { env?: Record<string, string>; mcp?: McpServer[] } | undefined)
 export function masked(v: View): View {
   const { link: _, ...remote } = v.remote ?? ({} as Remote)
   // a project's env too (its settings'): projectSet keeps a value sent back as the mask
   const { secretsKept: __, ...rest } = v // their names too: your own window's (secrets.ts)
   if (rest.tabs?.some(t => t.secret?.last)) rest.tabs = rest.tabs.map(t => (t.secret?.last ? { ...t, secret: { ...t.secret, last: undefined } } : t)) // who got a kept one: as secretsKept
   if (rest.servers?.some(s => s.asks?.length)) rest.servers = rest.servers.map(s => (s.asks ? { ...s, asks: s.asks.map(a => ({ ...a, question: ASK_SAID })) } : s)) // S28: what another computer's agents ask (a command, its words): which tab waits stays
-  return { ...rest, projects: v.projects?.map(p => (p.config?.env || p.config?.mcp ? { ...p, config: { ...maskEnv(p.config), ...(p.config.mcp && { mcp: p.config.mcp.map(maskMcp) }) } } : p)), settings: maskSettings(v.settings ?? {}), presets: v.presets?.map(maskEnv), ...(v.remote && { remote: { ...remote, ...(remote.pin && { pin: MASK }) } }) }
+  return { ...rest, projects: v.projects?.map(maskProject), settings: maskSettings(v.settings ?? {}), presets: v.presets?.map(maskEnv), ...(v.remote && { remote: { ...remote, ...(remote.pin && { pin: MASK }) } }) }
 }
 // a settingsSet from a masked view (Settings saves every key): the masked ones are the ones it has, left as they are
 export function unmasked<T extends Record<string, any>>(p: T, now: Settings): T {

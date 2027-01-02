@@ -778,6 +778,11 @@ test("C68: a URL MCP server's headers: masked in the view, out of state.json, ba
   assert.deepEqual(c.mcp.cfg.mcpServers, { linear: { type: 'http', url, headers: { Authorization: 'Bearer fake-bearer' } }, gh: { type: 'http', url, headers: { 'X-Org': 'fake-org', Authorization: 'Bearer fake-env-token' } }, sentry: { type: 'http', url, headers: { 'X-API-Key': 'fake-header-key' } } })
   await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
   const x = await until(() => rig.fakeLog().find(l => l.bin === 'codex' && l.args?.some((a: string) => a.startsWith('mcp_servers.linear.'))), 'codex')
+  // an agent's own calls that answer with the project: as the view has it
+  const tab = (await rig.rpc('state')).tabs.find((y: { kind: string }) => y.kind === 'agent')
+  const from = { ws: tab.workspace, tab: tab.id }
+  for (const r of [await rig.rpc('projectSet', { id: p.id, icon: 'star', from }), await rig.rpc('projectAdd', { path: rig.repo, from })]) assert.deepEqual(r.config.mcp[0].headers, { 'X-API-Key': '•••', 'X-Later': '' })
+  assert.equal((await rig.rpc('projectSet', { id: p.id, icon: '' })).config.mcp[0].headers['X-API-Key'], 'fake-header-key', 'yours: whole')
   assert.ok(!/fake-bearer|fake-env-token|fake-header-key|fake-org/.test(x.args.join(' ')), 'never on argv')
   assert.ok(!/fake-bearer|fake-env-token|fake-header-key|fake-org/.test(rig.out), 'never in the log')
 })

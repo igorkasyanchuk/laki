@@ -163,6 +163,9 @@ export function mcpProfile(o: { home: string; data: string; ptySock?: string }):
 // may take their place, nor its instances' folder be swapped for one. What macOS would start for it starts outside: no job of launchd's,
 // no app opened (open), none driven (osascript). socks: unix sockets it never reaches (your ssh-agent's)
 export type ExtBox = { home: string; data: string; ptySock?: string; socks?: string[]; tmp: string[]; dir: string; store: string; write: string[]; read: string[] }
+// a socket in a folder it can't read is still reached by its path: gpg-agent's in ~/.gnupg, ssh's open connections in ~/.ssh; launchd's ssh-agent
+// too when $SSH_AUTH_SOCK names another
+const LAUNCHD_SSH = '(deny network-outbound (remote unix-socket (path-regex #"^/private/(tmp|var/run)/com\\.apple\\.launchd\\.")))'
 const inData = (o: ExtBox) => o.dir.startsWith(`${o.data}/`)
 export function extProfile(o: ExtBox): { text: string; params: string[] } {
   const params: string[] = []
@@ -181,7 +184,7 @@ export function extProfile(o: ExtBox): { text: string; params: string[] } {
     ...o.write.map(p => `(deny file-write* ${ref(p, 'literal')})`), `(deny file-write-create (require-all (vnode-type SYMLINK) (require-any\n  ${its})))`,
     `(deny file-read-data ${data})`, `(allow file-read-data\n  ${own}\n  ${o.read.map(p => ref(p)).join('\n  ')})`,
     `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`,
-    `(deny network-outbound (remote unix-socket ${data}))`, ...[o.ptySock, ...(o.socks ?? [])].flatMap(s => (s ? [`(deny network-outbound (remote unix-socket ${ref(s, 'path-literal')}))`] : [])), '',
+    `(deny network-outbound (remote unix-socket ${data}))`, LAUNCHD_SSH, ...[...SECRET_HOME, ...Object.values(AGENT_WRITES).flat()].filter(rel => kindOf(rel) === 'subpath').map(rel => `(deny network-outbound (remote unix-socket ${ref(h(rel))}))`), ...[o.ptySock, ...(o.socks ?? [])].flatMap(s => (s ? [`(deny network-outbound (remote unix-socket ${ref(s, 'path-literal')}))`] : [])), '',
   ].join('\n')
   return { text, params }
 }

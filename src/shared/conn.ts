@@ -255,7 +255,15 @@ export async function ensureDaemon(env: Record<string, string> = {}, asApp = fal
   else if (asClient() instanceof Error) throw asClient() // T1: its file unreadable: said, not a daemon started
   if (await alive()) return paired(daemonInfo()!)
   if (inTab()) throw new Error(NO_START)
-  if (process.env.LAKI_WIDGET) throw new Error(NO_EXT) // the daemon runs (it started this): on Linux the sandbox's data folder is empty, and a second one there would answer with nothing in it
+  if (process.env.LAKI_WIDGET) {
+    // the daemon runs (it started this), so never a second one: on Linux the sandbox's data folder is empty, and one there would answer with
+    // nothing in it. One outside a sandbox reads daemon.json: the daemon is busy a moment, waited for
+    for (const till = Date.now() + 10_000; daemonInfo() && Date.now() < till; ) {
+      await new Promise(r => setTimeout(r, 100))
+      if (await alive()) return paired(daemonInfo()!)
+    }
+    throw new Error(daemonInfo() ? "Laki's daemon doesn't answer: try again in a moment" : NO_EXT)
+  }
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 })
   const logPath = join(dataDir(), 'daemon.log')
   rotateLog(logPath) // and each hour as it runs (main.ts' logTick)

@@ -478,6 +478,7 @@ function startStream(w: Entry) {
   p.once('exit', box.done).once('error', box.done)
   own(p, `Extension · ${w.m.name || w.id} (stream)`, `stream:${w.id}`)
   Object.assign(st, { p, since: Date.now(), next: undefined, ending: false })
+  if (readStore(w.id).error) keep(w, undefined, s => void (s.error = undefined)) // why it couldn't start, over: it may print nothing for long
   wLog(w, `stream: ${script ? `node ${w.m.script}` : w.m.fetch}`)
   createInterface({ input: p.stdout! }).on('line', line => {
     st.last = line.slice(0, 500)

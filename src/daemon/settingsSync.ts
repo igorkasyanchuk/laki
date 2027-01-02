@@ -14,6 +14,7 @@ import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { READS_ENV, secretsIn } from '../shared/secrets.ts'
 import { SECRET_FIELD } from '../shared/env.ts'
+import { isObj } from '../shared/small.ts'
 import type { Settings, WidgetOrigin } from '../shared/types.ts'
 import { exec, git as gitAt, log, save, settingsOk, settingsSet, state } from './core.ts'
 import { restoring } from './dataBackup.ts'
@@ -50,13 +51,31 @@ const settingsText = () => `${JSON.stringify(sorted(Object.fromEntries(Object.en
 const ORIGINS = 'extensions.json'
 const exts = () => (existsSync(widgetHome()) ? readdirSync(widgetHome()).filter(n => isDir(join(widgetHome(), n))) : [])
 const originsText = () => (o => (Object.keys(o).length ? `${JSON.stringify(sorted(o), null, 2)}\n` : ''))(Object.fromEntries(exts().flatMap(id => (from => (from ? [[id, from]] : []))(readStore(id).origin))))
-function originsIn(src: string) {
+// read before anything of src goes in: one that doesn't read stops it, never someone else's extension in as yours
+function originsOf(src: string): Record<string, unknown> | undefined {
   const f = join(src, ORIGINS)
   if (!existsSync(f) || isLink(f)) return
-  const theirs = JSON.parse(readFileSync(f, 'utf8')) as Record<string, Record<string, unknown> | undefined>
+  let o: unknown
+  try {
+    o = JSON.parse(readFileSync(f, 'utf8'))
+  } catch {}
+  if (!isObj(o)) throw new Error(`${f} doesn't read: an object of where each extension came from. Nothing was brought in`)
+  return o
+}
+const originsNo = () => {
+  try {
+    originsOf(syncDir())
+  } catch (e) {
+    return (e as Error).message
+  }
+}
+function originsIn(src: string, theirs: Record<string, unknown>) {
   for (const id of exts()) {
     const o = Object.hasOwn(theirs, id) ? theirs[id] : undefined
-    if (!o || typeof o !== 'object') continue
+    if (!isObj(o)) {
+      if (src !== syncDir() && isDir(join(src, 'widgets', id)) && readStore(id).origin) writeStore(id, { ...readStore(id), origin: undefined }) // a copy of this Mac's own put back: yours then, yours again
+      continue
+    }
     const words = Object.fromEntries(['url', 'ref', 'subdir', 'commit', 'file'].flatMap(k => (typeof o[k] === 'string' ? [[k, o[k]]] : [])))
     writeStore(id, { ...readStore(id), origin: { ...words, at: Number(o.at) || Date.now() } as WidgetOrigin })
   }
@@ -86,6 +105,7 @@ function hereKey() {
 }
 // the clone's, here: its settings over ours (a synced one it lacks: gone), its workflows and extensions for ours
 function readIn(src = syncDir()) { // src: the clone, or a copy aside() kept (F97)
+  const origins = originsOf(src)
   const f = join(src, 'settings.json')
   if (existsSync(f) && !isLink(f)) {
     const theirs = JSON.parse(readFileSync(f, 'utf8')) as Settings
@@ -109,7 +129,7 @@ function readIn(src = syncDir()) { // src: the clone, or a copy aside() kept (F9
     prune(from, into)
     if (isDir(from)) copy(from, into)
   }
-  originsIn(src)
+  if (origins) originsIn(src, origins)
   scanWidgets()
 }
 
@@ -159,6 +179,7 @@ function aside(keep = '') { // keep: the copy being put back, never pruned under
   mkdirSync(to, { mode: 0o700 })
   try {
     writeFileSync(join(to, 'settings.json'), settingsText(), { mode: 0o600 })
+    writeFileSync(join(to, ORIGINS), originsText() || '{}\n')
     for (const [name, from] of folders()) if (existsSync(from)) copy(from, join(to, name))
   } catch (e) {
     rmSync(to, { recursive: true, force: true })
@@ -206,14 +227,18 @@ export const syncBack = (p: { at?: string; dryRun?: boolean } = {}) => one(() =>
 // variable with a value (not read from elsewhere: API_KEY=$KEY, = process.env.KEY)
 function secretsOf(diff: string) {
   const out: { file: string; kind: string }[] = []
+  const heads = (state.settings?.mcp ?? []).flatMap(s => Object.entries(s.headers ?? {}).flatMap(([k, v]) => (v.replace(/^Bearer\b/i, '').trim() ? [[k, `${JSON.stringify(k)}: ${JSON.stringify(v)}`]] : []))) // C68: a secret whatever its name
   let file = ''
   for (const l of diff.split('\n')) {
     if (l.startsWith('+++ ')) file = l.slice(6)
     else if (l.startsWith('+') && file) {
+      const n = out.length
       for (const s of secretsIn(l)) out.push({ file, kind: s.kind })
       if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(l) && !out.some(x => x.file === file && x.kind === 'private key')) out.push({ file, kind: 'private key' })
       const m = l.match(/"([A-Za-z0-9_]+)":\s*"([^"]{8,})"/) ?? l.match(/^\+?\s*(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*['"]?(?!\$)([^\s'"]{8,})/)
       if (m && !READS_ENV.test(m[2]) && SECRET_FIELD.some(re => re.test(m[1])) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
+      const head = out.length === n && heads.find(([, text]) => l.includes(text))
+      if (head) out.push({ file, kind: `${head[0]}'s value` })
     }
   }
   return out
@@ -298,7 +323,7 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
   if (!theirs) return run({ mode: 'push' }).catch(e => (stop(), Promise.reject(e))) // empty: this Mac's go up
   if (!p.first) return (gone => (stop(), { repo, ask: true, lacks: gone }))(lacks()) // Merge both or Use the repository's: Settings asks, then connects again with it
   if (p.first === 'theirs') {
-    const no = onlyHere()
+    const no = onlyHere() ?? originsNo()
     if (no) return stop(), Promise.reject(new Error(no))
     let kept: string
     try {
@@ -352,6 +377,13 @@ async function mergeIn(mode: 'both' | 'pull', ref: string, send?: boolean) {
 // a conflict waits again, a secret stops it as commit()'s does, nothing here touched. Looked at again until nothing has
 // changed since the last look: no await between that and readIn. Stopped on the way (a secret, a crash): the next sync goes on here
 async function finish(mode: 'both' | 'pull', send?: boolean) {
+  const bad = originsNo()
+  if (bad) {
+    // the merge undone, as Undo the pull does: the next sync fetches again, its fix too
+    if (state.sync?.was) await git(at(), 'reset', '-q', '--hard', state.sync.was), (state.sync = { ...state.sync, mode: undefined, mine: undefined, was: undefined }), save()
+    else stop()
+    throw new Error(bad)
+  }
   for (let n = 0; ; n++) {
     const key = hereKey()
     const r = await since(mode, send)
@@ -441,6 +473,7 @@ async function resolve(p: { undo?: boolean }) {
   } catch (e) {
     throw new Error(`settings.json doesn't read: ${(e as Error).message}`)
   }
+  originsOf(syncDir())
   // a conflict from before an update: the commit it was made from, this Mac's then
   state.sync = { ...state.sync!, mine: state.sync?.mine ?? ((await head('refs/heads/laki-here')) || (await head())) }
   await git(at(), 'add', '-A')

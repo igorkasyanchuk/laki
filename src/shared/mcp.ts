@@ -31,7 +31,7 @@ export const openCodeMcp = (list: McpServer[]) =>
   Object.fromEntries(list.map(s => [s.name, s.url ? { type: 'remote', url: s.url, ...withHeaders(s) } : { type: 'local', command: [s.command ?? '', ...(s.args ?? [])], ...(s.env && Object.keys(s.env).length && { environment: s.env }) }]))
 // #6's Import: a server as an agent's own config has it (claude's and Antigravity's mcpServers, codex's [mcp_servers],
 // opencode's mcp), in Laki's shape; one Laki can't take (no command or URL, a name it refuses): none. env: what a header that
-// names a variable is filled from (codex's bearer_token_env_var and env_http_headers, ${NAME}, {env:NAME}); not there: no value, yours to type
+// names a variable is filled from (codex's bearer_token_env_var and env_http_headers, ${NAME}, {env:NAME}, Gemini's $NAME); not there: no value, yours to type
 export function mcpFrom(name: string, c: Record<string, unknown>, env: Record<string, string | undefined> = {}): McpServer | undefined {
   if (!MCP_NAME.test(name)) return
   // what a server here can't carry: a program that makes its headers, an SSE transport (claude gets http): not offered, rather than a copy that fails
@@ -45,7 +45,7 @@ export function mcpFrom(name: string, c: Record<string, unknown>, env: Record<st
   if (url && /^https?:\/\//i.test(url)) {
     const fill = (v: string) => {
       let miss = false
-      const out = v.replace(/\$\{(\w+)(?::-([^}]*))?\}|\{env:(\w+)\}|\{file:[^}]*\}/g, (_, a?: string, or?: string, b?: string) => env[a ?? b ?? ''] ?? or ?? ((miss = true), ''))
+      const out = v.replace(/\$\{(\w+)(?::-([^}]*))?\}|\{env:(\w+)\}|(?<!\S)\$([A-Za-z_]\w*)(?!\S)|\{file:[^}]*\}/g, (_, a?: string, or?: string, b?: string, c?: string) => env[a ?? b ?? c ?? ''] ?? or ?? ((miss = true), ''))
       return (miss ? (/^Bearer\b/i.exec(v)?.[0] ?? '') : out).trim()
     }
     const named = Object.entries(vars(c.env_http_headers)).map(([h, n]): [string, string] => [h, `\${${n}}`])
@@ -93,9 +93,12 @@ export function codexMcpArgs(list: McpServer[]): { args: string[]; env: Record<s
     const k = `mcp_servers.${tomlKey(s.name)}`
     if (s.url) {
       const at = ['-c', `${k}.url=${tomlString(s.url)}`]
-      const h = Object.entries(headersOf(s))
-      const lone = h.length === 1 && /^authorization$/i.test(h[0][0]) ? /^Bearer\s+(\S+)$/i.exec(h[0][1])?.[1] : undefined
-      if (lone) return (env[`LAKI_MCP_${i}_BEARER`] = lone), [...at, '-c', `${k}.bearer_token_env_var=${tomlString(`LAKI_MCP_${i}_BEARER`)}`] // #5, C68: from codex's environment, never argv
+      const all = Object.entries(headersOf(s))
+      const token = (v => v && /^Bearer\s+(\S+)$/i.exec(v)?.[1])(all.find(([n]) => /^authorization$/i.test(n))?.[1])
+      const h = token ? all.filter(([n]) => !/^authorization$/i.test(n)) : all
+      // #5, C68: from codex's environment, never argv. A Bearer by its own key, beside other headers too: a server of this name in codex's own
+      // config is merged with this, and its bearer_token_env_var would win (one not in the tab's environment: no start)
+      if (token) (env[`LAKI_MCP_${i}_BEARER`] = token), at.push('-c', `${k}.bearer_token_env_var=${tomlString(`LAKI_MCP_${i}_BEARER`)}`)
       if (!h.length) return at
       return [...at, '-c', `${k}.env_http_headers={${h.map(([n, v], j) => ((env[`LAKI_MCP_${i}_H_${j}`] = v), `${tomlKey(n)}=${tomlString(`LAKI_MCP_${i}_H_${j}`)}`)).join(', ')}}`]
     }

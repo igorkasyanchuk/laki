@@ -23,7 +23,7 @@ import { allAsked, backAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, picked, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, picked, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskProject, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { BUILD, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -2034,9 +2034,9 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (params?.byClient) clientLine(method, params)
   if (remote && !READS.has(method)) (line => line && activity({ device: deviceName(c?.device), method, line }))(remoteLine(method, params ?? {})) // D9
   // S3: the settings these answer with, whole only to you (your window, your own CLI call): an agent's, remote access's
-  // and Laki AI's get them as the view has them
-  if ((method === 'settingsSet' || method === 'presetSave') && r && !(c ? own.get(c)?.() : sock && !remote && !core.agentCaller(params?.from)))
-    return method === 'settingsSet' ? maskSettings(r as Settings) : maskSettings({ presets: r as Settings['presets'] }).presets
+  // and Laki AI's get them as the view has them; a project's (projectSet, projectAdd…) too
+  if (r && typeof r === 'object' && (method === 'settingsSet' || method === 'presetSave' || method.startsWith('project')) && !(c ? own.get(c)?.() : sock && !remote && !core.agentCaller(params?.from)))
+    return method === 'settingsSet' ? maskSettings(r as Settings) : method === 'presetSave' ? maskSettings({ presets: r as Settings['presets'] }).presets : maskProject(r)
   return remote ? farAnswer(method, params, r) : r // F284
 }
 

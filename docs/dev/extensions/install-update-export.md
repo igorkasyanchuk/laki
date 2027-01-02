@@ -11,6 +11,6 @@ the user's alone (gates.ts), not from a phone.
 - **An id** is given only if nothing of an earlier one is left (`idFree`: its folder, store, secrets, chat), so a new one never reads
   another's secrets.
 - **Whose**: `originOf`: the copy in Laki's folder alone. A clone of its repo you link (`laki widget dev`) shares its id and store, and is yours: not guarded, no sandbox.
-- **An update** is `snapshot`, the new files, `scanWidgets`: one whose files didn't change stays on. Its state (`isState`) stays, never a link (`clear`). Undo forgets the commit, so the update can be taken again. A ref that is a tag or a commit stays where it is.
+- **An update** is `snapshot`, the new files, `scanWidgets`: one whose files didn't change stays on. Its state (`isState`) stays, never a link (`clear`). Undo of an update forgets the commit, so it can be taken again; of an edit since, not. A ref that is a tag or a commit stays where it is.
 - **An export** has the files the hash has (`shareNames`), each read through `ownFile`.
-- **Settings Sync** carries the origins beside the folders (settingsSync.ts `extensions.json`, by id), so an installed one is looked at and sandboxed on your other Mac too.
+- **Settings Sync** carries the origins beside the folders (settingsSync.ts `extensions.json`, by id), so an installed one is looked at and sandboxed on your other Mac too. One that doesn't read stops the sync before anything comes in (`originsOf`); the copy kept before a sync has its own, put back with it.

@@ -1905,6 +1905,9 @@ test("C68 shared/mcp: a URL server's headers: kept and masked as env is, in clau
   assert.deepEqual(mcpFrom('a', { type: 'http', url, headers: { Authorization: 'Bearer ${TOK}', 'X-B': '{env:GONE}', 'X-C': 'c-${GONE:-d}' } }, env), { name: 'a', url, headers: { Authorization: 'Bearer fake-env', 'X-B': '', 'X-C': 'c-d' } })
   assert.deepEqual(mcpFrom('a', { url, bearer_token_env_var: 'TOK', http_headers: { 'X-B': 'b' }, env_http_headers: { 'X-C': 'TOK' } }, env), { name: 'a', url, headers: { 'X-B': 'b', 'X-C': 'fake-env', Authorization: 'Bearer fake-env' } })
   assert.deepEqual(mcpFrom('a', { url, bearer_token_env_var: 'GONE' }, env), { name: 'a', url, headers: { Authorization: 'Bearer' } }, 'yours to type')
+  assert.deepEqual(mcpFrom('a', { httpUrl: url, headers: { Authorization: 'Bearer $TOK', 'X-B': '$GONE', 'X-C': 'a$TOK' } }, env), { name: 'a', url, headers: { Authorization: 'Bearer fake-env', 'X-B': '', 'X-C': 'a$TOK' } }, "Gemini's own way to name one, a word of its own")
+  const both = codexMcpArgs([{ name: 'c', url, headers: { 'X-Org': 'fake-org', Authorization: 'Bearer fake-token' } }])
+  assert.deepEqual(both, { env: { LAKI_MCP_0_BEARER: 'fake-token', LAKI_MCP_0_H_0: 'fake-org' }, args: ['-c', `mcp_servers.c.url="${url}"`, '-c', 'mcp_servers.c.bearer_token_env_var="LAKI_MCP_0_BEARER"', '-c', 'mcp_servers.c.env_http_headers={X-Org="LAKI_MCP_0_H_0"}'] }, "over codex's own bearer_token_env_var of that name, which would win")
   for (const no of [{ url, type: 'sse' }, { url, headersHelper: 'get-token' }, { url, http_headers: { 'a b': 'x' } }]) assert.equal(mcpFrom('a', no, env), undefined)
 })
 

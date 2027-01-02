@@ -228,6 +228,21 @@ test('F302: an extension reads no key, sign-in or file of Laki’s but its own, 
   assert.ok(wok(`echo x > '${at('home/code/x')}'`))
   assert.deepEqual([`cat '${at('data/daemon.json')}'`, `echo x > '${at('data/new')}'`, `echo x > '${w('b.json')}'`, `echo x > '${at('home/.ssh/new')}'`].filter(wok), [])
 })
+test('F302: an extension reaches no socket that signs in for you: in ~/.gnupg and ~/.ssh, launchd’s ssh-agent whatever $SSH_AUTH_SOCK says; another one it does', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { createServer } = await import('node:net')
+  const { extProfile } = await import('../src/shared/wrap.ts')
+  const d = `/private/tmp/lk-${process.pid}` // short: a socket's path is 103 characters at most
+  const launchd = `/private/tmp/com.apple.launchd.laki${process.pid}`
+  t.after(() => [d, launchd].forEach(x => rmSync(x, { recursive: true, force: true })))
+  for (const x of [launchd, ...['h/.gnupg', 'h/.ssh', 'h/code', 'data', 'ext'].map(x => join(d, x))]) mkdirSync(x, { recursive: true })
+  const at = [join(d, 'h/.gnupg/S.gpg-agent.ssh'), join(d, 'h/.ssh/mux'), join(launchd, 'Listeners'), join(d, 'h/code/app.sock')]
+  const servers = await Promise.all(at.map(p => new Promise<import('node:net').Server>(ok => (s => s.listen(p, () => ok(s)))(createServer(c => c.end('in'))))))
+  t.after(() => servers.forEach(s => s.close()))
+  const p = extProfile({ home: join(d, 'h'), data: join(d, 'data'), tmp: [join(d, 'ext')], dir: join(d, 'ext'), store: join(d, 'data/s'), write: [join(d, 'data/w')], read: [join(d, 'data/r')] })
+  const js = "const c=require('net').connect(process.argv[1]);c.on('data',d=>process.stdout.write(d)).on('error',e=>process.stdout.write(e.code))"
+  const said = (path: string) => new Promise<string>(ok => (c => { let o = ''; c.stdout.on('data', x => (o += x)); c.on('close', () => ok(o)) })(spawn('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, process.execPath, '-e', js, path], { stdio: ['ignore', 'pipe', 'ignore'] })))
+  assert.deepEqual(await Promise.all(at.map(said)), ['EPERM', 'EPERM', 'EPERM', 'in'])
+})
 test('F302: extBwrapArgv: the system read-only, the data folder emptied after the temp ones, its own bound back, secrets hidden last', async () => {
   const { extBwrapArgv } = await import('../src/shared/wrap.ts')
   const o = { home: '/h', data: '/tmp/d', ptySock: '/tmp/pty.sock', socks: ['/tmp/agent.sock', '/tmp/gone.sock'], tmp: ['/tmp'], dir: '/p/ext', store: '/tmp/d/widget-data/a.kv.json', write: ['/tmp/d/widget-data/a'], read: ['/tmp/d/widget-data/a.json'] }
