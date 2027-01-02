@@ -17,9 +17,10 @@ import { FONT_SIZE } from './settingsBase'
 import { allowTap, api, bridge, openExternal } from './api'
 import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
-import { laterWords, NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
+import { laterWords, NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import type { AgentUsage, UsageAi, UsageDay } from './Usage'
 import type { ScoreDay } from '../../shared/scores'
+import { addProject } from './addProject'
 import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
@@ -764,7 +765,7 @@ export function Pages({ app }: { app: AppCtx }) {
             open: (w, t) => (setDialog(null), t && view.tabs.some(x => x.id === t) ? selectTab(t) : setWsId(w)),
             pick: async () => {
               const path = bridge ? await bridge.pickFolder() : prompt('The folder’s full path') // a browser has no folder picker
-              return path?.trim() ? api.call<Project>('projectAdd', { path: path.trim() }) : null
+              return path?.trim() ? addProject(api.call, path.trim()) : null
             },
           }}
         />
@@ -932,8 +933,8 @@ export function Dialogs({ app }: { app: AppCtx }) {
         <AddProject
           onClose={() => setDialog(null)}
           onAdd={async path => {
-            const p = await call<Project>('projectAdd', { path })
-            newWs(p.id) // as a picked folder goes
+            const p = await addProject(call, path)
+            if (p) newWs(p.id) // as a picked folder goes
           }}
         />
       )}

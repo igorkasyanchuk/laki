@@ -163,7 +163,7 @@ import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'; import { makingDo, makingSaid } from './makingWs.ts'; import { outboxTick } from './outbox.ts'
-import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart, waits as cmdWaits } from './joinShell.ts'; import { plainTick } from './shellWaits.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
+import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart, waits as cmdWaits } from './joinShell.ts'; import { plainTick } from './shellWaits.ts'; import { syncedAdd, syncedProjects } from './syncedFolder.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
@@ -369,7 +369,7 @@ type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters
 const api = {
   ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION, build: BUILD, from: BUILT_FROM } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
   state: async (p: { byClient?: string; pick?: readonly (keyof View)[] /* F276: only these keys, cut last of all (call) */; shells?: true /* R186: the programs in front looked at now */; from?: unknown } | undefined, c) => (await (p?.shells && core.shellTick(true)), (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view()))), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
-  projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
+  projectAdd: async (p: { path: string; ask?: unknown /* R381 */; desktop?: string; from?: unknown }) => syncedAdd(p, () => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop)), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
   projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
   projectNewIn: (p: { name?: string; into?: string }) => core.projectNewIn(p.name, p.into), projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
   briefList: (p: In<typeof briefsMod.briefList>) => briefsMod.briefList({ ws: p?.ws }), // Brief (Labs; briefs.ts)
@@ -456,7 +456,7 @@ const api = {
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
   wsArchive: (p: Parameters<typeof core.wsArchive>[1] & { id: string }) => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, allowLose: p.allowLose === true, from: p.from }), // R1: an agent's only with nothing uncommitted; allowLose: the user's (below, rpcGates agentNo); // { held }: a gate said no (force: yours only)
-  doctor: () => core.doctor(), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), ghAccounts: (p: { from?: unknown }) => (notAgent(p, 'read which GitHub accounts gh has'), ghAccounts()), // F63; C52
+  doctor: () => core.doctor().then(d => (s => (s.length ? { ...d, synced: s } : d))(syncedProjects())), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), ghAccounts: (p: { from?: unknown }) => (notAgent(p, 'read which GitHub accounts gh has'), ghAccounts()), // F63; C52
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
   agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
   agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)), skillCompare: (p: In<typeof skillCompare>) => (notAgent(p, "read what an agent sees (the user's skills)"), skillCompare(p)),

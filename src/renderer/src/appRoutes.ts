@@ -7,6 +7,7 @@ import { type Dialog, wsName } from './appCtx'
 import { parseLink } from './links'
 import type { NewWsParams } from './panels'
 import { isSection } from './settingsBase'
+import { addProject } from './addProject'
 import { load } from './ui'
 import { usageAsk } from './Usage'
 
@@ -73,7 +74,7 @@ export function routeLink(link: string, view: View, o: LinkTo) {
 }
 
 // a folder dropped on the window becomes a project (git or not), then a new workspace in it
-export function useFolderDrop(o: { call: <T>(m: 'projectAdd', p: { path: string }) => Promise<T>; fail: (e: Error) => void; setDropping: (on: boolean) => void; setNewFor: (id: string) => void; setDialog: Dispatch<SetStateAction<Dialog>>; setLink: (l: string) => void; viewRef: MutableRefObject<View | null> }) {
+export function useFolderDrop(o: { call: <T>(m: 'projectAdd', p: { path: string; ask?: true }) => Promise<T>; fail: (e: Error) => void; setDropping: (on: boolean) => void; setNewFor: (id: string) => void; setDialog: Dispatch<SetStateAction<Dialog>>; setLink: (l: string) => void; viewRef: MutableRefObject<View | null> }) {
   const { call, fail, setDropping, setNewFor, setDialog, setLink, viewRef } = o
   useEffect(() => {
     const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
@@ -94,7 +95,7 @@ export function useFolderDrop(o: { call: <T>(m: 'projectAdd', p: { path: string 
     // each a project (one already: that one), then the new-workspace page for the last; a drop on the window or the Dock icon
     const addFolders = async (paths: string[]) => {
       let last: Project | null = null
-      for (const path of paths) last = (await call<Project>('projectAdd', { path }).catch(() => null)) ?? last // call says why
+      for (const path of paths) last = (await addProject(call, path).catch(() => null)) ?? last // call says why
       if (last) {
         setNewFor(last.id)
         setDialog('new')

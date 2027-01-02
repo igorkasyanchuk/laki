@@ -89,6 +89,7 @@ import { releaseNotes } from './releaseNotes'
 import { clockPrefs } from './clock'
 import { pageOf, railPick } from './termLinks'
 import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
+import { addProject } from './addProject'
 import { linkedWs, routeLink, useBgUrl, useFolderDrop } from './appRoutes'
 import { type RunTo, runWhere } from './links'
 import { talkBots, useFloats } from './appFloats'
@@ -1947,7 +1948,7 @@ export function App() {
     if (!bridge) return setDialog('project')
     const path = await bridge.pickFolder()
     if (!path) return
-    const p = await call<Project>('projectAdd', { path }).catch(() => null) // the toast says why
+    const p = await addProject(call, path).catch(() => null) // the toast says why
     if (p) newWs(p.id)
   }
   // Browsers workspaces opened since the app started: their pages stay loaded (hidden) as you move between them

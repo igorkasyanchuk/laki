@@ -444,7 +444,9 @@ npm link
    Achievements › Getting started too. ✕ on the bar hides it (*Get started* in ⌘K or the Help menu's *Get Started
    Again…* brings it back); *Don't show again* too.
 3. Add a project: **⌘O**, + at the top of the sidebar › *Project folder…*, or drag a folder from Finder onto the
-   window. It can be a git repository or any other folder.
+   window. It can be a git repository or any other folder. One that iCloud Drive, Dropbox, Google Drive or OneDrive syncs
+   (by its real path) asks first, *Add anyway*: syncing can rename or remove files git needs. `laki project add` says it
+   and adds it; `laki doctor` lists such projects. A Desktop or Documents folder iCloud syncs isn't recognized.
 4. The new-workspace page opens. Pick an agent (claude, codex, gemini: Antigravity's `agy`, grok, opencode, pi, cursor, shell, or a custom command) and,
    optionally, a first prompt.
    - For a git repository, also pick a base branch (the repo's main one, `main` or `master`, unless you pick
@@ -4916,7 +4918,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   agents works, Laki runs `git worktree prune` (records of worktrees whose folder is gone) and `git maintenance run
   --auto`, quietly and at low priority; never a branch, tag, stash or kept turn, and not where your git config says
   `maintenance.auto=false` or `git maintenance start` already looks after it. *Tidy now* runs it at once; *Tidy each
-  project's git weekly* turns it off. `laki doctor` names a project with over 20,000 loose objects.
+  project's git weekly* turns it off. `laki doctor` names a project with over 20,000 loose objects, and one in a synced folder.
 - *Hidden browser pages* (Resources; off unless you turn it on, 2 GB to start): over the budget, the oldest Browsers page you aren't on
   is unloaded, one every 15 seconds at most; opening it loads its address again, but what you typed or scrolled to isn't kept. Never the
   page you're on, the two you used last, or one playing, downloading, being inspected, or with typing or form edits. Pressing a key in a page

@@ -20,6 +20,7 @@ import { FORK_HELD, type GlanceCard, type Later, laterWords, AI_BACKENDS, type B
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { skipSays } from '../shared/omniSays.ts'
+import { SYNC_RISK } from '../shared/cloudFolder.ts'
 import { busySays } from '../shared/portBusy.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
@@ -880,6 +881,7 @@ async function main() {
       const [sub, arg] = rest
       if (sub === 'add') {
         const { config: _, ...p } = await rpc('projectAdd', { path: REMOTE.test(arg ?? '') && !existsSync(arg!) ? arg : resolve(arg ?? '.') }) // host:path is the host's; config: its env
+        if (p.syncedBy) console.error(`this folder is synced by ${p.syncedBy}. ${SYNC_RISK}`) // R381
         return out(p, `added ${arg ?? p.path}`) // none: the folder it runs in
       }
       if (sub === 'rm') return out(await rpc('projectRm', { id: arg }), `removed ${arg}`)
