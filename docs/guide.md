@@ -1613,7 +1613,10 @@ the week per model (Fable's) and extra usage; Codex's 5-hour and weekly windows.
 every 5 minutes (its own `/usage` numbers: it reads its own sign-in, takes no turn and keeps no chat), unless you turn
 off *Ask Claude Code for its plan limits* in Settings › Usage; a sign-in with no plan (an API key, Bedrock) says *No
 plan limits for this sign-in*, an error keeps the last numbers. Any other provider's or hub's: Settings › Usage › *Quota
-sources* (a name, a URL that answers in T3 Code's quota format, a token kept in the Keychain), each account a row here. Each shows when it resets. They come from what the agents report
+sources* (a name, a URL that answers in T3 Code's quota format, a token kept in the Keychain), each account a row here. Each shows when it resets
+and its pace: *5% in reserve · lasts until reset* when less is used than the part of the window that passed, *Runs out in ~45 min* when it would
+be full before its reset (by the whole window; a 5-hour one by its last quarter of an hour too, if that's faster). The ring says *Runs out in
+20 min* under 45 minutes, for a window at 60% or more. They come from what the agents report
 themselves: Claude Code's status line (*Read Claude's status line*, on) and what Codex writes as it works, so they show
 once a tab of that agent has run; with several tabs on one account, each window shows the newest reading of it (an idle
 tab's older numbers never win). Codex's also come from Codex itself as the popup reads them (its own app server: it
