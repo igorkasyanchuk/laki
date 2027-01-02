@@ -7,6 +7,7 @@
 //
 // The loops (main.ts unless said; period; idle; what it does):
 //   shellTick      2 s    pause  what each shell tab runs in front (ps)
+//   plainTick      2 s    keep   terminals whose program asks yes or no, or a password (shellWaits.ts)
 //   sweepRunning   2 s    slow   tabs stuck as running with no output
 //   unansweredTick 2 s    keep   questions an agent moved past, kept (unanswered.ts; projects with it on)
 //   testParent     2 s    keep   a test's daemon goes with its test process (the rig only)

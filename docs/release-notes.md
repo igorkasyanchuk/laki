@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A terminal whose program asks you something (*Publish? [y/N]*, *(yes/no)*, a password) shows as waiting for you: its badge, a notification, the phone, Needs you with *Yes* and *No*, and the bot that waits on it. Yes and No are typed only at your click, and only while that line is still the last one; a password is typed in the terminal.
+
 ## 0.122.0 · Jan 2, 2027
 
 - A restore cut off by a power cut ends as Laki starts again: taken back or finished, never half of two days, with a notice. The day's copies of state.json from before it go aside with the rest.

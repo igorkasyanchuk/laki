@@ -163,7 +163,7 @@ import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'; import { makingDo, makingSaid } from './makingWs.ts'; import { outboxTick } from './outbox.ts'
-import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
+import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart, waits as cmdWaits } from './joinShell.ts'; import { plainTick } from './shellWaits.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
@@ -1675,7 +1675,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; dayHooks.lifted = () => void setImmediate(botsMod.botsWake); roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { batch: botBatch.batchPart, run: runPart, cmd: cmdPart }); endHooks.cmd = cmdEnded // A144, A116
+planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; dayHooks.lifted = () => void setImmediate(botsMod.botsWake); roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { asks: cmdWaits, batch: botBatch.batchPart, run: runPart, cmd: cmdPart }); endHooks.cmd = cmdEnded // A144, A116
  Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
@@ -2490,7 +2490,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
   ticks.register('wsHide', 2000, () => hideTick(), { idle: 'keep' }) // C8: a hidden workspace back once its time passed or a tab of it asks
   ticks.register('warmCompact', 20000, () => warmTick()) // C4: a big idle Claude chat compacted before its cache goes cold (settings.warmCompact)
-  ticks.register('shellTick', 2000, () => core.shellTick(), { idle: 'pause' })
+  ticks.register('shellTick', 2000, () => core.shellTick(), { idle: 'pause' }), ticks.register('plainTick', 2000, () => plainTick()) // U378: a terminal that asks [y/N]
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick())
   ticks.register('wakeTick', Number(process.env.LAKI_WAKE_MS) || 5000, () => wakeTick()) // A36

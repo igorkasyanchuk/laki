@@ -136,7 +136,7 @@ import { keepFile, unsavedFiles } from './unsavedFiles.ts'
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies, StateBad } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
-import { ended as scriptEnded, shellsBusy } from './scriptEnd.ts'
+import { ended as scriptEnded, shellsBusy } from './scriptEnd.ts'; import { plainAnswer, plainMoved } from './shellWaits.ts'
 import { checkLimit, deliver, dndNote, dndOn, failHold, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
@@ -733,7 +733,7 @@ export function statusOf(t: Tab): Status {
   if (asleep.has(t.id)) return 'idle'
   if (!s || s.exited) return 'exited'
   if (tracked(t)) return rtOf(t.id).status
-  if (t.kind === 'script') return 'running'
+  if (t.kind === 'script' || s.plain !== undefined) return s.plain !== undefined ? 'waiting' : 'running' // U378
   return shellAgents.get(t.id)?.status ?? (busyShells.has(t.id) ? 'running' : 'idle')
 }
 
@@ -2100,8 +2100,8 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (tab.kind === 'setup' && Date.now() - setupSent > 500) (setupSent = Date.now()), setTimeout(changed, 500) // its tail, 2 a second
     if (r.status !== 'waiting' || asking) return
     asking = setTimeout(() => {
-      asking = undefined
-      if (r.status === 'waiting' && JSON.stringify(s.ask() ?? null) !== r.askKey) changed()
+      if (((asking = undefined), s.plain !== undefined)) plainMoved(tab, s)
+      else if (r.status === 'waiting' && JSON.stringify(s.ask() ?? null) !== r.askKey) changed()
     }, 300)
   }
   r.status = o.prompt && !o.resume ? 'running' : 'idle'
@@ -2361,7 +2361,7 @@ export function addTab(wsRef: string, o: { openedBy?: string; parentTab?: string
 
 // a tab's wait, told: Do not disturb's log, the clients, the phone, then (its menu drawn by then) extensions' turn.waiting
 // and workflows' turnWaits
-function told(tab: Tab, r: Runtime, text: string) {
+export function told(tab: Tab, r: Runtime, text: string) {
   dndNote(tab, 'wait', text)
   const bell = ring(tab)
   const ev = { ev: 'turn', tab: tab.id, ws: tab.workspace, kind: 'waiting', text, ...(bell && { bell }) }
@@ -2444,18 +2444,18 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
   try {
     await s.flushed()
     const a = s.ask(shellAgents.has(t.id)) // read as the view reads it (tabView): the same words, so label and seen match
-    if (!a) throw new Error(`${t.name} isn't asking anything with choices now`)
-    if (p.seen !== undefined && askMark({ ...a, ...rtOf(t.id).perm }) !== p.seen) throw new Error(`${t.name} asks something else now`)
+    if (!a?.options.length) throw new Error(`${t.name} isn't asking anything with choices now`)
+    if ((p.seen !== undefined && askMark({ ...a, ...rtOf(t.id).perm }) !== p.seen) || (s.plain !== undefined && a.question !== s.plain)) throw new Error(`${t.name} asks something else now`)
     const n = p.n ?? (p.pick === 'last' ? a.options.at(-1)!.n : a.options[0].n)
     if (!a.options.some(o => o.n === n)) throw new Error(`${t.name} has no choice ${n}`)
     if (p.label !== undefined && a.options.find(o => o.n === n)!.label !== p.label) throw new Error(`${t.name} asks something else now`)
     const picked = a.options.find(o => o.n === n)!.label
     const say = typeof p.say === 'string' ? p.say.trim().slice(0, 8000) : ''
-    if (say && !sayable(picked) && !(p.note === true && notable(a, picked))) throw new Error(`say goes with a no, not with ${picked}`)
+    if (say && (a.shell || (!sayable(picked) && !(p.note === true && notable(a, picked))))) throw new Error(`say goes with a no, not with ${picked}`)
     const key = `\x1b${s.appCursor ? 'O' : '['}${n > a.at ? 'B' : 'A'}`
     // one key at a time: a TUI reads a burst as one unknown key
-    for (let i = 0; i < Math.abs(n - a.at); i++) input(t.id, key), await new Promise(r => setTimeout(r, 40))
-    input(t.id, '\r')
+    for (let i = 0; !a.shell && i < Math.abs(n - a.at); i++) input(t.id, key), await new Promise(r => setTimeout(r, 40))
+    a.shell ? plainAnswer(t, s, n) : input(t.id, '\r')
     setTimeout(() => answering.delete(t.id), ANSWER_HOLD)
     if (say) void sayAfter(t, s, picked, say).catch((e: Error) => wsLog({ id: t.workspace }, `to ${t.name}: why not sent: ${e.message}`))
     return { picked }

@@ -9,6 +9,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [A folder that doesn't answer](scans/folder-facts.md): `folderFacts.ts`, a project on a network disk.
 - [Scheduled tasks](scans/scheduled-tasks.md): `schedule.ts` `scheduleSet`, `scheduleTick` (every 30 s), `runSchedule`;
 - [Notifications](scans/notifications.md): Out loud (Settings › Voice › *Speak asks*, *Speak when done*:
+- [A terminal that asks](scans/shell-asks.md): `shellWaits.ts`, a shell or a script stopped at [y/N] or a password.
 - [Telegram and Slack: what came late, albums, bots](scans/messenger-more.md)
 - [Updates](scans/updates.md): `src/main/update.ts` (main) and `src/shared/update.ts` (pure, tested in `test/update.test.ts`;
 - [Usage](scans/usage.md): Laki AI's OpenRouter credits (ai.ts `aiCredits`, `Usage.tsx` `creditsPart`;

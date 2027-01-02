@@ -41,6 +41,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/botSteps.ts` | U169: a bot's step, pure: what may be in one (`stepOf`, `stepEnd`, `whyOf`, `fit`: 2 KB), its words and lines (`stepWords`, `stepRows`), a finished run (`groupWork`), who it gave work to (`delegateLine`) |
 | `src/shared/botHold.ts` | A131: why and till when a bot's task waits (`holdOf`), local midnight (`midnight`), a link or an id as a word of its own (`names`) |
 | `src/shared/askWay.ts` | A130: whether a tool's question is a card in the chat or one kept for the Inbox (`askWay`), what makes two the same request (`askKey`), a typed answer as a pick (`typedPick`) |
+| `src/shared/shellAsk.ts` | U378: what a terminal's last line asks (`shellAsk`: [y/N], (yes/no), a password) and what a choice types (`shellKeys`) |
 | `src/shared/runStart.ts` | R173: a scheduled run's start, pure: `startOf` (delivered, queued, working, finished, skipped, lost, from facts), `skipOn` and `skipTime` (what a skip waits on), `leftNothing` (the steps after which it may start again), `startSays` (its row's words) |
 | `src/shared/repoEnv.ts` | `repoEnvNo`: the env names a repo's .laki.json never sets, and why |
 | `src/shared/leftover.ts` | U168: `tabLife` (live, ended, archived, leftover) and `leftoversOf`, pure |

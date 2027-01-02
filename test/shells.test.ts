@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { botCant, denyOf, waitKind } from '../src/shared/ask.ts'
+import { shellAsk, shellKeys } from '../src/shared/shellAsk.ts'
 import { skillTools, tools } from '../src/shared/tools.ts'
 import { fresh, sleep, until } from './helpers.ts'
 
@@ -68,6 +70,60 @@ test('laki_run on a shell whose command ended while nobody looked: not refused; 
   await rig.rpc('input', { tab: shell.id, data: "printf '\\033]133;A\\007$ \\033]133;B\\007make\\r\\n\\033]133;C\\007'; sleep 1.5; printf '\\033]133;D;0\\007'\r" })
   await until(async () => (await looked()) === 'running', 'at work again')
   await until(async () => (await rig.tab(w.id, 'shell')).status === 'idle', 'at its prompt, with no look', 5000)
+})
+
+test('U378: the lines that ask for a yes or no, or a password, and those that only look like it', () => {
+  const asks = (l: string) => (a => a && (a.options.length ? shellKeys(a, 1).trim() : 'password'))(shellAsk(l))
+  assert.deepEqual(['Publish 0.1.0? [y/N] ', 'Continue? [Y/n]', 'Go on (y/n)?', 'Delete it (yes/no): ', 'Ok to proceed? (y) '].map(asks), ['y', 'y', 'y', 'yes', 'y'])
+  assert.equal(asks('Are you sure you want to continue connecting (yes/no/[fingerprint])? '), 'yes')
+  assert.deepEqual(['Password:', '[sudo] password for demo: ', "Enter passphrase for key '/tmp/k': "].map(asks), ['password', 'password', 'password'])
+  assert.deepEqual(['asked [y/N] and went on', 'Publish? [y/N] n', 'password: reset for 3 users', '$ ', '', 'press (x)'].map(asks), Array(6).fill(undefined))
+  const a = shellAsk('Delete it (yes/no): ')!
+  assert.equal(shellKeys(a, 2), 'no\r')
+  assert.deepEqual([waitKind({ ask: a }), botCant({ ask: a }, true), denyOf(a)], ['ask', true, undefined], 'never a bot’s to answer, and no words with a no')
+})
+
+test('U378: a shell that asks [y/N] waits for you: Yes reaches it; a log line with [Y/n] in it, and a password, have no buttons', async t => {
+  const rig = await fresh(t, { env: { LAKI_QUIET_MS: '600' } })
+  const c = await rig.connect()
+  t.after(() => c.ws.close())
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh' })
+  const shell = await until(() => rig.tab(w.id, 'shell'), 'the shell tab')
+  await until(async () => (await rig.screen(shell.id)).includes('$'), 'its prompt')
+  const sh = () => rig.tab(w.id, 'shell')
+  const told = () => c.events.filter((e: any) => e.ev === 'turn' && e.tab === shell.id && e.kind === 'waiting').map((e: any) => e.text)
+  const script = join(rig.home, 'ask.sh')
+  writeFileSync(script, `printf 'docs say [Y/n]\\n'; sleep 2; echo more; sleep 1
+printf 'Publish? [y/N] '; read a; echo "got:$a"; sleep 1
+printf 'Publish? [y/N] '; read a; echo "then:$a"
+stty -echo; printf 'Password: '; read b; stty echo; echo; echo over
+`)
+  await rig.rpc('input', { tab: shell.id, data: `sh ${script}\r` })
+  await until(async () => (await sh()).status === 'waiting', 'it waits', 12000)
+  assert.deepEqual(told(), ['Publish? [y/N]'], 'the log line never did')
+  assert.match(await rig.screen(shell.id), /docs say \[Y\/n\]\s+more/)
+  const ask = (await sh()).ask
+  assert.deepEqual([ask.question, ask.shell, ask.options.map((o: any) => o.label)], ['Publish? [y/N]', true, ['Yes', 'No']])
+  await assert.rejects(rig.rpc('answer', { tab: shell.id, n: 2, label: 'No', say: 'rm it' }), /say goes with/)
+  await assert.rejects(async () => tools(rig.rpc as never).concat(skillTools(rig.rpc as never)).find(x => x.name === 'laki_run')!.run({ tab: shell.id, text: 'ls' }), /asking the user something: only they answer it/)
+  assert.deepEqual(await rig.rpc('answer', { tab: shell.id, n: 1, label: 'Yes' }), { picked: 'Yes' })
+  await until(async () => (await rig.screen(shell.id)).includes('got:y'), 'its Yes')
+  await until(async () => (await sh()).status === 'waiting', 'the same words again', 8000)
+  await until(() => told().length === 2, 'told again')
+  await rig.rpc('input', { tab: shell.id, data: 'n' }) // you began to type it yourself: no buttons
+  await until(async () => (await sh()).status === 'running', 'yours to finish')
+  await assert.rejects(rig.rpc('answer', { tab: shell.id, n: 1, label: 'Yes' }), /isn't asking anything now/)
+  await rig.rpc('input', { tab: shell.id, data: '\r' })
+  await until(async () => (await sh()).status === 'waiting' && /password/i.test((await sh()).ask?.question), 'the password', 8000)
+  assert.deepEqual((await sh()).ask.options, [])
+  await assert.rejects(rig.rpc('answer', { tab: shell.id, n: 1 }), /isn't asking anything with choices/)
+  assert.match(await rig.screen(shell.id), /then:n/)
+  await rig.rpc('input', { tab: shell.id, data: 'fake-secret\r' })
+  await until(async () => (await sh()).status === 'idle', 'back at its prompt', 8000)
+  await rig.rpc('input', { tab: shell.id, data: 'Publish? [y/N] ' }) // typed at the prompt: nobody asks
+  await sleep(3500) // a tick (2 s) past its quiet
+  assert.equal((await sh()).status, 'idle')
 })
 
 // a size sent right after a terminal starts: bash's readline reads the size and writes it back as it sets up, before

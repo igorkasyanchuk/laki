@@ -254,6 +254,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/botHalt.ts` | A185: what a bot missed while your Stop held it (`Bot.halted`): `halt` keeps it, `haltHeard` (your message), `haltBack` (its turn's folded Laki line) |
 | `src/daemon/botWhen.ts` | A188: a bot's check-in on a PR, an issue, a release, a workspace or its checks: `whenSet` (looks once first), `whenTick` (each every 5 minutes, no model), `whenOver` |
 | `src/daemon/joinShell.ts` | A356: a shell's command or a script's tab a bot waits on (`laki_bot_wake` `tabs`): `cmdPart` (joinHooks.cmd), `cmdEnded` (scriptEnd.ts `endHooks`), `cmdFresh`; exit code and time, never its output |
+| `src/daemon/shellWaits.ts` | U378: a terminal whose program asks yes or no, or a password: waiting, told as an agent's ask (`plainTick`), its Yes or No typed at your tap (`plainAnswer`), over as it prints (`plainMoved`) |
 | `src/daemon/heldValues.ts` | S116: Hide secrets' held values masked in what Laki hands an agent, a bot or a client (`heldMaskDeep`: main.ts `call`; `heldMask`: a Done check's output, a failed setup script's lines); in memory only |
 | `src/daemon/askOver.ts` | A357: a bot takes back its own open card (`laki_ask` `withdraw`) or puts another in its place (`replace`): `swapAsk` round `aiQuestion`; the old one stays, its buttons dead (`AiAsk.over`) |
 | `src/daemon/runLook.ts` | A356: a release from Laki under way, read from its `run.json` (`runLook`) while a bot waits on it (botWhen.ts kind `run`): its stage, its question, its end |

@@ -315,8 +315,9 @@ export type WaitKind = 'perm' | 'ask' | 'wait'
 // a secret its command waits for. R193: one from before a restart holds nothing: its command is gone and its agent went on,
 // so what the tab asks since stands (a rule answers it, its buttons work)
 export const secretHolds = (t: { secret?: unknown }) => !!t.secret && !(t.secret as { restarted?: true }).restarted
-export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options'>; planAsk?: unknown; secret?: unknown; elicit?: unknown }, text = ''): WaitKind {
+export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options' | 'shell'>; planAsk?: unknown; secret?: unknown; elicit?: unknown }, text = ''): WaitKind {
   const a = t.ask
+  if (a?.shell) return 'ask' // U378: a terminal's [y/N] or password
   if (a?.tool) return /^(AskUserQuestion|ExitPlanMode)$/.test(a.tool) ? 'ask' : 'perm'
   if (t.planAsk || secretHolds(t) || t.elicit) return 'ask'
   if (a?.options.length) return YES.test(a.options[0].label) && a.options.some(o => NO.test(o.label)) ? 'perm' : 'ask'
@@ -324,7 +325,7 @@ export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options'>; planAsk?: unk
 }
 // a wait a bot can't answer for you: all but a choice with its menu read, with its Answer its agents' questions on
 // (answers): daemon/botAnswer.ts' rule. A permission, a plan to approve, a secret, a form, a wait whose menu wasn't read
-export const botCant = (t: Parameters<typeof waitKind>[0], answers: boolean) => !(answers && waitKind(t) === 'ask' && !t.planAsk && !secretHolds(t) && !t.elicit && t.ask?.tool !== 'ExitPlanMode' && !!t.ask?.options.length)
+export const botCant = (t: Parameters<typeof waitKind>[0], answers: boolean) => !(answers && !t.ask?.shell && waitKind(t) === 'ask' && !t.planAsk && !secretHolds(t) && !t.elicit && t.ask?.tool !== 'ExitPlanMode' && !!t.ask?.options.length)
 // a permission ask (claude's PermissionRequest: its tool and what it touches, the exact text the confirm shows), its
 // first option an allow and its last a no (or no menu read: Allow / Deny), never a secret, one of several questions,
 // a risky command, one with a secret in it (X1), or, unless the tab's sandbox is known on, one that touches a path outside the worktree
@@ -337,13 +338,13 @@ export function bulkOk(t: { status?: string; ask?: Ask; secret?: unknown }, sand
 // "No, and say why": the agent's own way to hear it (claude's "No, and tell Claude what to do differently (esc)",
 // codex's), else a no that's its menu's last (deny: the words go as the next message once it took the answer)
 export const TELL_WHY = /\btell \w+ what to do differently\b|\btell the agent what to do instead\b/i // claude's, codex's; cursor-agent's Skip & tell …
-export const denyOf = (a: Ask) => a.options.find(o => TELL_WHY.test(o.label)) ?? (a.options.length >= 2 && NO.test(a.options.at(-1)!.label) && !standing(a.options.at(-1)!.label) ? a.options.at(-1) : undefined)
+export const denyOf = (a: Ask) => a.shell /* its program reads no words */ ? undefined : a.options.find(o => TELL_WHY.test(o.label)) ?? (a.options.length >= 2 && NO.test(a.options.at(-1)!.label) && !standing(a.options.at(-1)!.label) ? a.options.at(-1) : undefined)
 // B12: a no's words as a window's IPC hands them on to core's answer (which takes them with a no only): none, the plain no
 export const sayOf = (v: unknown): { say?: string } => (typeof v === 'string' && v.trim() ? { say: v.trim().slice(0, 2000) } : {})
 export const sayable = (label: string) => TELL_WHY.test(label) || NO.test(label)
 // C48: an answer that may carry a note of yours: a no, and any other choice but a standing permission, one that lets a
 // secret through and one that opens a text of its own (Type something, Chat about this, Other)
-export const notable = (ask: { secrets?: AskSecret[] } | undefined, label: string) => sayable(label) || (!standing(label) && !letsSecret(ask, label) && !/^(type something|chat about|other\b|something else|tell )|\balways\b/i.test(label.trim()))
+export const notable = (ask: { secrets?: AskSecret[]; shell?: true } | undefined, label: string) => !ask?.shell && (sayable(label) || (!standing(label) && !letsSecret(ask, label) && !/^(type something|chat about|other\b|something else|tell )|\balways\b/i.test(label.trim())))
 // U178: a digit on an ask's card (Needs you, the Reader): the choice by its number, answered at once; a standing one or one
 // that lets a secret through only lit, for a ⏎ of its own
 export function askKey(ask: Pick<Ask, 'options' | 'secrets'> | undefined, agent: string | undefined, key: string): { answer: number } | { light: number } | undefined {

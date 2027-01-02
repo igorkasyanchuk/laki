@@ -10,6 +10,7 @@ import headless from '@xterm/headless'
 import type { IMarker } from '@xterm/headless'
 import serializeAddon from '@xterm/addon-serialize'
 import { askOf, STEPS, stepAt } from '../shared/ask.ts'
+import { shellAsk } from '../shared/shellAsk.ts'
 import { type Cmd, CmdMarks, cmdText, type CmdSent, osc133 } from '../shared/osc133.ts'
 import { type Ask, SCROLLBACK, scrollbackOf } from '../shared/types.ts'
 import { PROGRAM_REPLY, ProgramRecords } from './program.ts'
@@ -520,12 +521,23 @@ export class Session {
   // a waiting agent's menu on screen (askOf); typing: one under the shown cursor is a prompt being typed, not a menu
   // (a shell tab's agent, whose status is read off its screen; a hooked one's wait is its hook's)
   ask(typing = false): Ask | undefined {
+    if (this.plain !== undefined) return this.plainAsk()
     if (typing) return askOf(this.screenText(16), this.cursorLine(16))
     const rows = this.logical(16) // a line the terminal wrapped (claude's question tabs on a narrow tab) is one again
     const a = askOf(rows.map(r => r.text).join('\n'))
     const cur = a?.qs && stepAt(this.stepsLit(rows), a.qs)
     if (cur !== undefined) a!.cur = cur
     return a
+  }
+  // U378: what a plain terminal's program asks now (shared/shellAsk.ts): the last line with words, the cursor right after it;
+  // never a full-screen program's. plain: that line while the tab waits at it (shellWaits.ts)
+  plain?: string
+  plainAsk(): Ask | undefined {
+    const b = this.term.buffer.active
+    if (b.type === 'alternate' || coreOf(this.term)?.coreService?.isCursorHidden) return
+    const last = this.logical(8).at(-1)
+    const row = last?.rows.at(-1)
+    return row === b.baseY + b.cursorY && b.cursorX >= b.getLine(row)!.translateToString(true).trimEnd().length ? shellAsk(last!.text) : undefined
   }
   // the bottom `lines` rows as lines, a row the terminal wrapped joined to the one before it: each line's text and rows
   private logical(lines: number): { text: string; rows: number[] }[] {

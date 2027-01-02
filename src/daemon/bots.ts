@@ -1700,7 +1700,7 @@ function followed(id?: string) {
   return ws && b ? { ws, b } : undefined
 }
 // a tab by its agent (claude, codex, a preset's name): its own name its title can change (an agent's words, never in Laki's)
-const agentOf = (tab: Tab) => (tab.kind === 'agent' && tab.preset) || 'its agent'
+const agentOf = (tab: Tab) => (tab.kind === 'agent' ? tab.preset || 'its agent' : `its terminal ${JSON.stringify(tab.name.replace(/\s+/g, ' ').slice(0, 60))}`)
 // its name in quotes, a line: an agent may rename its workspace, a PR's title may stand for it (quoted text, not Laki's)
 export const where = (ws: Workspace) => `${JSON.stringify(line(wsShown(ws), 80))} (${state.projects.find(p => p.id === ws.project)?.name ?? ws.project})`
 // queued for the bot that started it (ownerOf), and for each that waits on that tab's turn (its follows), in the chat its
@@ -1764,7 +1764,7 @@ const toCome = (bot: string, id: string) => (t => !!t?.queue?.length && !t.queue
 // A116: a bot it asked, a batch or a workflow run of its, waited on as a tab is. joinHooks: botBatch.ts' and workflow.ts'
 // (main.ts wires them): that one, whose it is, how it ended
 type JoinPart = { bot?: string; name: string; over?: string; ok?: boolean }
-export const joinHooks: { batch?: (id: string) => JoinPart | undefined; run?: (id: string) => JoinPart | undefined; cmd?: (tab: string, set?: boolean) => JoinPart /* A356: joinShell.ts */ } = {}
+export const joinHooks: { batch?: (id: string) => JoinPart | undefined; run?: (id: string) => JoinPart | undefined; cmd?: (tab: string, set?: boolean) => JoinPart /* A356: joinShell.ts */; asks?: (tab: string) => Bot[] /* U378: the bots that wait on its command */ } = {}
 const alsoLeft = (j: BotJoin) => (j.also ?? []).filter(x => !j.done.includes(x.id) && !j.lost?.includes(x.id))
 const joinWith = (b: Bot, id: string) => b.joins?.find(j => alsoLeft(j).some(x => x.id === id))
 // from's message to it isn't answered yet, or what it started for it isn't done (A109)
@@ -1976,7 +1976,12 @@ export function botsWire(w: BotWake) {
     const [what, quoted] = typedSays(typed, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : `ended its turn${checkHooks.later?.(tab) ? ' (more is queued: its Done check comes after that)' : ''}`)}${artGrew(tab.workspace)}`, o.last && !o.signedOut ? '. Its last answer:' : '', o.signedOut ? undefined : o.last, quoteOf)
     event(tab.workspace, what, quoted, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed, false, goes || o.failed ? undefined : `${agentOf(tab)} ended its turn`)
   }, () => undid(tab)))(checkTurn(tab)))
-  turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, askText(tab, o), undefined, 'ask', tab.id))
+  turnWaits.add((tab, o) => {
+    event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, askText(tab, o), undefined, 'ask', tab.id)
+    const ws = state.workspaces.find(w => w.id === tab.workspace)
+    const told = ws ? [ownerOf(ws)?.id, ...followsIn(ws, tab.id).map(x => x.f.bot)] : [] // U378: a shell's command a bot waits on, in a workspace it doesn't follow
+    for (const b of joinHooks.asks?.(tab.id) ?? []) if (!told.includes(b.id)) botStepAsk(b.id, tab, 'the command you wait on asks the user (its terminal waits: only they answer it):', o)
+  })
   // a tick later: a check said at once (settingUp) is said inside verify's turnEnds listener, before this one's lasts
   checkEnds.add((ws, tab, status, text, turn) =>
     setImmediate(() => unheld(tab, checkClean(status), () => {

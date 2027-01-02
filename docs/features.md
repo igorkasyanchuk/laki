@@ -343,6 +343,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Wait for background work** (Settings › Notifications, off by default): a Claude Code turn that ends while its
   background shells or tasks still run says *Working in the background*; its done (notification, sound, phone push,
   Needs you, the Dock count) comes once they end, or 20 minutes on. A failed turn or a limit tells you at once.
+- **A terminal that asks**: a command stopped at *Publish? [y/N]*, *(yes/no)* or a password shows as waiting for you, with a notification and
+  *Yes* / *No* in Needs you (none for a password: you type it there). Typed only at your click; a bot sees it, never answers it.
 
 ## Terminals, hosts and browsers
 
