@@ -2861,6 +2861,30 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end:not(.rd-start)')")],
+    // U376: the window away with the chat at its end, a long answer meanwhile: back, it's at the answer's start with its New
+    // line, not at its end; the button takes you there and the line goes. A short one: its end, as ever
+    ['reader-since', async () => {
+      const away = (on: boolean) => js(on ? "document.hasFocus = () => false; dispatchEvent(new Event('blur'))" : "delete document.hasFocus; dispatchEvent(new Event('focus'))")
+      const atEnd = () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")
+      readerSays('user_message', 'why is the count wrong?')
+      await waitFor(() => hasText('.reader .rd-you', 'why is the count wrong?'), 'your words')
+      await nap(300)
+      await away(true)
+      readerSays('agent_message', 'A short word.')
+      await waitFor(() => hasText('.reader .rd-agent', 'A short word.'), 'the short one')
+      await away(false)
+      await nap(400)
+      if ((await has('[data-since]')) || !(await atEnd())) throw new Error('a short answer: not at its end')
+      await away(true)
+      readerSays('user_message', 'and the whole story?')
+      readerSays('agent_message', `Found why: the queue counted only the delivered ones.${Array.from({ length: 60 }, (_, i) => `\n\nStep ${i}: what it did, and what it should do.`).join('')}`)
+      await waitFor(() => hasText('.reader .rd-agent', 'Step 59'), 'the long one')
+      await away(false)
+      await waitFor(() => has('.rd-agent[data-since]'), 'its New line')
+      await nap(500)
+      if (!(await js<boolean>("(([e, b]) => e.top > b.top + 56 && e.top < b.top + b.height / 3)([document.querySelector('.rd-agent[data-since]'), document.querySelector('.reader-scroll')].map(x => x.getBoundingClientRect()))"))) throw new Error('not at its start')
+    }, () => hasText('.rd-end button', 'Latest')],
+    ['reader-since-end', click('.rd-end:not(.rd-start) button'), async () => !(await has('[data-since]')) && !(await has('.rd-end:not(.rd-start)'))],
     // U124: ten letters typed in the box draw none of the chat's lines again (React's props of each are the very ones
     // they were: a drawn line has new ones), a new message does
     ['reader-type', async () => {

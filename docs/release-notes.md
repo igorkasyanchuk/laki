@@ -13,6 +13,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - While you were away and the daily summary in Telegram or Slack count what a bot's workspaces spent, not only its own calls: the same dollars as its *Spend a day*. *~* marks a guess.
 - A server that stops answering mid-call no longer holds your app's bot webhooks, Telegram, a bot's HTTP tools or dictation until Laki restarts: each call's time limit now always ends it.
 - A bot that waits on several agents together no longer loses the first ones' results when more than 20 other updates pile up while it's paused, resting or at its limit.
+- A chat you come back to opens where the agent's new words begin, under a *New* line, not at the end of a long answer. *Latest* goes to the end; a short answer opens there as before.
 
 ## 0.122.0 · Jan 2, 2027
 

@@ -2956,7 +2956,8 @@ said on the way go into one line, *Worked 4 min · 38 steps*, and its answer sta
 if one failed; ⌘F finds what's folded), *Show all*, *Hide successful* (a run of steps that all worked folds
 into *n steps hidden · Show*; one with a failed call stays, *1 failed* in red) or *Final answer only* (your messages and
 each turn's last answer). The steps at work now always show. *Scroll to latest when sending* (on): off, sending leaves
-you where you were reading. *Times in the Reader* (on): under your messages, when you sent each (today's as 14:02, an
+you where you were reading. Back at a chat you left at its end (another tab, or the window without the focus), one with more new
+from the agent than fits opens where that begins, under a *New* line, with *Latest* to its end; less than that: its end, as ever. *Times in the Reader* (on): under your messages, when you sent each (today's as 14:02, an
 older one's with its day); under a finished answer, when it ended, how long the turn took and about what it cost
 (`14:04 · 2m 10s · $0.21`; the cost for Claude, at API prices). Settings › Keys › *Send with*: ⏎ (⇧⏎ a new line) or ⌘⏎ (⏎ a new line), in the Reader and
 every chat box (Laki AI's, an extension's, a spec's, Side chat). The Reader's box has the mic too (Voice's cloud, else

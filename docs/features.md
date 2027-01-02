@@ -301,6 +301,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   on; never while it asks you something or is over a spend cap.
 - **Hidden characters stripped**: a paste or drop loses invisible characters that can carry instructions (tag
   characters, zero-width spaces, direction marks), and the box says how many; *Keep them* undoes it.
+- **Back at a finished chat**: it opens where the agent's new words begin, under a *New* line, not at their end, when they're longer than the view.
 - **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself). *Send and next* (⌥⌘⏎, or Send ▾): sends, then opens the next tab that needs you; in an agent's terminal it presses ⏎ and moves on.
 - **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
   link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
