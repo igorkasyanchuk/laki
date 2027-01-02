@@ -1319,6 +1319,13 @@ function evSave(id: string) {
 export const wsEvents = (id: string, ws: string) => !!pending.get(id)?.some(e => e.ws === ws && !e.said) // botHalt.ts
 const evSet = (id: string, list: Ev[]) => void (list.length ? pending.set(id, list) : pending.delete(id), evSave(id))
 // past EVENTS_MAX the oldest go, and one line first says how many (R75: never silently)
+// R391: what other workspaces say never pushes out a join's results, held till its last tab ends (hold: HOLDS_MAX of them, so one
+// left behind grows no file forever), nor what a turn reads now (out), nor the line of lost ones
+const HOLDS_MAX = EVENTS_MAX * 3
+const evPast = (all: readonly Ev[]) => {
+  const over = (is: (e: Ev) => boolean, max: number) => (l => l.slice(0, Math.max(0, l.length - max)))(all.filter(e => !e.out && !e.lost && !e.cut && is(e)))
+  return [...over(e => !e.hold, EVENTS_MAX), ...over(e => !!e.hold, HOLDS_MAX)]
+}
 const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 export function evAdd(id: string, e: Omit<Ev, 'id' | 'at'>) {
   const was = pending.get(id) ?? []
@@ -1327,8 +1334,8 @@ export function evAdd(id: string, e: Omit<Ev, 'id' | 'at'>) {
   const twin = was.find(x => !x.out && !x.cut && !x.lost && x.ws === e.ws && x.text === e.text && x.thread === e.thread && x.to === e.to && x.hold === e.hold && x.gave === e.gave)
   const follow = [...new Set([...(twin?.follow ?? []), ...(e.follow ?? [])])]
   const all = [...was.filter(x => x !== note && x !== twin), { ...e, ...(follow.length && { follow }), id: randomUUID().slice(0, 8), at: Date.now() }]
-  const left = all.slice(-EVENTS_MAX)
-  const gone = all.slice(0, all.length - left.length)
+  const gone = evPast(all)
+  const left = all.filter(x => !gone.includes(x))
   const n = (note?.cut ?? 0) + gone.reduce((s, x) => s + (x.cut ?? x.lost ?? 1), 0)
   evSet(id, n ? [{ id: note?.id ?? randomUUID().slice(0, 8), ws: '', at: note?.at ?? Date.now(), cut: n, text: `- ${counted(n, 'older update')} cut: the last ${EVENTS_MAX} are kept` }, ...left] : left)
   if (gone.length) followsRead(gone.flatMap(x => x.follow ?? [])) // dropped: waited for no more
@@ -1380,7 +1387,8 @@ function evLoad() {
     const lost = ok.filter(e => e.hold && !b.joins?.some(j => j.id === e.hold))
     for (const e of lost) delete e.hold
     const notes = ok.filter(e => e.cut || e.lost) // R75: the cut and lost lines, beside the newest EVENTS_MAX
-    if (ok.length) pending.set(b.id, [...notes, ...ok.filter(e => !notes.includes(e)).slice(-EVENTS_MAX)]), retryAt(ok)
+    const past = evPast(ok)
+    if (ok.length) pending.set(b.id, [...notes, ...ok.filter(e => !notes.includes(e) && !past.includes(e))]), retryAt(ok)
     if (lost.length || aged.length) evSave(b.id)
   }
   for (const b of state.bots ?? []) limitTimer(b)

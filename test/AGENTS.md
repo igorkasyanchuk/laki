@@ -108,6 +108,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/page-auto.test.ts` | U128: renderer pageAuto.ts: which page previews run by themselves |
 | `test/bot-settings.test.ts` | U130: a bot's Settings: each field in one card, named, none lost, saved over the same RPC |
 | `test/cloud-folder.test.ts` | R381: a project in a folder a cloud service syncs: asked first, said, listed by laki doctor |
+| `test/bot-events.test.ts` | R391: a bot's queue of events past its most: a join's held results stay, the rest are cut and counted |
 | `test/bot-owes-done.test.ts` | R383: what a bot owes the one that asked ends as its result reaches it; an archive after that says nothing |
 | `test/conn-start.test.ts` | F269: conn.ts loads no undici: the hook's and the CLI's start |
 | `test/first-load.test.ts` | F272: the window's first load reaches no price table and no bot starters |

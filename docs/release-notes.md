@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Adding a project in a folder that iCloud Drive, Dropbox, Google Drive or OneDrive syncs asks first: syncing can rename or remove files git needs. *Add anyway* adds it; `laki project add` and `laki doctor` say it too.
 - While you were away and the daily summary in Telegram or Slack count what a bot's workspaces spent, not only its own calls: the same dollars as its *Spend a day*. *~* marks a guess.
 - A server that stops answering mid-call no longer holds your app's bot webhooks, Telegram, a bot's HTTP tools or dictation until Laki restarts: each call's time limit now always ends it.
+- A bot that waits on several agents together no longer loses the first ones' results when more than 20 other updates pile up while it's paused, resting or at its limit.
 
 ## 0.122.0 · Jan 2, 2027
 
