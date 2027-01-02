@@ -12,7 +12,7 @@ mkdirSync(join(home, 'data'))
 const core = await import('../src/daemon/core.ts')
 core.load()
 const { state } = core
-const { evAdd } = await import('../src/daemon/bots.ts')
+const { evAdd, joinTick } = await import('../src/daemon/bots.ts')
 
 type Ev = { text: string; hold?: string; cut?: number; lost?: number; follow?: string[] }
 const queue = (): Ev[] => JSON.parse(readFileSync(join(home, 'data', 'bots', 'b', 'events.json'), 'utf8'))
@@ -37,4 +37,17 @@ test('R391: a join’s held results stay past 25 other events, their waits too; 
   for (let i = 3; i <= 65; i++) evAdd('b', { ws: 'w', hold: 'j1', to: '', text: `- part ${i} is in` })
   const held = queue().filter(e => e.hold)
   assert.deepEqual([held.length, held[0].text, held.at(-1)!.text, queue()[0].cut], [60, '- part 6 is in', '- part 65 is in', 10], 'one left behind grows no file forever')
+})
+
+test('R391: the join over with 20 other events there: what it held is let go and still all there, the next updates push out none of it', () => {
+  const ws = { id: 'w', name: 'noise', project: 'p', kind: 'worktree', path: home, branch: 'x', base: 'main', created: 1, port: 0 } as unknown as Workspace
+  Object.assign(state, { workspaces: [ws], tabs: [], bots: [{ id: 'b', name: 'Lead', about: '', joins: [{ id: 'j2', at: 1, by: 2, tabs: [], done: [] }] }] as unknown as Bot[] })
+  for (let i = 1; i <= 3; i++) evAdd('b', { ws: 'w', hold: 'j2', to: '', text: `- result ${i}` })
+  for (let i = 0; i < 25; i++) evAdd('b', { ws: 'w', text: `- later ${i}` })
+  joinTick(Date.now())
+  assert.equal(state.bots![0].joins, undefined, 'its time was up')
+  evAdd('b', { ws: 'w', text: '- one more' })
+  const q = queue()
+  assert.deepEqual(q.filter(e => /result/.test(e.text)).map(e => [e.text, e.hold]), [['- result 1', undefined], ['- result 2', undefined], ['- result 3', undefined]])
+  assert.equal(q.filter(e => /you wait on together/.test(e.text)).length, 1)
 })

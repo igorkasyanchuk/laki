@@ -216,6 +216,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     if (on === pinned.current) return
     pinned.current = on
     if (on) sinceOff()
+    else (left.current = undefined), (due.current = 0) // U376: you went up yourself: no jump to what's new as you come back
     setAway(on ? null : leftAt(said ?? [], (said?.length ?? 0) + earlier))
   }
   // U376: where what came while you were away begins, its New line on it till you reach the end or send; left: what you had

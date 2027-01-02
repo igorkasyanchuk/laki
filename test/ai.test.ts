@@ -1323,6 +1323,16 @@ test("ai: a command for a shell (laki_run, laki_shell's run) asks first; Laki ru
   assert.doesNotMatch(out, /halfecho/)
   assert.match((await rig.rpc('aiState')).chat.at(-1).text, new RegExp(`^Ran it in ${q.ask.act.label}\\.\\n\\n\`\`\`\\n[\\s\\S]*ran-42[\\s\\S]*\\n\`\`\`$`), 'what it printed, in the chat (Show its work)')
 
+  // it began to ask [y/N] meanwhile (U378): the Yes doesn't type the command into it
+  or.answers.push(call('c2b', 'laki_run', { tab: sh, text: 'echo into-it' }))
+  await rig.rpc('aiAsk', { text: 'once more' })
+  q = (await rig.rpc('aiState')).chat.at(-1)
+  await rig.rpc('input', { tab: sh, data: `sh -c 'printf "Publish? [y/N] "; read a; echo "got:$a"'\r` })
+  await until(async () => (await rig.rpc('state')).tabs.find((t: any) => t.id === sh).status === 'waiting', 'it asks', 12000)
+  await assert.rejects(rig.rpc('aiAnswer', { id: q.ask.id, n: 0 }), /asks you something now: not run/)
+  assert.doesNotMatch(await screen(), /^got:|into-it/m)
+  await rig.rpc('input', { tab: sh, data: 'n\r' })
+
   // laki_shell's run: a new shell, the same question
   or.answers.push(call('c3', 'laki_shell', { ws: w.id, command: 'echo new-$((1+1))', run: true }))
   await rig.rpc('aiAsk', { text: 'in a new tab' })

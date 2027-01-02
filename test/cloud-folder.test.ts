@@ -40,3 +40,16 @@ test('R381: added with ask, a synced folder only says so; without it, added and 
   const said = await rig.cli('project', 'add', inside)
   assert.match(said.err, /this folder is synced by Dropbox\. Syncing can rename or remove files git needs/)
 })
+
+test('R381: a Terminals row, whose project is your home folder, is no synced project you have: a folder in it is asked about', async t => {
+  const rig = await fresh(t)
+  await rig.stop()
+  rig.env.HOME = realpathSync(rig.home) // as yours is: no link (the rig's /tmp is one)
+  await rig.start()
+  const inside = join(rig.home, 'Library', 'CloudStorage', 'Dropbox', 'shop')
+  mkdirSync(dirname(inside), { recursive: true })
+  cpSync(rig.repo, inside, { recursive: true })
+  await rig.rpc('quickNew', { kind: 'shells' })
+  assert.equal((await rig.rpc('state')).projects.find((p: any) => p.kind === 'shells').path, rig.env.HOME)
+  assert.deepEqual(await rig.rpc('projectAdd', { path: inside, ask: true, untrusted: true }), { syncedBy: 'Dropbox' })
+})

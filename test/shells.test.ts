@@ -121,6 +121,24 @@ stty -echo; printf 'Password: '; read b; stty echo; echo; echo over
   assert.match(await rig.screen(shell.id), /then:n/)
   await rig.rpc('input', { tab: shell.id, data: 'fake-secret\r' })
   await until(async () => (await sh()).status === 'idle', 'back at its prompt', 8000)
+  // one that echoes nothing: its line stays up, answered: not asked again
+  writeFileSync(script, "stty -echo; printf 'Deploy? [y/N] '; read a; sleep 6; stty echo; echo; echo \"sent:$a\"\n")
+  await rig.rpc('input', { tab: shell.id, data: `sh ${script}\r` })
+  await until(async () => (await sh()).ask?.question === 'Deploy? [y/N]', 'it waits', 8000)
+  await rig.rpc('answer', { tab: shell.id, n: 1, label: 'Yes' })
+  await until(async () => (await rig.screen(shell.id)).includes('sent:y'), 'its Yes', 12000)
+  assert.equal(told().filter(x => /Deploy/.test(x)).length, 1)
+  await until(async () => (await sh()).status === 'idle', 'back at its prompt', 8000)
+  // one that takes a single key, then asks again: no Enter answers the next one for you
+  writeFileSync(script, "read -p 'Build? [y/N] ' -n 1 -r; echo; read -p 'Delete? [Y/n] ' -n 1 -r; echo; echo \"deleted:[$REPLY]\"\n")
+  await rig.rpc('input', { tab: shell.id, data: `bash ${script}\r` })
+  await until(async () => (await sh()).ask?.question === 'Build? [y/N]', 'it waits', 8000)
+  await rig.rpc('answer', { tab: shell.id, n: 1, label: 'Yes' })
+  await until(async () => (await sh()).ask?.question === 'Delete? [Y/n]', 'the next one waits too', 8000)
+  assert.doesNotMatch(await rig.screen(shell.id), /deleted:/)
+  await rig.rpc('answer', { tab: shell.id, n: 2, label: 'No' })
+  await until(async () => (await rig.screen(shell.id)).includes('deleted:[n]'), 'your No')
+  await until(async () => (await sh()).status === 'idle', 'back at its prompt', 8000)
   await rig.rpc('input', { tab: shell.id, data: 'Publish? [y/N] ' }) // typed at the prompt: nobody asks
   await sleep(3500) // a tick (2 s) past its quiet
   assert.equal((await sh()).status, 'idle')

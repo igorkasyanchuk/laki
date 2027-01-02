@@ -11,6 +11,7 @@ const view = (o: object = {}) => ({ projects: [{ id: 'p' }, { id: 's', private: 
 
 test('stopsWhat: a row for each kind, none for idle ones; a private workspace unnamed in Recording mode; the terminals in the daemon marked', () => {
   assert.deepEqual(stopsWhat(view({ tabs: [tab({}), tab({ kind: 'shell', name: 'zsh' })], bots: [{ name: 'Helper', state: 'idle' }], flows: [{ name: 'Old', status: 'done' }] })), [])
+  assert.deepEqual(stopsWhat(view({ tabs: [tab({ kind: 'shell', name: 'zsh', status: 'waiting', front: 'npm' })] })).map(r => [r.kind, r.what]), [['command', 'npm']], 'U378: one that asks [y/N] still runs')
   const v = view({
     tabs: [tab({ status: 'running', runAt: 1 }), tab({ kind: 'shell', name: 'zsh', status: 'running', front: 'rake', inDaemon: true }), tab({ kind: 'script', name: 'dev', status: 'running', workspace: 'x' }), tab({ kind: 'shell', runs: 'codex', name: 'codex', status: 'running' })],
     bots: [{ name: 'Helper', state: 'working' }],

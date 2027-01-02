@@ -2270,7 +2270,7 @@ async function runAct(a: AiAct, rpc: Rpc): Promise<string[]> {
   const fails: string[] = []
   for (const id of a.ids ?? [a.id]) {
     const t = v.tabs.find(x => x.id === id)
-    const why = !t || t.kind !== 'shell' || t.status === 'exited' ? 'that shell is gone' : t.status === 'running' || t.runs ? `${t.name} is running ${t.front || 'something'} now: not run` : ''
+    const why = !t || t.kind !== 'shell' || t.status === 'exited' ? 'that shell is gone' : t.status === 'waiting' && !t.runs ? `${t.name} asks you something now: not run` /* U378: not its answer */ : t.status === 'running' || t.runs ? `${t.name} is running ${t.front || 'something'} now: not run` : ''
     if (why) {
       if (!a.ids) throw new Error(why)
       fails.push(why)

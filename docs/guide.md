@@ -5364,7 +5364,7 @@ and nushell have none. A bash tab isn't a *login shell* to bash then (`shopt log
 
 A command that stops to ask (*Publish? [y/N]*, *(y/n)*, *(yes/no)*, npx's *proceed? (y)*, a password) makes its tab *waiting for you* once it has been quiet
 for 4 seconds: the badge, a notification, the phone, Needs you, and the bot that follows it or waits on the command. *Yes* and *No* there type the answer
-and ⏎, only if that line is still the last one in the terminal; a password has no buttons, type it in the tab. Scripts, dev servers and setup count too. No
+and ⏎ (none for a program that takes a single key), only if that line is still the last one in the terminal; a password has no buttons, type it in the tab. Scripts, dev servers and setup count too. No
 agent or bot can answer it. On an SSH host, only a shell that marks its commands.
 
 ### With Laki closed

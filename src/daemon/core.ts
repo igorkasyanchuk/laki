@@ -2204,7 +2204,7 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
     if (hp.waiting) hp.onLate = (d, cut) => s.replay(d, cut) // R42: no answer yet: its tab is here, its output comes as the host answers
     else s.replay(d, hp.cutOff)
     adopted.add(tab.id)
-    if (k.status) Object.assign(rtOf(tab.id), { status: k.status, ...(k.turnAt && { turnFrom: k.turnAt }) }) // mid-turn: till its hooks say otherwise
+    if (k.status && tab.kind === 'agent') Object.assign(rtOf(tab.id), { status: k.status, ...(k.turnAt && { turnFrom: k.turnAt }) }) // mid-turn: till its hooks say otherwise; a shell's question is read again (shellWaits.ts)
     hp.flow() // what it printed meanwhile: after its buffer
     tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start
     log(`${tab.id}: its terminal ${why} (pid ${p.pid})`)
@@ -2455,7 +2455,7 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
     const key = `\x1b${s.appCursor ? 'O' : '['}${n > a.at ? 'B' : 'A'}`
     // one key at a time: a TUI reads a burst as one unknown key
     for (let i = 0; !a.shell && i < Math.abs(n - a.at); i++) input(t.id, key), await new Promise(r => setTimeout(r, 40))
-    a.shell ? plainAnswer(t, s, n) : input(t.id, '\r')
+    a.shell ? await plainAnswer(t, s, n) : input(t.id, '\r')
     setTimeout(() => answering.delete(t.id), ANSWER_HOLD)
     if (say) void sayAfter(t, s, picked, say).catch((e: Error) => wsLog({ id: t.workspace }, `to ${t.name}: why not sent: ${e.message}`))
     return { picked }

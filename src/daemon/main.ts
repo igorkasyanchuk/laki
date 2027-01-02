@@ -2539,10 +2539,10 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
 })
 
 // keep (R6): the pty host's terminals aren't ended: the next daemon takes them back (core.ptyAdopt). back: Go back's (R257). R384:
-// once: a second stop (Go back's SIGTERM after its call wasn't answered, ⌃C twice) only says back; 20 s: one step of it stuck or threw
+// once: a second stop (Go back's SIGTERM after its call wasn't answered, ⌃C twice) only says back, and one that keeps no terminals ends them still; 20 s: one step of it stuck or threw
 let shutting = false, shutBack = false
 function shutdown(keep: unknown = false, back: unknown = false) {
-  if (((shutBack ||= back === true || backAsked()), shutting)) return
+  if (((shutBack ||= back === true || backAsked()), shutting)) return void (keep !== true && ptyGone().catch(() => {}))
   ;(shutting = true), setTimeout(() => process.exit(1), 20_000).unref()
   const kept = keep === true && ptyOn() // SIGINT's name otherwise
   log(kept ? 'shutting down, the terminals kept' : 'shutting down')

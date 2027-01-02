@@ -54,6 +54,13 @@ test('R383: a Done: on any line, of the workspace it names or the only one owed,
   w2.archived = true
   owedHeard('b', 'a', 'Done: everything you asked for is in')
   assert.deepEqual(owed(), ['w1'])
+  // an answer reached one thread of its: what another asked for is still owed
+  botOwes('b', { bot: 'a', name: 'Alpha', thread: 't1' }, 'w1')
+  owedHeard('b', 'a', 'Done: 42 tests pass in login', [], { thread: undefined })
+  assert.deepEqual(beta().owes, [{ ws: 'w1', bot: 'a', thread: 't1' }])
+  owedHeard('b', 'a', 'Done: login has its form', [], { thread: 't1' })
+  assert.deepEqual(owed(), [])
+  asks('w1')
   // to another bot: not this one's
   owedHeard('b', 'c', 'Done: login')
   assert.deepEqual(owed(), ['w1'])
@@ -64,7 +71,7 @@ test('R383: other words keep the debt; then merged and archived: silent; archive
   world(w)
   asks('w3')
   owedHeard('b', 'a', 'Started: about an hour')
-  assert.deepEqual(beta().owes, [{ ws: 'w3', bot: 'a', heard: true }])
+  assert.deepEqual(beta().owes, [{ ws: 'w3', bot: 'a' }], 'no result yet')
   w.archived = true
   const n = isnt()
   joinTick(Date.now()), joinTick(Date.now())
@@ -74,11 +81,25 @@ test('R383: other words keep the debt; then merged and archived: silent; archive
   const x = ws('w4', 'form')
   world(x)
   asks('w4')
-  owedHeard('b', 'a', 'PR #51 is open, I merge it once it is green')
+  x.capOver = 1
+  owedHeard('b', 'a', 'Done: PR #51 is up')
+  assert.deepEqual(beta().owes, [{ ws: 'w4', bot: 'a', heard: true }], 'its cap still holds it: owed, its result heard')
   Object.assign(x, { archived: true, merged: true })
   const all = events().length
   joinTick(Date.now())
-  assert.deepEqual([events().length, owed()], [all, []], 'merged after a report: silent')
+  assert.deepEqual([events().length, owed()], [all, []], 'merged after its result: silent')
+  // words that are no result: the merge is news, said once as it is
+  for (const [i, [text, silent]] of ([['Started: about an hour', false], ['PR #51 is open, it will be merged once it is green', false], ["It isn't merged yet", false], ['PR #51 merged', true]] as const).entries()) {
+    const v = ws(`v${i}`, `try ${i}`)
+    world(v)
+    asks(v.id)
+    owedHeard('b', 'a', text)
+    Object.assign(v, { archived: true, merged: true })
+    const was = events().length
+    joinTick(Date.now()), joinTick(Date.now())
+    assert.equal(events().length, was + (silent ? 0 : 1), text)
+    if (!silent) assert.match(events().at(-1)!, / is merged and its workspace archived/)
+  }
   const y = ws('w5', 'search')
   world(y)
   asks('w5')

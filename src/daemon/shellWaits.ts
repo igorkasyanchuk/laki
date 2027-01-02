@@ -26,7 +26,7 @@ export async function plainTick(now = Date.now()) {
   if (found.some(({ t, s }) => t.kind === 'shell' && !s.marks)) await shellTick(true)
   for (const { t, s } of found) {
     const ask = s.plainAsk()
-    if (!ask?.question || s.exited || sessions.get(t.id) !== s || !state.tabs.includes(t)) continue
+    if (!ask?.question || s.plain !== undefined /* a tick beside this one told it */ || s.exited || sessions.get(t.id) !== s || !state.tabs.includes(t)) continue
     if (shellAgents.has(t.id) || !cmdBusy(t)) read.set(s, s.lastOutput)
     else (s.plain = ask.question), (rtOf(t.id).status = 'waiting'), told(t, rtOf(t.id), redact(ask.question)), changed()
   }
@@ -35,13 +35,23 @@ export async function plainTick(now = Date.now()) {
 export function plainMoved(t: Tab, s: Session, answered = false) {
   if (s.plain === undefined || (!answered && s.plainAsk()?.question === s.plain)) return
   s.plain = undefined
+  if (answered) read.set(s, s.lastOutput) // one that echoes nothing (read -s) leaves its line up: not asked again till it prints
   if (sessions.get(t.id) !== s) return
   rtOf(t.id).status = 'idle' // core's statusOf says running while its program is in front
   pushed.delete(t.id) // its next question is pushed too
   changed()
 }
-// your tap on Yes or No (core.ts answer, which read the line again just now)
-export function plainAnswer(t: Tab, s: Session, n: number) {
-  input(t.id, shellKeys(s.plainAsk()!, n))
+// your tap on Yes or No (core.ts answer, which read the line again just now). Its Enter a moment later, only while the
+// program still waits on that line: one that takes a single key (read -n 1) has gone on by then, and would read the Enter as
+// your answer to what it asks next. ponytail: one that takes a key and draws nothing for KEY_MS gets the Enter all the same
+const KEY_MS = 250
+export async function plainAnswer(t: Tab, s: Session, n: number) {
+  const { question } = s.plainAsk()!, word = shellKeys(s.plainAsk()!, n).trim()
+  input(t.id, word)
   plainMoved(t, s, true)
+  await new Promise(r => setTimeout(r, KEY_MS))
+  await s.flushed()
+  const bare = (x = '') => x.replace(/\s+/g, '')
+  const line = bare(s.plainLine())
+  if (!s.exited && sessions.get(t.id) === s && [question, question + word].some(x => line.endsWith(bare(x)))) input(t.id, '\r')
 }

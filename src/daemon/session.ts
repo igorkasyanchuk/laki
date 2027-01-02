@@ -533,11 +533,15 @@ export class Session {
   // never a full-screen program's. plain: that line while the tab waits at it (shellWaits.ts)
   plain?: string
   plainAsk(): Ask | undefined {
+    const line = this.plainLine()
+    return line === undefined ? undefined : shellAsk(line)
+  }
+  plainLine(): string | undefined {
     const b = this.term.buffer.active
     if (b.type === 'alternate' || coreOf(this.term)?.coreService?.isCursorHidden) return
     const last = this.logical(8).at(-1)
     const row = last?.rows.at(-1)
-    return row === b.baseY + b.cursorY && b.cursorX >= b.getLine(row)!.translateToString(true).trimEnd().length ? shellAsk(last!.text) : undefined
+    return row === b.baseY + b.cursorY && b.cursorX >= b.getLine(row)!.translateToString(true).trimEnd().length ? last!.text : undefined
   }
   // the bottom `lines` rows as lines, a row the terminal wrapped joined to the one before it: each line's text and rows
   private logical(lines: number): { text: string; rows: number[] }[] {

@@ -13,10 +13,11 @@ export function folderSynced(path: string) {
     return // no such folder (adding it says so), or host:path
   }
 }
-// ask (the window's): a folder not added yet that's synced comes back as who syncs it alone, nothing added
+// ask (the window's): a folder not added yet that's synced comes back as who syncs it alone, nothing added. One in a synced
+// project of yours was asked about then; in Terminals' or Browsers' (your home folder) it wasn't
 export async function syncedAdd<T extends object>(p: { path: string; ask?: unknown }, add: () => Promise<T>): Promise<T & { syncedBy?: string }> {
   const by = folderSynced(p.path)
-  if (by && p.ask === true && !state.projects.some(x => !x.host && !x.archived && `${realpathSync(resolve(p.path))}/`.startsWith(`${x.path}/`))) return { syncedBy: by } as T & { syncedBy: string }
+  if (by && p.ask === true && !state.projects.some(x => !x.host && !x.archived && `${realpathSync(resolve(p.path))}/`.startsWith(`${x.path}/`) && folderSynced(x.path))) return { syncedBy: by } as T & { syncedBy: string }
   const made = await add()
   return by ? { ...made, syncedBy: by } : made
 }

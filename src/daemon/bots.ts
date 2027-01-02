@@ -1022,19 +1022,22 @@ type Owed = NonNullable<Bot['owes']>[number]
 const mergedIn = (w?: Workspace) => !!w && (!!w.merged || !!w.mergedAt || prOf(w.id)?.state === 'MERGED')
 // R383: words of this bot's that just reached one that asked (its answer, a message, a Done: passed on: every way there comes
 // through here), about a workspace it owes that one: a Done: on any line, with nothing of the workspace against it, is its
-// result, and the debt is over; anything else is kept (heard), so no "isn't done" follows a PR that merged. About: one the
-// turn is about (ws), one they name (its name, its PR), one archived since, or the only one owed
+// result, and the debt is over; one with something against it, or a line that says it merged, is kept (heard): nothing more is
+// said once the PR has merged. Other words ("Started") settle nothing. About: one the
+// turn is about (ws), one they name (its name, its PR), one archived since, or the only one owed. at: an answer's: it reached
+// that one thread, and what's owed to another of its stays
 const DONE_LINE = /^[\s>*_]*Done:/im
-export function owedHeard(id: string, asker: string, text: string, ws: string[] = []) {
+const MERGED_LINE = /^(?!.*(?:n['’]t|\b(?:not|never|once|until|till|when|after|before|if|be|get|gets)\b)).*\bmerged\b/im // not "once it's merged"
+export function owedHeard(id: string, asker: string, text: string, ws: string[] = [], at?: { thread?: string }) {
   const b = state.bots?.find(x => x.id === id)
-  const its = b?.owes?.filter(x => x.bot === asker) ?? []
+  const its = b?.owes?.filter(x => x.bot === asker && (!at || x.thread === at.thread)) ?? []
   if (!b || !its.length) return
   const one = its.every(x => x.ws === its[0].ws)
-  const at = (x: Owed) => state.workspaces.find(w => w.id === x.ws)
+  const wsOf = (x: Owed) => state.workspaces.find(w => w.id === x.ws)
   const named = (w: Workspace) => text.includes(wsShown(w)) || (n => !!n && new RegExp(`#${n}\\b`).test(text))(prOf(w.id)?.number)
-  const about = its.filter(x => one || ws.includes(x.ws) || (w => !w || w.archived || named(w))(at(x)))
-  const over = DONE_LINE.test(text) ? about.filter(x => (w => !w || w.archived || !doneFacts([standsOf(w)]))(at(x))) : []
-  const heard = about.filter(x => !over.includes(x) && !x.heard)
+  const about = its.filter(x => one || ws.includes(x.ws) || (w => !w || w.archived || named(w))(wsOf(x)))
+  const over = DONE_LINE.test(text) ? about.filter(x => (w => !w || w.archived || !doneFacts([standsOf(w)]))(wsOf(x))) : []
+  const heard = DONE_LINE.test(text) || MERGED_LINE.test(text) ? about.filter(x => !over.includes(x) && !x.heard) : []
   for (const x of heard) x.heard = true
   owedDrop(b, x => over.includes(x))
   if (heard.length) save()
@@ -1303,7 +1306,7 @@ export const turnMay = (b: Bot, chat: string) => !!wake && !wake.busy(chat) && !
 // thread: the chat its message came from; follow: the waits it ends (botFollow.ts); tries, next: RETRY's; out: in a turn now
 // hold: A42: kept for that join's one wake; to: its thread's chat ('': the main one), over its own
 // cut: R75: a line saying how many older ones went past EVENTS_MAX; lost: how many never reached it (evLost)
-type Ev = { id: string; checkin?: true /* A194 */; gave?: string /* W54: the workspace you gave it, by this line */; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; hops?: number /* A84: a task another bot gave: the hand-offs before it, its turn's */; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; said?: true /* R150: an agent's own words to it (laki_tell_bot), never one of Laki's lines on where a workspace stands: Resume keeps it */; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
+type Ev = { id: string; checkin?: true /* A194 */; gave?: string /* W54: the workspace you gave it, by this line */; hold?: string; joined?: true /* R391: held till its join ended */; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; hops?: number /* A84: a task another bot gave: the hand-offs before it, its turn's */; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; said?: true /* R150: an agent's own words to it (laki_tell_bot), never one of Laki's lines on where a workspace stands: Resume keeps it */; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
@@ -1320,11 +1323,11 @@ export const wsEvents = (id: string, ws: string) => !!pending.get(id)?.some(e =>
 const evSet = (id: string, list: Ev[]) => void (list.length ? pending.set(id, list) : pending.delete(id), evSave(id))
 // past EVENTS_MAX the oldest go, and one line first says how many (R75: never silently)
 // R391: what other workspaces say never pushes out a join's results, held till its last tab ends (hold: HOLDS_MAX of them, so one
-// left behind grows no file forever), nor what a turn reads now (out), nor the line of lost ones
+// left behind grows no file forever) nor once let go (joined), nor what a turn reads now (out), nor the line of lost ones
 const HOLDS_MAX = EVENTS_MAX * 3
 const evPast = (all: readonly Ev[]) => {
   const over = (is: (e: Ev) => boolean, max: number) => (l => l.slice(0, Math.max(0, l.length - max)))(all.filter(e => !e.out && !e.lost && !e.cut && is(e)))
-  return [...over(e => !e.hold, EVENTS_MAX), ...over(e => !!e.hold, HOLDS_MAX)]
+  return [...over(e => !e.hold && !e.joined, EVENTS_MAX), ...over(e => !!e.hold || !!e.joined, HOLDS_MAX)]
 }
 const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 export function evAdd(id: string, e: Omit<Ev, 'id' | 'at'>) {
@@ -1385,7 +1388,7 @@ function evLoad() {
     }
     // R64: held for a join that's over (0.100 and before kept it so for a bot that was off): let go
     const lost = ok.filter(e => e.hold && !b.joins?.some(j => j.id === e.hold))
-    for (const e of lost) delete e.hold
+    for (const e of lost) delete e.hold, (e.joined = true)
     const notes = ok.filter(e => e.cut || e.lost) // R75: the cut and lost lines, beside the newest EVENTS_MAX
     const past = evPast(ok)
     if (ok.length) pending.set(b.id, [...notes, ...ok.filter(e => !notes.includes(e) && !past.includes(e))]), retryAt(ok)
@@ -1646,7 +1649,7 @@ export function botAnswers(asker: string, name: string, r: BotSaid, thread?: str
 }
 type PickWait = { asker: string; name: string; thread?: string; bot?: string; ask: NonNullable<BotSaid['asks']> }
 // bad: its Done: didn't hold (A116)
-const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string, bad?: boolean) => (bot && owedHeard(bot, asker, text ?? '') /* R383 */, botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread, undefined, bot ? { id: `bot:${bot}`, end: (b => b && b.owes?.some(x => x.bot === asker))(state.bots?.find(x => x.id === bot)) ? 'on' : bad ? 'bad' : 'done' } : undefined, true))
+const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string, bad?: boolean) => (bot && owedHeard(bot, asker, text ?? '', [], { thread }) /* R383 */, botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread, undefined, bot ? { id: `bot:${bot}`, end: (b => b && b.owes?.some(x => x.bot === asker))(state.bots?.find(x => x.id === bot)) ? 'on' : bad ? 'bad' : 'done' } : undefined, true))
 // R181: kept in the asked bot's asks.json till its asker is told, so a restart meanwhile still hears the pick (asksBack)
 function pickWait(id: string | undefined, p: PickWait, k: KeptAsk = { id: randomUUID().slice(0, 8), text: p.ask.text, o: { origin: p.name }, state: 'picking', at: now(), pick: p }) {
   pickKept(id, k, botPicked(p.ask).then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread, undefined, p.bot ? { id: `bot:${p.bot}`, end: 'bad' } : undefined, true)))
@@ -1902,14 +1905,14 @@ function joinOver(b: Bot, j: BotJoin, why: 'all' | 'late' | 'now' | 'quiet' = 'a
   if (!b.joins?.length) delete b.joins
   const held = (pending.get(b.id) ?? []).filter(e => e.hold === j.id)
   const hops = Math.max(0, ...held.map(e => e.hops ?? 0)) // A116: one wake for all of it: on the longest chain's hand-offs (botsWake takes one count a turn)
-  for (const e of held) delete e.hold, hops && (e.hops = hops)
+  for (const e of held) delete e.hold, (e.joined = true), hops && (e.hops = hops)
   const left = joinLeft(j)
   const n = `${j.done.length} of ${j.tabs.length + (j.also?.length ?? 0)} done`
   const bad = [...j.tabs.map(t => [t.id, joinName(t)]), ...(j.also ?? []).map(x => [x.id, x.name])].filter(([id]) => j.lost?.includes(id)).map(([, name]) => `${name} didn't end well`)
   const on = left.map(t => `${joinName(t)} ${(s => (s === 'running' ? 'still working' : s === 'waiting' ? 'asks the user' : 'not done yet'))(rtOf(t.id).status)}`)
   const said = [n, ...bad, ...on, ...alsoLeft(j).map(x => `${x.name} not done yet`)].join(', ')
   if (why === 'quiet' || b.off) evSave(b.id) // what it let go, on disk too: off, it's read once it's on again (R64)
-  else evAdd(b.id, { to: j.thread ?? '', ws: '', text: `- ${j.also ? 'What' : 'The tabs'} you wait on together${j.note ? ` (${j.note})` : ''}: ${why === 'late' ? 'time is up, ' : why === 'now' ? 'the user woke you now, ' : ''}${said}${j.done.length ? '. What came of them is below' : ''}`, ...(hops && { hops }) })
+  else evAdd(b.id, { joined: true, to: j.thread ?? '', ws: '', text: `- ${j.also ? 'What' : 'The tabs'} you wait on together${j.note ? ` (${j.note})` : ''}: ${why === 'late' ? 'time is up, ' : why === 'now' ? 'the user woke you now, ' : ''}${said}${j.done.length ? '. What came of them is below' : ''}`, ...(hops && { hops }) })
   save()
   changed()
   setImmediate(botsWake)

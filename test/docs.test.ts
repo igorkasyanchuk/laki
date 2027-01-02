@@ -506,3 +506,8 @@ test('no AbortSignal.timeout inside AbortSignal.any: conn.ts abortAfter holds it
     .flatMap(f => read(`src/${f}`).split('\n').flatMap((l, i) => (/AbortSignal\.any\(.*AbortSignal\.timeout\(/.test(l) ? [`src/${f}:${i + 1}`] : [])))
   assert.deepEqual(bad, [], 'abortAfter(ms, signal) from src/shared/conn.ts')
 })
+
+// call is handed on by itself (addProject(api.call, …), useAskPop): unbound it reads the window's desktop off nothing and throws
+test('api.ts: call is bound to its connection', () => {
+  assert.match(read('src/renderer/src/api.ts'), /^    this\.call = this\.call\.bind\(this\)/m)
+})

@@ -85,7 +85,8 @@ the chats marked with that bot. The ledger keeps days (`dayOf`'s keys have no ze
 
 `Bot.owes` (A109, bots.md) ends as the asker gets the result, whichever way it comes: `owedHeard` is called where a bot's words
 reach another (`answerSaid`, `botMessage`'s message and waited answer, `owedSay`, `botDoneUp`). A *Done:* on any line drops the
-debts it's about, unless `doneFacts` says something against that workspace; other words mark them `heard`. About: the turn's
+debts it's about, unless `doneFacts` says something against that workspace; then, or with a line that says it merged, they're marked
+`heard`; other words ("Started") change nothing. About: the turn's
 workspaces, one named (its name, its PR's number), one archived since, or the only one owed. `owesTick` says nothing of an archived
 workspace whose PR merged and that was heard of, says *is merged and its workspace archived* of one that wasn't, and waits while a turn
 of the bot runs: the archive may be that turn's last step.
