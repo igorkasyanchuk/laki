@@ -75,6 +75,12 @@ or another bot that waits on a card replaced in a later turn waits for the new o
 A342 (`taskDue.ts`): `BotTask.due` (`parseAt`; '' clears), `dueSet` when it was set, `dueTold` once its bot heard (`dueTick` in `botsTick`: a day before, 2 hours when set inside the day, half the way inside two
 hours; `botReport` refused as it's off: told late at the next tick that takes it). Overdue is worked out (`overdue`), never kept, and joins A196's row (`stuckOf`, `BotStuck.due`, `stuckSays`). `byTask` is every list's order.
 
+## What the digest says a bot spent (A368)
+
+`botsDigest` (U12, bots-more.md) and the daily message (M52) add `botsSpentSince` (the call log) and meters.ts `botsWsSpentSince`, the usage ledger's rows of
+the chats marked with that bot. The ledger keeps days (`dayOf`'s keys have no zeros: compared by time), so the day `since` falls in counts whole and the row has `guess`
+(*~$18.64*), as for a model with no price. Money alone makes no row.
+
 ## What a bot owes the one that asked, once it heard (R383)
 
 `Bot.owes` (A109, bots.md) ends as the asker gets the result, whichever way it comes: `owedHeard` is called where a bot's words

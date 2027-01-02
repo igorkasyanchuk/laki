@@ -1,5 +1,5 @@
 // U12: While you were away: what every bot did since a time, from what's kept (its Activity, its chats' lines and
-// failures, the call log's dollars), no model asked. A bot with none of it has no row. A197: its threads' and lanes' too:
+// failures, its dollars: its own calls' in the call log, its workspaces' agents' in the ledger, A368), no model asked. A bot with none of it has no row. A197: its threads' and lanes' too:
 // what each finished (its last Done:) or failed at (its last message an error), with whose it is
 import { DONE_ASK } from '../shared/botDone.ts'
 import type { AiMsg, BotDigest, BotDigestDone } from '../shared/types.ts'
@@ -7,6 +7,7 @@ import { actsSince } from './botActs.ts'
 import { botsSpentSince } from './ai.ts'
 import { botChat, botsView, chatMsgs } from './bots.ts'
 import { state } from './core.ts'
+import { botsWsSpentSince } from './meters.ts'
 
 const LINES = 5
 const THREADS = 20 // ponytail: the newest of a bot's threads that moved since; more would each be a file read
@@ -19,7 +20,7 @@ export const doneLines = (msgs: readonly AiMsg[], since: number): Line[] =>
 export function botsDigest(p: { since?: number } = {}): BotDigest {
   const since = Number(p.since)
   if (!Number.isFinite(since) || since <= 0) throw new Error('since: a time (ms)')
-  const spent = botsSpentSince(since)
+  const spent = botsSpentSince(since), agents = botsWsSpentSince(since)
   let failedThread: string | undefined
   const rows = (state.bots ?? []).flatMap(b => {
     const acts = actsSince(b.id, since)
@@ -41,7 +42,7 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
     if (failed && !errs(main)) failedThread ??= bad
     const n = (k: string) => acts.filter(a => a.kind === k).length
     const done = lines.sort((x, y) => x.at - y.at).slice(-LINES).map(({ at: _, ...l }): BotDigestDone => l)
-    return [{ id: b.id, name: b.name, merged: n('merge'), shipped: n('ship'), archived: n('archive'), other: acts.length - n('merge') - n('ship') - n('archive'), done, ...(lines.length > LINES && { more: lines.length - LINES }), failed, spend: Math.round((spent.get(b.id) ?? 0) * 100) / 100 }]
+    return [{ id: b.id, name: b.name, merged: n('merge'), shipped: n('ship'), archived: n('archive'), other: acts.length - n('merge') - n('ship') - n('archive'), done, ...(lines.length > LINES && { more: lines.length - LINES }), failed, spend: Math.round(((spent.get(b.id) ?? 0) + (agents.get(b.id)?.usd ?? 0)) * 100) / 100, ...(agents.get(b.id)?.guess && { guess: true as const }) }]
   })
   const needs = (botsView() ?? []).filter(v => !v.off && (v.state === 'asks' || v.failed || v.over)).length
   const first = rows.find(r => r.failed)

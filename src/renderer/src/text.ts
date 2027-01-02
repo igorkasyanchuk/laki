@@ -1852,10 +1852,10 @@ export const boardColumn = (b: { state: string; failed?: true; over?: true; off?
 
 // U12: a bot's line in While you were away: what it did (merged, shipped, archived, the rest of its Activity), how many
 // turns failed, its dollars; nothing done: 'nothing on its own', unless its Done: lines (under it) say what it did
-export function digestLine(r: { merged: number; shipped: number; archived: number; other: number; failed: number; spend: number; done?: unknown[] }) {
+export function digestLine(r: { merged: number; shipped: number; archived: number; other: number; failed: number; spend: number; guess?: true; done?: unknown[] }) {
   const n = (k: number, w: string) => (k ? [`${w} ${k}`] : [])
   const parts = [...n(r.merged, 'merged'), ...n(r.shipped, 'shipped'), ...n(r.archived, 'archived'), ...(r.other ? [`${r.other} more`] : []), ...(r.failed ? [`${r.failed} failed`] : [])]
-  return [parts.join(' · ') || (r.done?.length ? '' : 'nothing on its own'), ...(r.spend ? [`$${r.spend.toFixed(2)}`] : [])].filter(Boolean).join(' · ')
+  return [parts.join(' · ') || (r.done?.length ? '' : 'nothing on its own'), ...(r.spend ? [`${r.guess ? '~' : ''}$${r.spend.toFixed(2)}`] : [])].filter(Boolean).join(' · ')
 }
 
 // U357: its rows as drawn: without the bots and Done: lines you closed for that since (another since: none are), each with

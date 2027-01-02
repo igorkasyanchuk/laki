@@ -10,6 +10,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Plan limits no longer say *~22 min left* of a week at 41%: a window's pace is what's used beside the part of it that passed (*5% in reserve · lasts until reset*), and *Runs out in 45 min* shows only when it would be full before its reset.
 - A bot can merge and archive its own workspaces also when another bot asks: tick *Also when another bot asks* in its Settings › Permissions › *On its own work* (off until you do). Never a PR with failing or running checks, never an archive that would lose files, and each is in its Activity with who asked. A bot that won't merge a PR without checks says where you can allow it.
 - Adding a project in a folder that iCloud Drive, Dropbox, Google Drive or OneDrive syncs asks first: syncing can rename or remove files git needs. *Add anyway* adds it; `laki project add` and `laki doctor` say it too.
+- While you were away and the daily summary in Telegram or Slack count what a bot's workspaces spent, not only its own calls: the same dollars as its *Spend a day*. *~* marks a guess.
 
 ## 0.122.0 · Jan 2, 2027
 

@@ -800,6 +800,27 @@ export function botToday(id: string) {
   for (const c of Object.values(spentNow().chats)) if (c.bot === id) for (const [model, r] of Object.entries(c.models)) (usd += rowCost(model, r) ?? 0), (guess += rowGuess(model, r))
   return { usd: Math.round(usd * 100) / 100, guess: Math.round(guess * 100) / 100 }
 }
+// A368: each bot's workspaces' agents since a time, as botToday counts them. The ledger keeps days, not hours: the day since
+// falls in counts whole, and guess says so (what it spent earlier that day is in it), as for a model with no price
+export function botsWsSpentSince(since: number) {
+  todayFlush()
+  const first = timeOf(dayOf(since)) // by time, never the key: its months and days have no zeros before them
+  const sums = new Map<string, { usd: number; guess: boolean }>()
+  for (const c of Object.values(keptNow().chats))
+    for (const [day, models] of c.bot ? Object.entries(c.pre ? daysJoin(c.days, c.pre) : c.days) : []) {
+      const at = timeOf(day)
+      if (at < first) continue
+      const x = sums.get(c.bot!) ?? { usd: 0, guess: false }
+      for (const [model, r] of Object.entries(models)) {
+        const guess = rowGuess(model, r)
+        const usd = (rowCost(model, r) ?? 0) + guess
+        x.usd += usd
+        if (guess || (usd && at === first && since > first)) x.guess = true
+      }
+      sums.set(c.bot!, x)
+    }
+  return sums
+}
 export const botDays = (id: string, since: string) => rowsOf(c => c.bot === id).filter(r => r.day >= since)
 // A19: a project's outcomes (none named: all) of the last days
 export const outcomesOf = (project: string | undefined, days: number) => (from => (keptNow().outcomes ?? []).filter(o => o.at >= from && (!project || o.project === project)))(Date.now() - days * 864e5)

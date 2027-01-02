@@ -3821,7 +3821,8 @@ A newer plan replaces it, your edits with it: its card says so.
 
 **While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
 (merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the
-failed one and Dismiss; the ✕ of a line or a bot closes it alone, for good. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my
+failed one and Dismiss. The cost is its own calls and its workspaces' agents', as its *Spend a day* counts them (*~*: a model with no price, or the day it starts on,
+which counts whole); the ✕ of a line or a bot closes it alone, for good. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my
 bots do* shows the last 24 hours.
 
 ### Notes

@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSyn
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { dayOf } from '../src/daemon/share.ts'
 import { AGENT_NO, clientMethod, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { plainPush, webPushPayload } from '../src/daemon/push.ts'
 import { spotOf } from '../src/shared/pwa.ts'
@@ -2029,6 +2030,15 @@ test("M52: the bots' daily summary: one message over two ticks and a restart; Do
   await until(() => day().length === 2, 'quiet over in time')
   assert.deepEqual(await rig.rpc('botsDailyNow'), { sent: true })
   await until(() => day().length === 3, 'Send now')
+  // A368: with costs on, its workspaces' agents' are in them
+  await rig.stop()
+  const today = dayOf(Date.now())
+  writeFileSync(join(rig.data, 'usage-days.json'), JSON.stringify({ v: 2, chats: { one: { ws: 'x', bot: bot.id, agent: 'claude', days: { [today]: { 'claude-opus-4-6': { tokens: 1000, cost: 18.5, own: true } } } } } }))
+  await rig.start()
+  await rig.rpc('settingsSet', { botsDaily: { at: at(next - 60_000), to: 'telegram', spend: true } })
+  await rig.rpc('botsDailyNow')
+  await until(() => day().length === 4, 'with costs')
+  assert.match(day()[3].body.text, /Reviewer: \$18\.50[^]*Spent in all: \$18\.50/)
   await rig.rpc('settingsSet', { botsDaily: null }) // Settings' switch off
   await assert.rejects(rig.rpc('botsDailyNow'), /set its time first/)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
