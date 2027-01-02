@@ -749,6 +749,39 @@ test("#6: Settings' MCP servers go to every project's agents (a project's of the
   await until(() => !readFileSync(join(rig.data, 'state.json'), 'utf8').includes('fake-pass'), 'a secret value kept out of state.json')
 })
 
+test("C68: a URL MCP server's headers: masked in the view, out of state.json, back as they were from a masked save, in claude's 0600 file; codex's own imported with its token", async t => {
+  const rig = await fresh(t, { env: { FAKE_MCP_TOKEN: 'fake-env-token' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const url = 'https://mcp.linear.test/mcp'
+  await rig.rpc('settingsSet', { mcp: [{ name: 'linear', url, headers: { Authorization: 'Bearer fake-bearer' } }] })
+  await rig.rpc('projectSet', { id: p.id, config: { mcp: [{ name: 'sentry', url, headers: { 'X-API-Key': 'fake-header-key', 'X-Later': '' } }] } })
+  const view = await rig.rpc('state')
+  assert.deepEqual(view.settings.mcp[0].headers, { Authorization: 'Bearer •••' })
+  const config = view.projects.find((x: { id: string }) => x.id === p.id).config
+  assert.deepEqual(config.mcp[0].headers, { 'X-API-Key': '•••', 'X-Later': '' })
+  await rig.rpc('settingsSet', { mcp: view.settings.mcp })
+  await rig.rpc('projectSet', { id: p.id, config })
+  const disk = () => readFileSync(join(rig.data, 'state.json'), 'utf8')
+  await until(() => /"X-API-Key": ?null/.test(disk()), 'its name kept')
+  assert.ok(!/fake-bearer|fake-header-key/.test(disk()), 'its value out of state.json')
+  // codex's own: its bearer from the variable it names, its headers' table
+  mkdirSync(join(rig.home, '.codex'), { recursive: true })
+  writeFileSync(join(rig.home, '.codex', 'config.toml'), `[mcp_servers.gh]\nurl = "${url}"\nbearer_token_env_var = "FAKE_MCP_TOKEN"\n[mcp_servers.gh.http_headers]\nX-Org = "fake-org"\n`)
+  const { found } = await rig.rpc('mcpImport', {})
+  assert.deepEqual(found.map((f: { name: string; headers: string[] }) => [f.name, f.headers]), [['gh', ['X-Org', 'Authorization']]])
+  assert.ok(!/fake-env-token|fake-org/.test(JSON.stringify(found)), 'its values never listed')
+  await rig.rpc('mcpImport', { pick: ['codex:gh'] })
+  await rig.stop()
+  await rig.start() // from the store
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const c = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find(l => l.bin === 'claude' && l.mcp), 'claude')
+  assert.deepEqual(c.mcp.cfg.mcpServers, { linear: { type: 'http', url, headers: { Authorization: 'Bearer fake-bearer' } }, gh: { type: 'http', url, headers: { 'X-Org': 'fake-org', Authorization: 'Bearer fake-env-token' } }, sentry: { type: 'http', url, headers: { 'X-API-Key': 'fake-header-key' } } })
+  await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
+  const x = await until(() => rig.fakeLog().find(l => l.bin === 'codex' && l.args?.some((a: string) => a.startsWith('mcp_servers.linear.'))), 'codex')
+  assert.ok(!/fake-bearer|fake-env-token|fake-header-key|fake-org/.test(x.args.join(' ')), 'never on argv')
+  assert.ok(!/fake-bearer|fake-env-token|fake-header-key|fake-org/.test(rig.out), 'never in the log')
+})
+
 test("a profile's system prompt: told to claude by --append-system-prompt and to codex in the 0600 file its developer_instructions name, with Laki's note; a command's dropped", async t => {
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

@@ -17,26 +17,26 @@ import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 
 type Holder = Record<string, unknown>
 type Spot = { key: string; at: Holder; field: string }
-type S = { settings?: { env?: Holder; presets?: { name: string; env?: Holder }[] | null; webhook?: Holder; mcp?: { name: string; env?: Holder }[]; outProxy?: unknown }; remote?: Holder; projects?: { id: string; config?: { env?: Holder; mcp?: { name: string; env?: Holder }[] } }[] }
+type S = { settings?: { env?: Holder; presets?: { name: string; env?: Holder }[] | null; webhook?: Holder; mcp?: { name: string; env?: Holder; headers?: Holder }[]; outProxy?: unknown }; remote?: Holder; projects?: { id: string; config?: { env?: Holder; mcp?: { name: string; env?: Holder; headers?: Holder }[] } }[] }
 
 // every place a secret can sit, by its key-store name; a value of any kind (null: kept, its value in the store)
 function spots(s: S): Spot[] {
   const out: Spot[] = []
   // a secret's name, or its value (secretValue: a URL's password, a token's shape); null: one kept already; one the store
   // has or couldn't give: still its, whatever it reads now (never back into state.json by a change of shape)
-  const env = (key: string, at?: Holder) => {
+  const env = (key: string, at?: Holder, all = false) => { // all: whatever its name (C68: a header)
     if (at && typeof at === 'object')
       for (const [k, v] of Object.entries(at)) {
         const name = `${key}:${k}`
-        if (secretLooking(k) || v === null || stored.has(name) || unread.has(name) || (typeof v === 'string' && secretValue(v))) out.push({ key: name, at, field: k })
+        if (all || secretLooking(k) || v === null || stored.has(name) || unread.has(name) || (typeof v === 'string' && secretValue(v))) out.push({ key: name, at, field: k })
       }
   }
   env('env', s.settings?.env)
   for (const p of s.settings?.presets ?? []) env(`env:profile:${p?.name}`, p?.env)
-  for (const m of s.settings?.mcp ?? []) env(`env:mcp:${m?.name}`, m?.env) // #6: every project's MCP servers'
+  for (const m of s.settings?.mcp ?? []) env(`env:mcp:${m?.name}`, m?.env), env(`env:mcp:${m?.name}`, m?.headers, true) // #6: every project's MCP servers'
   for (const p of s.projects ?? []) {
     env(`env:project:${p.id}`, p.config?.env)
-    for (const m of p.config?.mcp ?? []) env(`env:project:${p.id}:mcp:${m?.name}`, m?.env)
+    for (const m of p.config?.mcp ?? []) env(`env:project:${p.id}:mcp:${m?.name}`, m?.env), env(`env:project:${p.id}:mcp:${m?.name}`, m?.headers, true)
   }
   const w = s.settings?.webhook
   if (w && typeof w === 'object') for (const f of ['url', 'replyTopic']) if (f in w) out.push({ key: `push:${f}`, at: w, field: f })

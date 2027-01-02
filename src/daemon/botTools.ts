@@ -57,6 +57,7 @@ function linked(b: Bot, x: BotTool): BotTool & { env?: Record<string, string> } 
   const s = p.config?.mcp?.find(m => m.name === f.server)
   if (!s) throw new Error(`${x.name}: ${p.name} has no server ${f.server} now`)
   const own = Object.entries(s.env ?? {}).filter(([k]) => k !== x.token)
+  if (!x.token && Object.values(s.headers ?? {}).some(Boolean)) throw new Error(`${x.name}: its sign-in is a secret of ${p.name}. Add its token to ${b.name}'s Vault, and pick it here`) // C68
   const secret = own.find(([k, v]) => secretLooking(k) || secretValue(v))
   if (secret) throw new Error(`${x.name}: ${secret[0]} is a secret of ${p.name}. Add one named ${secret[0]} to ${b.name}'s Vault, and pick it here`)
   const { args } = mcpHomed({ name: s.name, args: s.args }, homedir())

@@ -2434,9 +2434,11 @@ const maskUrl = (u: string) => {
   }
 }
 const maskEnv = <T extends { env?: Record<string, string> }>(x: T): T => (x.env && Object.keys(x.env).length ? { ...x, env: Object.fromEntries(Object.keys(x.env).map(k => [k, MASK])) } : x)
+// C68: a URL server's headers as its env, each with its Bearer said (the form's pick); one with no value yet: as it is
+const maskMcp = (s: McpServer): McpServer => (m => (m.headers ? { ...m, headers: Object.fromEntries(Object.entries(m.headers).map(([k, v]) => [k, !v.replace(/^Bearer\b/i, '').trim() ? v : /^Bearer\s/i.test(v) ? `Bearer ${MASK}` : MASK])) } : m))(maskEnv(s))
 export function maskSettings(s: Settings): Settings {
   const w = s.webhook
-  return { ...maskEnv(s), ...(w && (w.url || w.replyTopic) && { webhook: { ...w, ...(w.url && { url: maskUrl(w.url) }), ...(w.replyTopic && { replyTopic: MASK }) } }), ...(s.presets && { presets: s.presets.map(maskEnv) }), ...(s.mcp && { mcp: s.mcp.map(maskEnv) }), ...(s.outProxy?.includes('@') && { outProxy: s.outProxy.replace(/\/\/[^/]*@/, `//${MASK}@`) }) }
+  return { ...maskEnv(s), ...(w && (w.url || w.replyTopic) && { webhook: { ...w, ...(w.url && { url: maskUrl(w.url) }), ...(w.replyTopic && { replyTopic: MASK }) } }), ...(s.presets && { presets: s.presets.map(maskEnv) }), ...(s.mcp && { mcp: s.mcp.map(maskMcp) }), ...(s.outProxy?.includes('@') && { outProxy: s.outProxy.replace(/\/\/[^/]*@/, `//${MASK}@`) }) }
 }
 export function masked(v: View): View {
   const { link: _, ...remote } = v.remote ?? ({} as Remote)
@@ -2444,7 +2446,7 @@ export function masked(v: View): View {
   const { secretsKept: __, ...rest } = v // their names too: your own window's (secrets.ts)
   if (rest.tabs?.some(t => t.secret?.last)) rest.tabs = rest.tabs.map(t => (t.secret?.last ? { ...t, secret: { ...t.secret, last: undefined } } : t)) // who got a kept one: as secretsKept
   if (rest.servers?.some(s => s.asks?.length)) rest.servers = rest.servers.map(s => (s.asks ? { ...s, asks: s.asks.map(a => ({ ...a, question: ASK_SAID })) } : s)) // S28: what another computer's agents ask (a command, its words): which tab waits stays
-  return { ...rest, projects: v.projects?.map(p => (p.config?.env || p.config?.mcp ? { ...p, config: { ...maskEnv(p.config), ...(p.config.mcp && { mcp: p.config.mcp.map(maskEnv) }) } } : p)), settings: maskSettings(v.settings ?? {}), presets: v.presets?.map(maskEnv), ...(v.remote && { remote: { ...remote, ...(remote.pin && { pin: MASK }) } }) }
+  return { ...rest, projects: v.projects?.map(p => (p.config?.env || p.config?.mcp ? { ...p, config: { ...maskEnv(p.config), ...(p.config.mcp && { mcp: p.config.mcp.map(maskMcp) }) } } : p)), settings: maskSettings(v.settings ?? {}), presets: v.presets?.map(maskEnv), ...(v.remote && { remote: { ...remote, ...(remote.pin && { pin: MASK }) } }) }
 }
 // a settingsSet from a masked view (Settings saves every key): the masked ones are the ones it has, left as they are
 export function unmasked<T extends Record<string, any>>(p: T, now: Settings): T {
@@ -2485,7 +2487,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 552
+export const API = 553
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

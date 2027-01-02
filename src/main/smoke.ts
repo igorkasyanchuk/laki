@@ -640,6 +640,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Settings › Security: What's open drawn first, a profile that never asks in it (yolo, made for the shot, gone at
     // the next step) with its Change it
     ['settings-security', async () => (await rpc('presetSave', { name: 'yolo', add: true, set: { agent: 'claude', args: '--dangerously-skip-permissions' } }), await link('laki://settings/security')()), async () => (await hasText('.settings-nav > button.on', 'Security')) && (await hasText('.settings-main .open-row', 'Profile yolo'))],
+    // C68: a URL server's Bearer token, in dots; another's header with no value yet says so
+    ['mcp-auth', async () => {
+      const url = 'http://127.0.0.1:9/mcp'
+      await link('laki://settings/notes')() // the list is read as its page opens
+      await rpc('settingsSet', { mcp: [{ name: 'linear', url, headers: { Authorization: 'Bearer fake-bearer' } }, { name: 'sentry', url, headers: { 'X-API-Key': '' } }] })
+      await link('laki://settings/presets?spot=MCP servers')()
+      await waitFor(() => has('.mcp-server select[aria-label="Auth"]'), 'its Auth')
+      await js("document.querySelector('.mcp-server').scrollIntoView({ block: 'center' })")
+    }, async () => (await js<boolean>("(l => l[0].value === 'bearer' && l[1].value === 'headers')([...document.querySelectorAll('.mcp-server select[aria-label=\"Auth\"]')])")) && (await js<boolean>("(e => e.type === 'password')(document.querySelector('.mcp-server input[aria-label=\"Its token\"]'))")) && (await hasText('.mcp-server', "One with no value isn't sent"))],
     // U28: Quick add: three of Claude Code's ready-made profiles picked and added, then Undo; YOLO picked: its warning
     // (left unadded: board's link closes the page)
     ['quick-add', async () => {

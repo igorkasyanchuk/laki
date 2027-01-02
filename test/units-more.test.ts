@@ -1882,6 +1882,32 @@ test("shared/mcp: TOML strings, codex's -c lines, a profile's servers, what proj
   for (const [bad, why] of [[[{ name: 'a', command: 'x' }, { name: 'a', command: 'y' }], /twice/], [[{ name: 'a', url: 'ftp://x' }], /http/], [[{ name: 'a', command: 'x', env: { 'BAD-NAME': '1' } }], /env/], [[{ name: 'x'.repeat(41), command: 'x' }], /name/], ['nope', /a list/]] as const) assert.throws(() => mcpOk(bad, undefined, '•••', ENV), why)
 })
 
+test("C68 shared/mcp: a URL server's headers: kept and masked as env is, in claude's file and opencode's config, in codex's environment and never its argv; imported, filled from a variable when it's there", async () => {
+  const { claudeMcpConfig, codexMcpArgs, mcpFrom, mcpOk, openCodeMcp } = await import('../src/shared/mcp.ts')
+  const ok = (v: unknown, cur?: Parameters<typeof mcpOk>[1]) => mcpOk(v, cur, '•••', /^[A-Za-z_]\w*$/)
+  const url = 'https://x.test/mcp'
+  const a = { name: 'a', url, headers: { Authorization: 'Bearer fake-token' } }
+  const b = { name: 'b', url, headers: { 'X-API-Key': 'fake-key', Authorization: 'Basic ZmFrZQ==', 'X-Later': '' } }
+  assert.deepEqual(ok([{ ...a, headers: { Authorization: ' Bearer fake-token\n' } }, b]), [a, b])
+  assert.deepEqual(ok([{ ...a, headers: { Authorization: 'Bearer •••' } }, { ...b, headers: { 'X-API-Key': '•••', 'X-Later': 'now' } }], [a, b]), [a, { ...b, headers: { 'X-API-Key': 'fake-key', 'X-Later': 'now' } }], 'a masked one is the one kept')
+  assert.deepEqual(ok([{ name: 'new', url, headers: { Authorization: 'Bearer •••' } }], [a]), [{ name: 'new', url }], 'nothing behind the mask')
+  assert.deepEqual(ok([{ name: 'c', command: 'x', headers: { A: 'b' } }]), [{ name: 'c', command: 'x' }], "a command's: none")
+  for (const h of [{ 'bad name': 'x' }, { A: 'x\r\nHost: y' }, { A: 'x'.repeat(10001) }, { A: 1 }, { 'X-A': '1', 'x-a': '2' }, ['x'], null, Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`X-${i}`, 'v']))]) assert.throws(() => ok([{ name: 'c', url, headers: h }]), /header/, JSON.stringify(h)?.slice(0, 40))
+  // one with no value is never sent
+  const sent = { 'X-API-Key': 'fake-key', Authorization: 'Basic ZmFrZQ==' }
+  assert.deepEqual(claudeMcpConfig([a, b, { name: 'n', url, headers: { Authorization: 'Bearer ' } }]).mcpServers, { a: { type: 'http', url, headers: a.headers }, b: { type: 'http', url, headers: sent }, n: { type: 'http', url } })
+  assert.deepEqual(openCodeMcp([a, b]), { a: { type: 'remote', url, headers: a.headers }, b: { type: 'remote', url, headers: sent } })
+  const m = codexMcpArgs([a, b])
+  assert.deepEqual(m.env, { LAKI_MCP_0_BEARER: 'fake-token', LAKI_MCP_1_H_0: 'fake-key', LAKI_MCP_1_H_1: 'Basic ZmFrZQ==' })
+  assert.deepEqual(m.args, ['-c', `mcp_servers.a.url="${url}"`, '-c', 'mcp_servers.a.bearer_token_env_var="LAKI_MCP_0_BEARER"', '-c', `mcp_servers.b.url="${url}"`, '-c', 'mcp_servers.b.env_http_headers={X-API-Key="LAKI_MCP_1_H_0", Authorization="LAKI_MCP_1_H_1"}'])
+  // #6's Import
+  const env = { TOK: 'fake-env' }
+  assert.deepEqual(mcpFrom('a', { type: 'http', url, headers: { Authorization: 'Bearer ${TOK}', 'X-B': '{env:GONE}', 'X-C': 'c-${GONE:-d}' } }, env), { name: 'a', url, headers: { Authorization: 'Bearer fake-env', 'X-B': '', 'X-C': 'c-d' } })
+  assert.deepEqual(mcpFrom('a', { url, bearer_token_env_var: 'TOK', http_headers: { 'X-B': 'b' }, env_http_headers: { 'X-C': 'TOK' } }, env), { name: 'a', url, headers: { 'X-B': 'b', 'X-C': 'fake-env', Authorization: 'Bearer fake-env' } })
+  assert.deepEqual(mcpFrom('a', { url, bearer_token_env_var: 'GONE' }, env), { name: 'a', url, headers: { Authorization: 'Bearer' } }, 'yours to type')
+  for (const no of [{ url, type: 'sse' }, { url, headersHelper: 'get-token' }, { url, http_headers: { 'a b': 'x' } }]) assert.equal(mcpFrom('a', no, env), undefined)
+})
+
 test("Shell (shared/shells.ts): a shell's kind by its file's name; a value as one word of it, never code", async () => {
   const { shellKind, shellWord } = await import('../src/shared/shells.ts')
   assert.deepEqual(['/bin/zsh', '/opt/homebrew/bin/fish', '/opt/homebrew/bin/nu', '/bin/tcsh', '/usr/bin/pwsh', ''].map(shellKind), ['posix', 'fish', 'nu', undefined, undefined, undefined])

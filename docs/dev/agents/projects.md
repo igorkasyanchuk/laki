@@ -33,6 +33,9 @@ expands it). *Playwright browser* (beside *Add a server*, while none is named pl
 default is one per workspace: a sign-in each); one browser at a time. Its uploads, as Claude in Chrome's, take only the
 agent's workspace's files: `LAKI_NOTE` (core.ts) tells every agent to copy a file in first, `botSystem` a bot to give
 its full path.
+C68: a URL server's `headers` (16 at most, `headersNo`): all secrets whatever their names (envKeys.ts `spots`), masked by types.ts `maskMcp`, a Bearer as `Bearer •••` so the form (SettingsProject.tsx `McpAuth`) knows
+its kind; one with no value yet is kept and never sent (`headersOf`). claude: in its 0600 file; OpenCode: its inline config; codex: `bearer_token_env_var` for a lone Bearer, else `env_http_headers`, the values in
+its environment (`LAKI_MCP_<i>_BEARER`, `_H_<j>`), never argv. A bot's linked server can't use them: its vault's token (botTools.ts `linked`).
 `mcpImport` (sees.ts, the user's: AGENT_NO, REMOTE_NO) lists the agents' own (claude's `~/.claude.json` user servers,
 codex's `config.toml`, agy's `~/.gemini/settings.json`, opencode's `opencode.json`; `mcpFrom` in Laki's shape) masked,
 then copies the picked ones (`pick`: `agent:name`) whole, daemon side; theirs are never written. A claude profile's

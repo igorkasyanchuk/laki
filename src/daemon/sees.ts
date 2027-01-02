@@ -11,7 +11,7 @@ import { dirname, isAbsolute, join, resolve, relative } from 'node:path'
 import { type AgentContext, type AgentRule, type AgentServer, type AgentSkill, HOME_ACCOUNT, type Memory } from '../shared/types.ts'
 import { lineDiff } from '../shared/ask.ts'
 import { codexDocMax, ruleCut, type RuleCut } from '../shared/ruleLimit.ts'
-import { findProject, memoryNote, memoryOf, openPath, rt, save, state, heldWhyFrom, presets, settingsSet } from './core.ts'
+import { findProject, memoryNote, memoryOf, openPath, plainEnv, rt, save, state, heldWhyFrom, presets, settingsSet } from './core.ts'
 import { accountNamed, accountUsed, homeDir } from './accounts.ts'
 import { piDir, redact } from './share.ts'
 
@@ -185,7 +185,7 @@ function codexServers(path?: string): AgentServer[] {
     return servers(tomlServers(text), scope, f)
   })
 }
-// the [mcp_servers.<name>] and [mcp_servers.<name>.env] tables of a config.toml: key = a string, a number, a boolean, an
+// the [mcp_servers.<name>] and [mcp_servers.<name>.env] (.http_headers, .env_http_headers) tables of a config.toml: key = a string, a number, a boolean, an
 // array or an inline table (one over several lines too). ponytail: a TOML subset, enough for MCP servers; dotted keys
 // in a table are skipped
 export function tomlServers(text: string): Record<string, Record<string, unknown>> {
@@ -195,10 +195,10 @@ export function tomlServers(text: string): Record<string, Record<string, unknown
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i].trim()
     if (!l || l.startsWith('#')) continue
-    const h = /^\[\s*mcp_servers\.(?:"([^"]+)"|([\w-]+))(\.env)?\s*\]\s*(?:#.*)?$/.exec(l)
+    const h = /^\[\s*mcp_servers\.(?:"([^"]+)"|([\w-]+))\.?(env|http_headers|env_http_headers)?\s*\]\s*(?:#.*)?$/.exec(l)
     if (h) {
       const s = (out[h[1] ?? h[2]] ??= {})
-      cur = h[3] ? ((s.env ??= {}) as Record<string, unknown>) : s
+      cur = h[3] ? ((s[h[3]] ??= {}) as Record<string, unknown>) : s
       continue
     }
     if (l.startsWith('[')) {
@@ -338,10 +338,11 @@ export function agentContext(p: { agent?: string; project?: string; profile?: st
 // their env values never reach a window; envKeys.ts keeps a secret's out of state.json
 type Found = { agent: string; name: string; server: McpServer; file: string }
 function agentServers(): Found[] {
+  const vars = { ...plainEnv(), ...state.settings?.env } // C68: a token its header names by a variable
   const from = (agent: string, file: string, o: unknown): Found[] => {
     if (!o || typeof o !== 'object' || Array.isArray(o)) return []
     return Object.entries(o as Record<string, unknown>).flatMap(([n, c]) => {
-      const server = c && typeof c === 'object' ? mcpFrom(n, c as Record<string, unknown>) : undefined
+      const server = c && typeof c === 'object' ? mcpFrom(n, c as Record<string, unknown>, vars) : undefined
       return server ? [{ agent, name: n, server, file }] : []
     })
   }
@@ -359,7 +360,7 @@ function agentServers(): Found[] {
 export function mcpImport(p: { pick?: unknown }) {
   const found = agentServers()
   const have = new Set((state.settings?.mcp ?? []).map(s => s.name))
-  if (!Array.isArray(p.pick)) return { found: found.map(f => ({ agent: f.agent, name: f.name, file: tilde(f.file), what: (s => s.url ?? [s.command, ...(s.args ?? [])].join(' '))(server(f.name, f.server, 'user', f.file)), env: Object.keys(f.server.env ?? {}), has: have.has(f.name) })) }
+  if (!Array.isArray(p.pick)) return { found: found.map(f => ({ agent: f.agent, name: f.name, file: tilde(f.file), what: (s => s.url ?? [s.command, ...(s.args ?? [])].join(' '))(server(f.name, f.server, 'user', f.file)), env: Object.keys(f.server.env ?? {}), headers: Object.keys(f.server.headers ?? {}), has: have.has(f.name) })) }
   const picked = found.filter(f => (p.pick as unknown[]).includes(`${f.agent}:${f.name}`) && !have.has(f.name))
   const add = picked.filter((f, i) => picked.findIndex(x => x.name === f.name) === i).map(f => f.server) // two agents' of one name: the first
   if (add.length) settingsSet({ mcp: [...(state.settings?.mcp ?? []), ...add] })

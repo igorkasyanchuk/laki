@@ -4968,12 +4968,13 @@ tab). Saved as you type:
   those cost at every start); a click opens its SKILL.md.
   Read only. Claude Code and Codex get them by flags as a tab starts, OpenCode in its inline
   config, never in their own config files; Antigravity and Grok not yet. Their env shows as •••• once saved; agents
-  can't add or change one. *Playwright browser* adds Microsoft's Playwright server: a Chrome window of its own that
+  can't add or change one. A URL server's *Auth*: none (or its own sign-in, as the agent does it), a *Bearer token* or up to 16 *Custom
+  headers* (Linear, Sentry, Context7…): their values are kept as a secret env's is, and each agent gets them out of sight of `ps`. *Playwright browser* adds Microsoft's Playwright server: a Chrome window of its own that
   agents open, click, type and upload files in; sign in to a site there once and it stays signed in for every workspace
   (`~/.laki-playwright`, one browser at a time). An argument that starts with `~/` is your home folder's.
   *Import from your agents…* (Settings' list) shows the servers Claude Code, Codex, Antigravity
   and OpenCode have in their own configs: the ones you tick are copied in, theirs left as they are; a secret's value is
-  kept in the Keychain. A Claude Code profile's *Only Laki's MCP servers* starts it with `--strict-mcp-config`: none
+  kept in the Keychain. A header that names a variable (`${LINEAR_TOKEN}`, Codex's `bearer_token_env_var`) is filled from it, or left for you to type. A Claude Code profile's *Only Laki's MCP servers* starts it with `--strict-mcp-config`: none
   from its own config, only Laki's (and Laki's own tools). *One process for every agent* (a command's, off by
   default): Laki starts that server once, as the first agent calls it, and every agent talks to it over HTTP on Laki's
   daemon (each tab with a key of its own), instead of each agent starting its own copy; it stops when you turn it off
